@@ -1,7 +1,10 @@
 #!/bin/bash
 # Runs one automated benchmark in the real game through Steam, then prints the result.
 #
-#   tools/autotest.sh [--set key=value]... <save file in "save games"> [days] [timeout seconds]
+#   tools/autotest.sh [--set key=value]... [--scenario "..."] <save file in "save games"> [days] [timeout seconds]
+#
+# --scenario runs a test scenario when the run starts (src/patches/AutotestScenario.cpp), e.g.
+# --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
 #
 # --set changes one eu4cp.ini setting for this run only (as written in the file, e.g. --set
 # monthly_skip_dead_tags=0 or --set save_numbers.verify=1); the file is put back afterwards.
@@ -12,7 +15,14 @@
 # which waits for a click), waits for it to quit, and puts continue_game.json back. Settings come from eu4cp.ini.
 set -euo pipefail
 SETS=()
-while [ "${1:-}" = "--set" ]; do SETS+=("$2"); shift 2; done
+SCENARIO=""
+while true; do
+  case "${1:-}" in
+    --set) SETS+=("$2"); shift 2 ;;
+    --scenario) SCENARIO="$2"; shift 2 ;;
+    *) break ;;
+  esac
+done
 SAVE="${1:?usage: autotest.sh <save file> [days] [timeout]}"
 DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
@@ -53,6 +63,7 @@ for kv in "${SETS[@]}"; do
   echo "for this run: $k = $v"
 done
 printf 'days = %s\ntimeout = %s\n' "$DAYS" "$TIMEOUT" > "$D/autotest.ini"
+[ -n "$SCENARIO" ] && printf 'scenario = %s\n' "$SCENARIO" >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 

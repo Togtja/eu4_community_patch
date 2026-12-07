@@ -79,6 +79,8 @@ EU4CP_GAME_FN(CLexer_IsDynamic, "bool CLexer::IsDynamic(int token)")
 EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)")
 
 // Session tracking (core).
+EU4CP_GAME_FN(CSession_SetVersion, "void CSession::SetVersion(const CVersion&) - the version exchanged when a player joins")
+EU4CP_GAME_FN(CString_AppendCStr, "CString& CString::operator+=(const char*)")
 EU4CP_GAME_FN(CInGameIdler_Ctor, "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const CEU3Camera*) - once per game started")
 
 // diplomacy_change_monthly
@@ -97,8 +99,25 @@ EU4CP_GAME_FN(CGregorianDate_GetTotalDays, "int CGregorianDate::GetTotalDays() c
 EU4CP_GAME_FN(CApplication_AccessInstance, "CApplication& CApplication::AccessInstance()")
 EU4CP_GAME_FN(CApplication_DoQuitNextUpdate, "void CApplication::DoQuitNextUpdate() - the game's clean exit")
 
+// autotest scenario (test only)
+EU4CP_GAME_FN(CCountryDataBase_GetTag, "CCountryTag CCountryDataBase::GetTag(const char*, bool) const")
+EU4CP_GAME_FN(CSupportIndependenceAction_Ctor, "CSupportIndependenceAction::CSupportIndependenceAction(CCountryTag from, CCountryTag to, CEU3Date)")
+EU4CP_GAME_FN(CSupportIndependenceAction_ExecuteDerived, "void CSupportIndependenceAction::ExecuteDerived() const")
+EU4CP_GAME_FN(CCountry_Annex, "void CCountry::Annex(CCountryTag target, bool, bool, bool, bool, bool, bool)")
+
 // estates_monthly_validity
 EU4CP_GAME_FN(CCountry_UpdateEstates, "void CCountry::UpdateEstates(bool monthlyDay, bool)")
 EU4CP_GAME_FN(CEstateType_IsValidForCountry, "bool CEstateType::IsValidForCountry(CCountryTag, CString*) const")
 EU4CP_GAME_FN(CCountry_HasEstate, "bool CCountry::HasEstate(const CEstateType*) const")
 EU4CP_GAME_FN(CCountry_DailyUpdateSerial, "void CCountry::DailyUpdateSerial()")
+
+// tradition_refresh
+EU4CP_GAME_FN(CCountry_SetArmyTradition, "void CCountry::SetArmyTradition(CFixedPoint)")
+EU4CP_GAME_FN(CCountry_SetNavyTradition, "void CCountry::SetNavyTradition(CFixedPoint)")
+EU4CP_GAME_FN(CCountry_CalculateModifier, "void CCountry::CalculateModifier(const char*, bool)")
+
+// fix_support_independence_crash
+EU4CP_GAME_FN(CDependency_OnDisable, "void CDependency::OnDisable(bool, bool)")
+EU4CP_GAME_FN(CCountry_RefreshKnowledge, "void CCountry::RefreshKnowledge(const char*)")
+EU4CP_GAME_FN(CCountry_UpdateCasusBellis, "void CCountry::UpdateCasusBellis(bool, const char*)")
+EU4CP_GAME_FN(CCountryCachedData_CalcDiploRelations, "void CCountryCachedData::CalcDiploRelations()")

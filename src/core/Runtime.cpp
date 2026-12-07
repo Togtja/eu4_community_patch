@@ -1,7 +1,9 @@
 #include "core/Runtime.h"
 
+#include <cstdint>
 #include <exception>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "core/Config.h"
@@ -38,6 +40,10 @@ void DeclareSettings(Config& config) {
   config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
                                     "game.");
   config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
+  config.DescribeSection("fixes",
+                         "Fixes for bugs in the unpatched game, such as crashes. On by default in single player. They "
+                         "change what the game does where it misbehaves, so in multiplayer they act only with "
+                         "[multiplayer] multiplayer = 1 (every player then runs the same patch and settings).");
   config.DescribeSection("gameplay",
                          "Faster, but the game plays out differently from the unpatched game (see each patch). "
                          "All off by default. These switches are for single player; multiplayer has its own below.");
@@ -53,11 +59,14 @@ void DeclareSettings(Config& config) {
                  "1 = use the multiplayer.* switches in multiplayer (every player needs the same patch and settings)");
   config.Place("multiplayer", "enabled", "multiplayer", "multiplayer");
   for (const PatchDef& p : AllPatches()) {
-    const char* topic = ChangesGame(p) ? "gameplay" : p.topic;
-    config.Declare("patches", p.key, ChangesGame(p) ? "0" : (p.defaultOn ? "1" : "0"), p.description);
+    const char* topic = p.bugFix ? "fixes" : ChangesGame(p) ? "gameplay" : p.topic;
+    // Gameplay patches are off by default; bug fixes and the patches that do not change the game follow defaultOn.
+    const bool on = (p.bugFix || !ChangesGame(p)) && p.defaultOn;
+    config.Declare("patches", p.key, on ? "1" : "0", p.description);
     config.Place("patches", p.key, topic, p.key);
     if (p.cls == PatchClass::Simulation) {
-      config.Declare("multiplayer", p.key, "0", std::string("in multiplayer: ") + p.key);
+      config.Declare("multiplayer", p.key, p.bugFix && p.defaultOn ? "1" : "0",
+                     std::string("in multiplayer: ") + p.key);
       config.Place("multiplayer", p.key, "multiplayer", std::string("multiplayer.") + p.key);
     }
     if (p.declareOptions) {
@@ -148,6 +157,43 @@ void InstallSessionTracking(const GameBinding& game) {
   log::Info("session: tracking installed (single player / multiplayer per game started)");
 }
 
+// The multiplayer handshake (see session::Fingerprint): with multiplayer = 1, every version the session takes is
+// stamped with the fingerprint of this patch's version and multiplayer settings. Only the session's own copy is
+// changed: the game's version (shown in the menu, behind the ironman checksum) is untouched.
+using SetVersionFn = void (*)(void* session, const void* version);
+SetVersionFn g_setVersion = nullptr;
+using AppendFn = void* (*)(void* str, const char* text);
+AppendFn g_append = nullptr;
+size_t g_sessionVersion = 0, g_versionExeChecksum = 0;
+std::string* g_fingerprint = nullptr;  // heap: no dynamic initialisers in this library
+void SetVersionDetour(void* session, const void* version) {
+  g_setVersion(session, version);
+  g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, g_fingerprint->c_str());
+  const bool first = !session::HandshakeOk();
+  session::SessionVersionStamped();
+  if (first) log::Info("session: multiplayer version stamped with eu4cp fingerprint {}", *g_fingerprint);
+}
+
+void InstallHandshake(const GameBinding& game, const Config& config) {
+  if (!config.GetBool("multiplayer", "enabled")) return;
+  if (!game.Has(GameFn::CSession_SetVersion) || !game.Has(GameFn::CString_AppendCStr) ||
+      !game.Has(GameField::CSession_Version) || !game.Has(GameField::CVersion_ExeChecksum)) {
+    log::Warn("session: the multiplayer version check is not known; gameplay patches stay off in multiplayer");
+    return;
+  }
+  g_append = reinterpret_cast<AppendFn>(game.Get(GameFn::CString_AppendCStr));
+  g_sessionVersion = size_t(game.Offset(GameField::CSession_Version));
+  g_versionExeChecksum = size_t(game.Offset(GameField::CVersion_ExeChecksum));
+  g_fingerprint = new std::string(session::Fingerprint());
+  auto hooks = std::make_unique<HookSet>();
+  hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
+  if (!hooks->Ok() || !hooks->Install())
+    return log::Error("session: handshake not installed; gameplay patches stay off in multiplayer");
+  (void)hooks.release();
+  log::Info("session: multiplayer = 1, handshake installed; fingerprint {} (only players with the same one can "
+            "join)", *g_fingerprint);
+}
+
 }  // namespace
 
 void ReportInstalledPatches() {
@@ -186,6 +232,7 @@ void Start() {
 
     InstallSessionTracking(game);
     InstallPatches(game, config, dir, exe.parent_path());
+    InstallHandshake(game, config);  // after the gates: the fingerprint is made from them
     autotest::InstallIfRequested(game, dir);
   } catch (const std::exception& e) {
     log::Error("eu4cp: start failed: {}", e.what());

@@ -81,6 +81,8 @@ EU4CP_GAME_FIELD(CWriter_Size, "sizeof(CWriter) (self-test)")
 EU4CP_GAME_FIELD(CFile_Type, "EFileType CFile::type (0 = binary) (self-test)")
 
 // Session tracking (core).
+EU4CP_GAME_FIELD(CSession_Version, "CVersion CSession: the version compared when a player joins (CSession::GetVersion)")
+EU4CP_GAME_FIELD(CVersion_ExeChecksum, "CString CVersion: exe checksum, one of the three strings CVersion::operator== compares")
 EU4CP_GAME_FIELD(CInGameIdler_Multiplayer, "bool CInGameIdler: a multiplayer game (CInGameIdler::IsMultiplayer)")
 
 // diplomacy_change_monthly
@@ -98,3 +100,18 @@ EU4CP_GAME_FIELD(CInGameIdler_GameSpeed, "CGameSpeed* CInGameIdler (CInGameIdler
 // estates_monthly_validity
 EU4CP_GAME_FIELD(CCountry_Tag, "CCountryTag CCountry (8 bytes; tag index in bits 32..47, type byte at +6)")
 EU4CP_GAME_FIELD(CCountry_DailyUpdateSerial_EstatesReturn, "code offset in CCountry::DailyUpdateSerial just after its call of CCountry::UpdateEstates")
+
+// autotest scenario (test only)
+EU4CP_GAME_FIELD(CCountryDataBase_Countries, "CCountry** CCountryDataBase: countries by tag index")
+EU4CP_GAME_FIELD(CCountry_IndependenceSupporters, "list CCountry: countries supporting its independence (node: tag index at +4, next at +0x10; built by RefreshKnowledge)")
+
+// fix_support_independence_crash
+EU4CP_GAME_FIELD(CCountry_CachedData, "CCountryCachedData CCountry (CCountry::DailyUpdateSerial: CalcThreat)")
+EU4CP_GAME_FIELD(CDependency_OnDisable_SubjectRefreshReturn, "code offset in CDependency::OnDisable(bool, bool) just after RefreshKnowledge of the subject inside the supporters loop")
+
+// tradition_refresh
+EU4CP_GAME_FIELD(CCountry_NeedsRefresh, "bool CCountry: needs a full refresh in its next DailyUpdateSerial (CCountry::SetNeedsRefresh)")
+EU4CP_GAME_FIELD(CCountry_NeedsRefreshFileline, "const char* CCountry: where the refresh was asked (CCountry::SetNeedsRefresh)")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn, "code offset in CCountry::MonthlyUpdateSerial just after its SetArmyTradition (decay) call")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, "code offset in CCountry::MonthlyUpdateSerial just after its SetNavyTradition (decay) call")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")

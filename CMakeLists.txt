@@ -67,7 +67,10 @@ set(EU4CP_SHARED_SOURCES
   src/patches/DiplomacyChange.cpp
   src/patches/DeadTags.cpp
   src/patches/Estates.cpp
-  src/patches/Autotest.cpp)
+  src/patches/Tradition.cpp
+  src/patches/FixSupportIndependence.cpp
+  src/patches/Autotest.cpp
+  src/patches/AutotestScenario.cpp)
 
 # Platform layer: implements platform/Platform.h and ResolveBinding() for one OS.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

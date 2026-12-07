@@ -11,6 +11,7 @@
 //   days = 1095       game days to run after the first unpause
 //   timeout = 900     seconds from process start to give up
 //   settle = 3        seconds to wait after the game is shown before unpausing (loading finishes drawing)
+//   scenario = ...    a test scenario run when the run starts (AutotestScenario.cpp)
 
 #include <atomic>
 #include <chrono>
@@ -23,6 +24,11 @@
 #include "patches/Patches.h"
 
 namespace eu4cp::autotest {
+
+bool ScenarioRequested();
+void SetScenario(const std::string& text, const GameBinding& g);
+void RunScenario();
+
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -45,6 +51,7 @@ size_t g_dateOffset = 0, g_gameSpeedOffset = 0;
 // Only trivially constructed globals: InstallIfRequested runs from the library's start-up, which may come before this
 // file's dynamic initialisers.
 std::filesystem::path* g_dir = nullptr;
+std::string* g_scenario = nullptr;
 long g_days = 1095, g_timeout = 900, g_settle = 3;
 Clock::time_point g_processStart{};
 
@@ -86,6 +93,7 @@ void IdleDetour(void* idler, bool arg) {
     g_phase = Phase::Running;
     g_runStart = g_lastUnpause = Clock::now();
     g_startDay = today;
+    if (ScenarioRequested()) RunScenario();
     log::Info("autotest: running {} days at speed 5", g_days);
     return;
   }
@@ -124,6 +132,11 @@ bool ReadRequest(const std::filesystem::path& file) {
     if (key == "days" && value > 0) g_days = value;
     if (key == "timeout" && value > 0) g_timeout = value;
     if (key == "settle" && value >= 0) g_settle = value;
+    if (key == "scenario") {
+      std::string v = line.substr(eq + 1);
+      v.erase(0, v.find_first_not_of(" \t"));
+      g_scenario = new std::string(v);
+    }
   }
   return true;
 }
@@ -156,6 +169,8 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
   g_gameState = g.As<void*>(GameVar::CCurrentGameState_pInstance);
   g_dateOffset = size_t(g.Offset(GameField::CGameState_Date));
   g_gameSpeedOffset = size_t(g.Offset(GameField::CInGameIdler_GameSpeed));
+
+  if (g_scenario) SetScenario(*g_scenario, g);
 
   auto* hooks = new HookSet();  // kept for the life of the process
   hooks->Add(g.Get(GameFn::CInGameIdler_Idle), &IdleDetour, &g_idle, "CInGameIdler::Idle");

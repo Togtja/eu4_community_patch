@@ -44,6 +44,16 @@ constexpr GameFn kEstatesNeeds[] = {GameFn::CCountry_UpdateEstates, GameFn::CEst
                                     GameFn::CCountry_HasEstate, GameFn::CCountry_DailyUpdateSerial};
 constexpr GameField kEstatesFields[] = {GameField::CGameState_Loader, GameField::CCountry_Tag,
                                         GameField::CCountry_DailyUpdateSerial_EstatesReturn};
+constexpr GameFn kSupportFixNeeds[] = {GameFn::CDependency_OnDisable, GameFn::CCountry_RefreshKnowledge,
+                                       GameFn::CCountry_UpdateCasusBellis, GameFn::CCountryCachedData_CalcDiploRelations};
+constexpr GameField kSupportFixFields[] = {GameField::CCountry_CachedData,
+                                          GameField::CDependency_OnDisable_SubjectRefreshReturn};
+constexpr GameFn kTraditionNeeds[] = {GameFn::CCountry_SetArmyTradition, GameFn::CCountry_SetNavyTradition,
+                                      GameFn::CCountry_CalculateModifier, GameFn::CCountry_MonthlyUpdateSerial};
+constexpr GameField kTraditionFields[] = {
+    GameField::CGameState_Loader, GameField::CCountry_NeedsRefresh, GameField::CCountry_NeedsRefreshFileline,
+    GameField::CCountry_MonthlyUpdate_ArmyTraditionReturn, GameField::CCountry_MonthlyUpdate_NavyTraditionReturn,
+    GameField::CCountry_MonthlyUpdate_CalculateModifierReturn};
 constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::AudioMusicClose,
                                    GameFn::NAssetFactoryAudio_LoadAssetsAudio};
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
@@ -215,6 +225,38 @@ const PatchDef kPatches[] = {
         .needsFields = kEstatesFields,
         .install = estates_monthly_validity::Install,
         .report = estates_monthly_validity::Report,
+    },
+    {
+        .key = "fix_support_independence_crash",
+        .description = "The game can crash when a country is annexed (e.g. in a peace deal) while one of its subjects "
+                       "has other countries supporting its independence: moving the subject to the annexer reads a "
+                       "list the game has just freed (reproduced: tools/autotest.sh --scenario). The fix keeps that "
+                       "list valid until the game is done with it, then does the refresh the game did in between. "
+                       "Drawback: none known; it changes the game only where the unpatched game reads freed memory",
+        .cls = PatchClass::Simulation,
+        .defaultOn = true,
+        .bugFix = true,
+        .needs = kSupportFixNeeds,
+        .needsFields = kSupportFixFields,
+        .install = fix_support_independence_crash::Install,
+        .report = fix_support_independence_crash::Report,
+    },
+    {
+        .key = "tradition_refresh",
+        .description = "The monthly army and navy tradition decay no longer forces a full refresh of every country; "
+                       "only the modifiers, the one thing that reads the tradition, are recalculated, as the monthly "
+                       "update does anyway (EU4Perf). Speed: +13.6% at speed 5 on Linux on top of diplomacy_change_monthly and monthly_skip_dead_tags (A/B runs of 2 years). Drawback (the largest of these patches): "
+                       "that decay was also an incidental monthly full refresh, and some data is refreshed only there. "
+                       "Without it these can be months out of date for quiet countries: loan size, average unrest and "
+                       "autonomy (scripted triggers, government reform progress), ships protecting trade and "
+                       "privateering, state development, and AI countries' cached opinions of others (what the AI "
+                       "weighs a proposal with). They still update whenever anything else refreshes the country",
+        .cls = PatchClass::Simulation,
+        .needs = kTraditionNeeds,
+        .needsVars = kDiplomacyVars,
+        .needsFields = kTraditionFields,
+        .install = tradition_refresh::Install,
+        .report = tradition_refresh::Report,
     },
     {
         .key = "menu_intro",

@@ -39,6 +39,9 @@ struct PatchDef {
   const char* description = nullptr;  // ini comment
   PatchClass cls = PatchClass::Local;
   bool defaultOn = false;
+  // A bug fix (Simulation class): written under [fixes]; defaultOn applies to its single-player switch and to its
+  // multiplayer.<patch> switch (which acts only with multiplayer = 1, where every player has the same settings).
+  bool bugFix = false;
   std::span<const GameFn> needs = {};       // game functions that must resolve, else the patch stays off
   std::span<const GameVar> needsVars = {};  // game variables that must resolve, else the patch stays off
   std::span<const GameField> needsFields = {};  // field offsets that must be known, else the patch stays off
@@ -100,6 +103,14 @@ namespace estates_monthly_validity {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace estates_monthly_validity
+namespace fix_support_independence_crash {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace fix_support_independence_crash
+namespace tradition_refresh {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace tradition_refresh
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

@@ -147,6 +147,11 @@ static void TestSessionGates() {
           CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
           CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
         }
+  using session::FingerprintText;
+  CHECK(FingerprintText("0.1.0", {"b", "a"}) == FingerprintText("0.1.0", {"a", "b"}));  // order does not matter
+  CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.0", {"a", "b"}));
+  CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.1", {"a"}));
+  CHECK(FingerprintText("0.1.0", {}) != FingerprintText("0.1.0", {""}));
 }
 
 // A function the hook test detours. noinline + an observable side effect so the call is not folded away.
