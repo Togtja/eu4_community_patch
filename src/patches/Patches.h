@@ -50,6 +50,11 @@ struct PatchDef {
 // Logs the summary of every installed patch that has one. Called by measure when the main menu is first shown.
 void ReportInstalledPatches();
 
+namespace autotest {
+// Installs the self-driving benchmark when <dataDir>/autotest.ini exists (see Autotest.cpp); deletes that file.
+void InstallIfRequested(const GameBinding& game, const std::filesystem::path& dataDir);
+}  // namespace autotest
+
 std::span<const PatchDef> AllPatches();
 
 // --- patch entry points ---

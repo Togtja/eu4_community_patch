@@ -87,3 +87,12 @@ EU4CP_GAME_FN(CGregorianDate_GetDayOfMonth, "int CGregorianDate::GetDayOfMonth()
 
 // monthly_skip_dead_tags
 EU4CP_GAME_FN(CCountry_MonthlyUpdateSerial, "void CCountry::MonthlyUpdateSerial(bool, bool)")
+
+// autotest (tools/autotest.sh)
+EU4CP_GAME_FN(CInGameIdler_Idle, "void CInGameIdler::Idle(bool) - every frame in a game, main thread")
+EU4CP_GAME_FN(CInGameIdler_TogglePauseNoGUI, "void CInGameIdler::TogglePauseNoGUI()")
+EU4CP_GAME_FN(CGameState_SetGamespeed, "void CGameState::SetGamespeed(int) - 0-based, 4 = speed 5")
+EU4CP_GAME_FN(CGameSpeed_IsActuallyPaused, "bool CGameSpeed::IsActuallyPaused() const")
+EU4CP_GAME_FN(CGregorianDate_GetTotalDays, "int CGregorianDate::GetTotalDays() const")
+EU4CP_GAME_FN(CApplication_AccessInstance, "CApplication& CApplication::AccessInstance()")
+EU4CP_GAME_FN(CApplication_DoQuitNextUpdate, "void CApplication::DoQuitNextUpdate() - the game's clean exit")

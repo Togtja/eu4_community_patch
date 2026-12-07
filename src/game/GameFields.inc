@@ -91,3 +91,6 @@ EU4CP_GAME_FIELD(CGameState_Loader, "CSaveGameLoader* CCurrentGameState: set onl
 EU4CP_GAME_FIELD(CCountry_NumOwnedProvinces, "int CCountry: number of owned provinces (CCountry::AddOwnedProvince)")
 EU4CP_GAME_FIELD(CCountry_TagType, "char CCountry: the tag's type byte; 7 is treated specially by the game")
 EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn, "code offset in CGameState::MonthlyUpdate just after its call of CCountry::MonthlyUpdateSerial")
+
+// autotest
+EU4CP_GAME_FIELD(CInGameIdler_GameSpeed, "CGameSpeed* CInGameIdler (CInGameIdler::TogglePauseNoGUI)")

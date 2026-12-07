@@ -186,6 +186,7 @@ void Start() {
 
     InstallSessionTracking(game);
     InstallPatches(game, config, dir, exe.parent_path());
+    autotest::InstallIfRequested(game, dir);
   } catch (const std::exception& e) {
     log::Error("eu4cp: start failed: {}", e.what());
   } catch (...) {
