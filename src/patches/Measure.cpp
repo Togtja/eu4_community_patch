@@ -8,10 +8,14 @@
 //   tick ms   - main-thread time inside the game's day ticks: independent of game speed and pausing.
 //   days/s    - game days per wall-clock second. Gaps between ticks longer than [measure] pause_gap are treated as
 //               pauses and left out. Only meaningful at speed 5 (speeds 1-4 wait for the game's day timer).
+//
+// Start-up: seconds from the library's load (process start) to the start and end of the big loading phases, and to
+// the first time the main menu is shown. Phases can nest (the log shows each one's start and duration).
 
 #include <chrono>
 #include <cstdio>
 #include <format>
+#include <type_traits>
 
 #include "core/Log.h"
 #include "patches/Patches.h"
@@ -102,6 +106,47 @@ void MonthlyDetour(void* gameState, bool arg) {
   g_month.monthlyMs += Ms(Clock::now() - start);
 }
 
+// --- start-up timing -------------------------------------------------------------------------------------------
+
+Clock::time_point g_loadTime;
+bool g_menuShown = false;
+
+double SinceLoad(Clock::time_point t) { return std::chrono::duration<double>(t - g_loadTime).count(); }
+
+// One timed detour per game function: Phase<Id, R, Args...>::Detour calls Phase::original.
+template <GameFn Fn, class R, class... Args>
+struct Phase {
+  static inline R (*original)(Args...) = nullptr;
+  static inline const char* name = nullptr;
+  static R Detour(Args... args) {
+    const auto start = Clock::now();
+    log::Info("measure: startup: {} begins at {:.2f} s", name, SinceLoad(start));
+    if constexpr (std::is_void_v<R>) {
+      original(args...);
+      log::Info("measure: startup: {} took {:.2f} s", name, std::chrono::duration<double>(Clock::now() - start).count());
+    } else {
+      R r = original(args...);
+      log::Info("measure: startup: {} took {:.2f} s", name, std::chrono::duration<double>(Clock::now() - start).count());
+      return r;
+    }
+  }
+  static void Add(PatchContext& ctx, const char* label) {
+    name = label;
+    if (ctx.game.Has(Fn)) ctx.hooks.Add(ctx.game.Get(Fn), &Detour, &original, label);
+  }
+};
+
+using FrontEndShowFn = void (*)(void*);
+FrontEndShowFn g_showOriginal = nullptr;
+void ShowDetour(void* self) {
+  if (!g_menuShown) {
+    g_menuShown = true;
+    log::Info("measure: startup: main menu shown {:.2f} s after process start", SinceLoad(Clock::now()));
+    ReportInstalledPatches();
+  }
+  g_showOriginal(self);
+}
+
 }  // namespace
 
 void DeclareOptions(Config& config) {
@@ -110,6 +155,7 @@ void DeclareOptions(Config& config) {
 }
 
 bool Install(PatchContext& ctx) {
+  g_loadTime = Clock::now();
   g_pauseGapS = ctx.config.GetDouble("measure", "pause_gap");
   if (g_pauseGapS <= 0) g_pauseGapS = 1.0;
 
@@ -122,6 +168,13 @@ bool Install(PatchContext& ctx) {
                 "CGameState::HandleDailyTick");
   ctx.hooks.Add(ctx.game.Get(GameFn::CGameState_MonthlyUpdate), &MonthlyDetour, &g_monthlyOriginal,
                 "CGameState::MonthlyUpdate");
+  // Start-up phases are optional: a missing one just is not timed.
+  Phase<GameFn::CApplication_Init, void, void*>::Add(ctx, "CApplication::Init");
+  Phase<GameFn::CEU4Application_LoadDatabases, void, void*>::Add(ctx, "CEU4Application::LoadDatabases");
+  Phase<GameFn::CApplication_LoadAssets, void, void*, bool, bool, const char*>::Add(ctx, "CApplication::LoadAssets");
+  Phase<GameFn::CApplication_InitPostRead, void, void*>::Add(ctx, "CApplication::InitPostRead");
+  if (ctx.game.Has(GameFn::CFrontEndState_Show))
+    ctx.hooks.Add(ctx.game.Get(GameFn::CFrontEndState_Show), &ShowDetour, &g_showOriginal, "CFrontEndState::Show");
   return ctx.hooks.Ok();
 }
 

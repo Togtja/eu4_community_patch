@@ -69,8 +69,13 @@ version guard, measurement mode for benchmarking against vanilla.
 don't carry over from MSVC). Each patch that replaces game code gets an in-process self-test against the game's own
 function (`EU4CP_SELFTEST=<name> tools/check_in_game.sh`), mutation-tested to prove it catches differences.
 
-Status: done — `speed5_frame_interval`, `modifiers_fast` (self-test: 4000 cases identical, 3.7× faster). Next:
-choose by a Linux profile (`perf`), since Linux hotspots may differ from the Windows ones.
+Status: done — `speed5_frame_interval`, `modifiers_fast` (self-test: 6000 cases identical, no scenario slower than
+the game), `zip_libdeflate` (EU4Perf `startup_zip`; self-test on 160 DLC zip files × 5 read patterns; also frees
+shadow copies EU4Perf kept after a backward seek). Order chosen from the Linux profiles:
+1. `modifiers_fast` tuning + `GetModifiers` shortcut — done.
+2. startup and saves — startup profile (14.4 s to menu): ~2.6 s main-thread zip inflate (→ `zip_libdeflate`),
+   ~1.7 s trigger optimisation, picture verifier spinning a core, MD5 checksum thread; saves not yet profiled.
+3. MP handshake, then simulation patches — only after the user has seen the drawbacks write-up.
 1. local: saves (parallel compression, libdeflate load), startup, `modifiers_fast`, allocator (mimalloc, THP
    instead of Windows large pages), prefetch, speed-5 frame interval.
 2. simulation: diplomacy-change monthly, estates monthly validity, skip dead tags (defaults as EU4Perf);

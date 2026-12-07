@@ -26,6 +26,7 @@ struct PatchContext {
   const Config& config;
   HookSet& hooks;  // add hooks here; the runtime installs them after Install() returns true
   std::filesystem::path dataDir;  // where the patch may write its own files (platform::DataDirectory())
+  std::filesystem::path gameDir;  // the game's install folder (read-only)
 };
 
 struct PatchDef {
@@ -38,7 +39,11 @@ struct PatchDef {
   std::span<const GameField> needsFields = {};  // field offsets that must be known, else the patch stays off
   void (*declareOptions)(Config&) = nullptr;  // optional: patch-specific keys in its own [section]
   bool (*install)(PatchContext&) = nullptr;
+  void (*report)() = nullptr;  // optional: log a summary (called at the main menu, see ReportInstalledPatches)
 };
+
+// Logs the summary of every installed patch that has one. Called by measure when the main menu is first shown.
+void ReportInstalledPatches();
 
 std::span<const PatchDef> AllPatches();
 
@@ -54,5 +59,9 @@ namespace frame_interval {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 }  // namespace frame_interval
+namespace zip_libdeflate {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace zip_libdeflate
 
 }  // namespace eu4cp

@@ -22,6 +22,9 @@
 namespace eu4cp {
 namespace {
 
+// Patches installed in this process, for ReportInstalledPatches(). Written once during Start(), before the game runs.
+std::vector<const PatchDef*> g_installed;
+
 void DeclareSettings(Config& config) {
   config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
   for (const PatchDef& p : AllPatches()) {
@@ -31,7 +34,8 @@ void DeclareSettings(Config& config) {
   }
 }
 
-void InstallPatches(const GameBinding& game, const Config& config, const std::filesystem::path& dataDir) {
+void InstallPatches(const GameBinding& game, const Config& config, const std::filesystem::path& dataDir,
+                    const std::filesystem::path& gameDir) {
   size_t installed = 0, enabled = 0;
   for (const PatchDef& p : AllPatches()) {
     if (!config.GetBool("patches", p.key)) continue;
@@ -62,7 +66,7 @@ void InstallPatches(const GameBinding& game, const Config& config, const std::fi
     // HookSet is discarded and the game code stays untouched for that patch. The set is kept alive (leaked) once
     // installed: its trampolines must outlive every call into them.
     auto hooks = std::make_unique<HookSet>();
-    PatchContext ctx{game, config, *hooks, dataDir};
+    PatchContext ctx{game, config, *hooks, dataDir, gameDir};
     bool ok = false;
     try {
       ok = p.install(ctx) && hooks->Install();
@@ -75,12 +79,18 @@ void InstallPatches(const GameBinding& game, const Config& config, const std::fi
     }
     log::Info("patch {}: installed ({}, {} hook(s))", p.key, PatchClassName(p.cls), hooks->Count());
     (void)hooks.release();
+    g_installed.push_back(&p);
     ++installed;
   }
   log::Info("eu4cp: {} of {} enabled patch(es) installed", installed, enabled);
 }
 
 }  // namespace
+
+void ReportInstalledPatches() {
+  for (const PatchDef* p : g_installed)
+    if (p->report) p->report();
+}
 
 void Start() {
   try {
@@ -111,7 +121,7 @@ void Start() {
     const size_t resolved = ResolveBinding(game);
     log::Info("eu4cp: {} of {} game symbols resolved", resolved, size_t(GameFn::Count) + size_t(GameVar::Count));
 
-    InstallPatches(game, config, dir);
+    InstallPatches(game, config, dir, exe.parent_path());
   } catch (const std::exception& e) {
     log::Error("eu4cp: start failed: {}", e.what());
   } catch (...) {

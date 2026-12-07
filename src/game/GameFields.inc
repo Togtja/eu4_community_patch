@@ -16,3 +16,22 @@ EU4CP_GAME_FIELD(CModifier_ElementsSize, "int: element count")
 // CCountryCachedData::GetModifiers: the country's modifiers and whether a thread is calculating them.
 EU4CP_GAME_FIELD(CCountryCachedData_Modifiers, "CCountryModifiers: the country's modifiers (GetModifiers returns its address)")
 EU4CP_GAME_FIELD(CCountryModifiers_State, "int EState: 1 = being calculated")
+
+// PhysFS 3.0.1 zip archiver (physfs_archiver_zip.c). PHYSFS_Io is PhysFS's public struct; ZIPfileinfo/ZIPentry are
+// its private ones. The miniz z_stream inside ZIPfileinfo has unsigned long fields: offsets differ by platform.
+EU4CP_GAME_FIELD(PhysfsIo_Opaque, "void* PHYSFS_Io::opaque (a ZIPfileinfo* for zip files)")
+EU4CP_GAME_FIELD(PhysfsIo_Read, "PHYSFS_Io::read")
+EU4CP_GAME_FIELD(PhysfsIo_Seek, "PHYSFS_Io::seek")
+EU4CP_GAME_FIELD(PhysfsIo_Tell, "PHYSFS_Io::tell")
+EU4CP_GAME_FIELD(PhysfsIo_Destroy, "PHYSFS_Io::destroy")
+EU4CP_GAME_FIELD(ZipFileInfo_Entry, "ZIPentry* ZIPfileinfo::entry")
+EU4CP_GAME_FIELD(ZipFileInfo_ArchiveIo, "PHYSFS_Io* ZIPfileinfo::io (the archive, own duplicate)")
+EU4CP_GAME_FIELD(ZipFileInfo_CompressedPos, "u32 ZIPfileinfo::compressed_position")
+EU4CP_GAME_FIELD(ZipFileInfo_UncompressedPos, "u32 ZIPfileinfo::uncompressed_position")
+EU4CP_GAME_FIELD(ZipFileInfo_AvailIn, "u32 ZIPfileinfo::stream.avail_in")
+EU4CP_GAME_FIELD(ZipFileInfo_TotalOut, "ZIPfileinfo::stream.total_out (read as u32)")
+EU4CP_GAME_FIELD(ZipEntry_Offset, "u64 ZIPentry::offset (data start in the archive)")
+EU4CP_GAME_FIELD(ZipEntry_GeneralBits, "u16 ZIPentry::general_bits (bit 0: traditional encryption)")
+EU4CP_GAME_FIELD(ZipEntry_CompressionMethod, "u16 ZIPentry::compression_method (8 = deflate)")
+EU4CP_GAME_FIELD(ZipEntry_CompressedSize, "u64 ZIPentry::compressed_size")
+EU4CP_GAME_FIELD(ZipEntry_UncompressedSize, "u64 ZIPentry::uncompressed_size")

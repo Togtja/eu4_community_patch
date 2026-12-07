@@ -26,6 +26,14 @@ constexpr GameField kModifiersFields[] = {
     GameField::CModifier_ElementsCapacity, GameField::CModifier_ElementsSize,
     GameField::CCountryCachedData_Modifiers, GameField::CCountryModifiers_State};
 
+constexpr GameFn kZipNeeds[] = {GameFn::PhysFS_ZIP_read, GameFn::PhysFS_ZIP_destroy, GameFn::PHYSFS_setErrorCode};
+constexpr GameField kZipFields[] = {
+    GameField::PhysfsIo_Opaque,         GameField::PhysfsIo_Read,            GameField::PhysfsIo_Seek,
+    GameField::PhysfsIo_Tell,           GameField::PhysfsIo_Destroy,         GameField::ZipFileInfo_Entry,        GameField::ZipFileInfo_ArchiveIo,
+    GameField::ZipFileInfo_CompressedPos, GameField::ZipFileInfo_UncompressedPos, GameField::ZipFileInfo_AvailIn,
+    GameField::ZipFileInfo_TotalOut,    GameField::ZipEntry_Offset,          GameField::ZipEntry_GeneralBits,
+    GameField::ZipEntry_CompressionMethod, GameField::ZipEntry_CompressedSize, GameField::ZipEntry_UncompressedSize};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -58,6 +66,18 @@ const PatchDef kPatches[] = {
         .needs = kModifiersNeeds,
         .needsFields = kModifiersFields,
         .install = modifiers_fast::Install,
+    },
+    {
+        // From EU4Perf (neonbones52): startup_zip.
+        .key = "zip_libdeflate",
+        .description = "Inflate files read from zip archives (DLC music, meshes) with libdeflate in one call "
+                       "instead of miniz 16 KB at a time; same bytes, faster startup",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kZipNeeds,
+        .needsFields = kZipFields,
+        .install = zip_libdeflate::Install,
+        .report = zip_libdeflate::Report,
     },
 };
 

@@ -14,3 +14,24 @@ EU4CP_LINUX_FIELD(CModifier_ElementsSize, 0x5c)
 // CCountryCachedData::GetModifiers() const: this+8 is returned; (int)*(this+8) == 1 means CALCULATING
 EU4CP_LINUX_FIELD(CCountryCachedData_Modifiers, 0x08)
 EU4CP_LINUX_FIELD(CCountryModifiers_State, 0x00)
+
+// PhysFS 3.0.1 + miniz, from ZIP_read / ZIP_seek: io->opaque +8, io->seek +0x20 (call *0x20); finfo->entry +0,
+// ->io +8, positions +0x10/+0x14, stream at +0x38: avail_in +0x40, next_out +0x50, avail_out +0x58, total_out +0x60
+// (mz_ulong is 8 bytes on Linux); entry: offset +0x38, general_bits +0x44, compression_method +0x46,
+// compressed_size +0x50, uncompressed_size +0x58.
+EU4CP_LINUX_FIELD(PhysfsIo_Opaque, 0x08)
+EU4CP_LINUX_FIELD(PhysfsIo_Read, 0x10)
+EU4CP_LINUX_FIELD(PhysfsIo_Seek, 0x20)
+EU4CP_LINUX_FIELD(PhysfsIo_Tell, 0x28)
+EU4CP_LINUX_FIELD(PhysfsIo_Destroy, 0x48)
+EU4CP_LINUX_FIELD(ZipFileInfo_Entry, 0x00)
+EU4CP_LINUX_FIELD(ZipFileInfo_ArchiveIo, 0x08)
+EU4CP_LINUX_FIELD(ZipFileInfo_CompressedPos, 0x10)
+EU4CP_LINUX_FIELD(ZipFileInfo_UncompressedPos, 0x14)
+EU4CP_LINUX_FIELD(ZipFileInfo_AvailIn, 0x40)
+EU4CP_LINUX_FIELD(ZipFileInfo_TotalOut, 0x60)
+EU4CP_LINUX_FIELD(ZipEntry_Offset, 0x38)
+EU4CP_LINUX_FIELD(ZipEntry_GeneralBits, 0x44)
+EU4CP_LINUX_FIELD(ZipEntry_CompressionMethod, 0x46)
+EU4CP_LINUX_FIELD(ZipEntry_CompressedSize, 0x50)
+EU4CP_LINUX_FIELD(ZipEntry_UncompressedSize, 0x58)
