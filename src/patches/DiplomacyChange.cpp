@@ -42,13 +42,21 @@ bool MustRun() {
   return g_dayOfMonth(gs + g_dateOffset) == 1;
 }
 
+void Report(uint64_t ran, uint64_t skipped);
+
 void CheckDetour(void* country) {
   if (MustRun()) {
     g_check(country);
     g_ran.fetch_add(1, std::memory_order_relaxed);
   } else {
-    g_skipped.fetch_add(1, std::memory_order_relaxed);
+    // Once, after a while in a game: the counts show the day check works (about 1 run in 30).
+    if (g_skipped.fetch_add(1, std::memory_order_relaxed) + 1 == 200000) Report(g_ran.load(), 200000);
   }
+}
+
+void Report(uint64_t ran, uint64_t skipped) {
+  log::Info("diplomacy_change_monthly: {} country sweeps run, {} skipped ({:.0f}%)", ran, skipped,
+            100.0 * double(skipped) / double(ran + skipped));
 }
 
 }  // namespace
@@ -67,10 +75,7 @@ bool Install(PatchContext& ctx) {
 }
 
 void Report() {
-  const uint64_t ran = g_ran.load(), skipped = g_skipped.load();
-  if (ran + skipped == 0) return;
-  log::Info("diplomacy_change_monthly: {} country sweeps run, {} skipped ({:.0f}%)", ran, skipped,
-            100.0 * double(skipped) / double(ran + skipped));
+  if (g_ran.load() + g_skipped.load()) Report(g_ran.load(), g_skipped.load());
 }
 
 }  // namespace eu4cp::diplomacy_change_monthly
