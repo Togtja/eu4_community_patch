@@ -218,7 +218,7 @@ const void* FindCallReturn(const void* caller, const void* callee, size_t span) 
 
 void DeclareOptions(Config& config) {
   config.Declare("music_parallel", "verify", "0",
-                 "1 = also run the game's own code on each track and compare (slower; for checking the patch)");
+                 "1 = also run the game's own code on every track and compare the results in eu4cp.log (slower; for testing)");
 }
 
 void Report() {

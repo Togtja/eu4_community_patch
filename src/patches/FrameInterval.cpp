@@ -24,7 +24,7 @@ constexpr float kVanillaSpeed5 = 0.05f;
 
 void DeclareOptions(Config& config) {
   config.Declare("speed5_frame_interval", "seconds", "0.25",
-                 "seconds between in-between frames during a tick at speed 5 (vanilla 0.05; 0.02 to 1.0)");
+                 "seconds between those redraws (the game: 0.05; 0.02 to 1.0)");
 }
 
 bool Install(PatchContext& ctx) {

@@ -46,7 +46,7 @@ void LoadDetour(const char* file, bool arg) {
 
 void DeclareOptions(Config& config) {
   config.Declare("menu_intro", "scale", "0",
-                 "main menu intro length as a fraction of the game's (0 = no intro, 1 = as the game)");
+                 "intro length: 0 = no intro, 1 = the game's full intro, in between = a shorter one");
 }
 
 bool Install(PatchContext& ctx) {

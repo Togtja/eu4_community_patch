@@ -54,7 +54,8 @@ constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN, GameVar::N
 const PatchDef kPatches[] = {
     {
         .key = "measure",
-        .description = "Log game speed per month to eu4cp.log and eu4cp_measure.csv (for benchmarking)",
+        .topic = "diagnostics",
+        .description = "Log game speed per month and loading times to eu4cp.log and eu4cp_measure.csv",
         .cls = PatchClass::Diagnostic,
         .defaultOn = false,
         .needs = kMeasureNeeds,
@@ -64,8 +65,7 @@ const PatchDef kPatches[] = {
     {
         // From EU4Perf (neonbones52): speed5_frame_interval.
         .key = "speed5_frame_interval",
-        .description = "At speed 5, draw an in-between frame during a long tick every [speed5_frame_interval] "
-                       "seconds instead of every 0.05 s (more time for the simulation)",
+        .description = "At speed 5, redraw the screen less often during long game days, which leaves more time for the game itself",
         // Render cadence only: the simulation is untouched, so it is safe in multiplayer.
         .cls = PatchClass::Local,
         .defaultOn = true,
@@ -76,8 +76,7 @@ const PatchDef kPatches[] = {
     {
         // Idea from EU4Perf (neonbones52) and EU4 Performance Accelerator (nsYW); code written for the Linux build.
         .key = "modifiers_fast",
-        .description = "Add modifiers into each other (CModifier::operator+=) without the per-element linear search, "
-                       "and read a country's modifiers without a thread-local lookup; same results",
+        .description = "Faster adding up of modifiers (the bonuses and maluses on countries and provinces); same results",
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kModifiersNeeds,
@@ -87,8 +86,8 @@ const PatchDef kPatches[] = {
     {
         // From EU4Perf (neonbones52): startup_zip.
         .key = "zip_libdeflate",
-        .description = "Inflate files read from zip archives (DLC music, meshes) with libdeflate in one call "
-                       "instead of miniz 16 KB at a time; same bytes, faster startup",
+        .topic = "startup",
+        .description = "Unpack the game's zip archives (DLC music, models) faster; same files",
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kZipNeeds,
@@ -100,8 +99,8 @@ const PatchDef kPatches[] = {
     {
         // From EU4Perf (neonbones52): startup_music.
         .key = "music_parallel",
-        .description = "At start-up, read the music files' length and format on worker threads instead of the main "
-                       "thread; the same four values end up in each track",
+        .topic = "startup",
+        .description = "Read the music tracks' length and format on several threads instead of one",
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kMusicNeeds,
@@ -113,8 +112,8 @@ const PatchDef kPatches[] = {
     {
         // From EU4Perf (neonbones52): startup_triggers.
         .key = "trigger_ranks",
-        .description = "At start-up, give each trigger its profile-guided rank without copying its whole subtree "
-                       "for the lookup; same ranks",
+        .topic = "startup",
+        .description = "Sort the game's trigger checks faster while loading; same order",
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kTriggerNeeds,
@@ -124,8 +123,8 @@ const PatchDef kPatches[] = {
     },
     {
         .key = "menu_intro",
-        .description = "Skip the main menu's intro (camera hold, panels sliding in, fade-in); [menu_intro] scale "
-                       "brings it back (1 = as the game). In memory only, defines.lua is untouched",
+        .topic = "startup",
+        .description = "Skip the main menu's intro animation (camera hold, panels sliding in, fade-in); only changes it in memory, the game files stay untouched",
         // Main-menu presentation only (the three defines are read by CFrontEnd alone).
         .cls = PatchClass::Local,
         .defaultOn = true,

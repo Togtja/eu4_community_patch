@@ -151,7 +151,7 @@ void ShowDetour(void* self) {
 
 void DeclareOptions(Config& config) {
   config.Declare("measure", "pause_gap", "1.0",
-                 "seconds between two game days above which the time counts as paused (measure only)");
+                 "seconds without a new game day after which the time counts as paused");
 }
 
 bool Install(PatchContext& ctx) {

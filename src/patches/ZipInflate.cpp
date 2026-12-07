@@ -512,7 +512,7 @@ bool SelfTestRequested() {
 
 void DeclareOptions(Config& config) {
   config.Declare("zip_libdeflate", "min_first_read", "65536",
-                 "bytes: a first read of a zip entry smaller than this is left to the game (0 = always libdeflate)");
+                 "bytes: a first read smaller than this is left to the game's own unpacker (0 = always the faster one)");
 }
 
 void Report() {

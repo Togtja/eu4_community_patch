@@ -30,14 +30,15 @@ struct PatchContext {
 };
 
 struct PatchDef {
-  const char* key = nullptr;          // ini key under [patches] and log name
+  const char* key = nullptr;          // setting name (id: [patches] key) and log name
+  const char* topic = "performance";  // the eu4cp.ini section it is written in (see DeclareSettings in Runtime.cpp)
   const char* description = nullptr;  // ini comment
   PatchClass cls = PatchClass::Local;
   bool defaultOn = false;
   std::span<const GameFn> needs = {};       // game functions that must resolve, else the patch stays off
   std::span<const GameVar> needsVars = {};  // game variables that must resolve, else the patch stays off
   std::span<const GameField> needsFields = {};  // field offsets that must be known, else the patch stays off
-  void (*declareOptions)(Config&) = nullptr;  // optional: patch-specific keys in its own [section]
+  void (*declareOptions)(Config&) = nullptr;  // optional: options declared in section `key`, written as key.option
   bool (*install)(PatchContext&) = nullptr;
   void (*report)() = nullptr;  // optional: log a summary (called at the main menu, see ReportInstalledPatches)
 };

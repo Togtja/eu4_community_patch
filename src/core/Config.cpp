@@ -4,8 +4,8 @@
 #include <cctype>
 #include <charconv>
 #include <fstream>
-#include <set>
 #include <sstream>
+#include <system_error>
 
 #include "core/Log.h"
 
@@ -24,17 +24,64 @@ std::string Lower(std::string s) {
   return s;
 }
 
+// "; " + text, wrapped at word boundaries to about 100 columns.
+void WriteComment(std::ostringstream& out, const std::string& text) {
+  constexpr size_t kWidth = 98;
+  std::istringstream words(text);
+  std::string word, line;
+  while (words >> word) {
+    if (!line.empty() && line.size() + 1 + word.size() > kWidth) {
+      out << "; " << line << '\n';
+      line.clear();
+    }
+    line += (line.empty() ? "" : " ") + word;
+  }
+  if (!line.empty()) out << "; " << line << '\n';
+}
+
+constexpr const char* kHeader =
+    "EU4 Community Patch settings, read when the game starts. 1 = on, 0 = off. "
+    "The patch rewrites this file in this layout when the game starts: values you set are kept, comments you add "
+    "are not. Delete a line to get its default back.";
+
 }  // namespace
 
 std::string Config::Id(const std::string& section, const std::string& key) {
   return Lower(section) + "." + Lower(key);
 }
 
+Config::Declared* Config::Find(const std::string& section, const std::string& key) {
+  for (auto& d : declared_)
+    if (Id(d.section, d.key) == Id(section, key)) return &d;
+  return nullptr;
+}
+
 void Config::Declare(const std::string& section, const std::string& key, const std::string& defaultValue,
                      const std::string& comment) {
-  for (const auto& d : declared_)
-    if (Id(d.section, d.key) == Id(section, key)) return;
-  declared_.push_back({section, key, defaultValue, comment});
+  if (Find(section, key)) return;
+  declared_.push_back({section, key, defaultValue, comment, section, key});
+}
+
+void Config::Place(const std::string& section, const std::string& key, const std::string& fileSection,
+                   const std::string& fileKey) {
+  if (Declared* d = Find(section, key)) {
+    d->fileSection = fileSection;
+    d->fileKey = fileKey;
+  }
+}
+
+void Config::PlaceSection(const std::string& section, const std::string& fileSection, const std::string& keyPrefix) {
+  for (auto& d : declared_) {
+    if (Lower(d.section) != Lower(section)) continue;
+    d.fileSection = fileSection;
+    d.fileKey = keyPrefix + d.key;
+  }
+}
+
+void Config::DescribeSection(const std::string& fileSection, const std::string& comment) {
+  for (auto& [name, text] : sections_)
+    if (Lower(name) == Lower(fileSection)) return void(text = comment);
+  sections_.emplace_back(fileSection, comment);
 }
 
 void Config::Parse(const std::string& text) {
@@ -51,54 +98,94 @@ void Config::Parse(const std::string& text) {
     }
     const auto eq = line.find('=');
     if (eq == std::string::npos) continue;
-    values_[Id(section, Trim(std::string_view(line).substr(0, eq)))] = Trim(std::string_view(line).substr(eq + 1));
+    raw_.push_back({section, Trim(std::string_view(line).substr(0, eq)), Trim(std::string_view(line).substr(eq + 1))});
+  }
+
+  // The last match in the file wins, as a reader going top to bottom would expect.
+  const auto lookup = [&](auto&& match) -> Raw* {
+    for (auto it = raw_.rbegin(); it != raw_.rend(); ++it)
+      if (match(*it)) return &*it;
+    return nullptr;
+  };
+  for (const Declared& d : declared_) {
+    Raw* r = lookup([&](const Raw& x) { return Id(x.section, x.key) == Id(d.fileSection, d.fileKey); });
+    if (!r) r = lookup([&](const Raw& x) { return Lower(x.key) == Lower(d.fileKey); });       // moved topic
+    if (!r) r = lookup([&](const Raw& x) { return Id(x.section, x.key) == Id(d.section, d.key); });  // 0.1 layout
+    if (!r) continue;
+    // Every copy of this setting is consumed, not only the one used: the old layout repeated [patches].
+    for (Raw& x : raw_)
+      if (Lower(x.key) == Lower(r->key) && Lower(x.section) == Lower(r->section)) x.used = true;
+    values_[Id(d.section, d.key)] = r->value;
   }
 }
 
-bool Config::LoadAndComplete(const std::filesystem::path& file) {
+std::string Config::Render() const {
+  // File sections in described order, then any others in declaration order.
+  std::vector<std::string> order;
+  for (const auto& [name, text] : sections_) order.push_back(name);
+  for (const auto& d : declared_)
+    if (std::none_of(order.begin(), order.end(), [&](const std::string& s) { return Lower(s) == Lower(d.fileSection); }))
+      order.push_back(d.fileSection);
+
+  std::ostringstream out;
+  WriteComment(out, kHeader);
+  for (const std::string& section : order) {
+    std::vector<const Declared*> keys;
+    for (const auto& d : declared_)
+      if (Lower(d.fileSection) == Lower(section)) keys.push_back(&d);
+    if (keys.empty()) continue;
+    out << "\n[" << section << "]\n";
+    for (const auto& [name, text] : sections_)
+      if (Lower(name) == Lower(section) && !text.empty()) WriteComment(out, text), out << '\n';
+    bool first = true;
+    for (const Declared* d : keys) {
+      // A blank line before each top-level setting (a patch's switch); its options follow it directly.
+      if (!first && d->fileKey.find('.') == std::string::npos) out << '\n';
+      first = false;
+      if (!d->comment.empty()) WriteComment(out, d->comment);
+      out << d->fileKey << " = " << GetString(d->section, d->key) << '\n';
+    }
+  }
+
+  bool unknownHeader = false;
+  for (const Raw& r : raw_) {
+    if (r.used) continue;
+    if (!unknownHeader) {
+      out << "\n; Not used by this version of the patch (kept for reference):\n";
+      unknownHeader = true;
+    }
+    out << "; [" << r.section << "] " << r.key << " = " << r.value << '\n';
+  }
+  return out.str();
+}
+
+bool Config::LoadAndWrite(const std::filesystem::path& file) {
   std::string text;
   if (std::ifstream in(file, std::ios::binary); in) {
     std::ostringstream ss;
     ss << in.rdbuf();
     text = ss.str();
   }
-  const bool existed = !text.empty();
   Parse(text);
+  const std::string wanted = Render();
+  if (wanted == text) return true;
 
-  // Group missing keys by section, keeping declaration order.
-  std::vector<std::string> sectionOrder;
-  std::map<std::string, std::vector<const Declared*>> missing;
-  for (const auto& d : declared_) {
-    if (values_.count(Id(d.section, d.key))) continue;
-    if (!missing.count(d.section)) sectionOrder.push_back(d.section);
-    missing[d.section].push_back(&d);
-  }
-  if (missing.empty()) return true;
-
-  std::ofstream out(file, std::ios::app | std::ios::binary);
-  if (!out) {
-    log::Warn("config: cannot write {}", file.string());
-    return false;
-  }
-  if (!existed)
-    out << "; EU4 Community Patch settings. Read when the game starts.\n"
-           "; Missing keys are added with their defaults; delete a line to reset it.\n";
-  else if (text.back() != '\n')
-    out << '\n';
-  for (const auto& section : sectionOrder) {
-    // Always open a section header: appending after an existing file's last section must not land in it.
-    out << "\n[" << section << "]\n";
-    for (const Declared* d : missing[section]) {
-      if (!d->comment.empty()) out << "; " << d->comment << '\n';
-      out << d->key << " = " << d->defaultValue << '\n';
-      values_[Id(d->section, d->key)] = d->defaultValue;
+  // Written next to it and renamed over it: a crash mid-write leaves the old file, not half of the new one.
+  const auto tmp = std::filesystem::path(file).concat(".tmp");
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out || !(out << wanted) || !out.flush()) {
+      log::Warn("config: cannot write {}", tmp.string());
+      return false;
     }
   }
-  log::Info("config: added {} missing key(s) to {}", [&] {
-    size_t n = 0;
-    for (auto& [s, v] : missing) n += v.size();
-    return n;
-  }(), file.string());
+  std::error_code ec;
+  std::filesystem::rename(tmp, file, ec);
+  if (ec) {
+    log::Warn("config: cannot replace {}: {}", file.string(), ec.message());
+    return false;
+  }
+  log::Info("config: {} {}", text.empty() ? "wrote" : "updated the layout or settings of", file.string());
   return true;
 }
 

@@ -25,12 +25,24 @@ namespace {
 // Patches installed in this process, for ReportInstalledPatches(). Written once during Start(), before the game runs.
 std::vector<const PatchDef*> g_installed;
 
+// eu4cp.ini: one section per topic; in it each patch's switch, followed by its options as patch.option.
 void DeclareSettings(Config& config) {
+  config.DescribeSection("general", "");
+  config.DescribeSection("performance",
+                         "Faster game speed while playing. Same results as the unpatched game, so these work in "
+                         "multiplayer and ironman.");
+  config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
+                                    "game.");
+  config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
+
   config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
   for (const PatchDef& p : AllPatches()) {
-    config.Declare("patches", p.key, p.defaultOn ? "1" : "0",
-                   std::string(p.description) + " [" + PatchClassName(p.cls) + "]");
-    if (p.declareOptions) p.declareOptions(config);
+    config.Declare("patches", p.key, p.defaultOn ? "1" : "0", p.description);
+    config.Place("patches", p.key, p.topic, p.key);
+    if (p.declareOptions) {
+      p.declareOptions(config);
+      config.PlaceSection(p.key, p.topic, std::string(p.key) + ".");
+    }
   }
 }
 
@@ -102,7 +114,7 @@ void Start() {
 
     Config config;
     DeclareSettings(config);
-    config.LoadAndComplete(dir / "eu4cp.ini");
+    config.LoadAndWrite(dir / "eu4cp.ini");
     if (!config.GetBool("general", "enabled")) {
       log::Info("eu4cp: disabled in eu4cp.ini; game runs vanilla");
       return;

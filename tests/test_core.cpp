@@ -45,44 +45,90 @@ static void TestSha256() {
   CHECK(Sha256::Hex(sha.Final()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
+static std::string ReadText(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+// The settings of a small eu4cp: a switch per patch in its topic section, options right after it.
+static void DeclareTestSettings(Config& c, bool withNewOption) {
+  c.DescribeSection("general", "");
+  c.DescribeSection("startup", "loading");
+  c.DescribeSection("diagnostics", "checks");
+  c.Declare("general", "enabled", "1", "master switch");
+  c.Declare("patches", "measure", "0", "measurement");
+  c.Place("patches", "measure", "diagnostics", "measure");
+  c.Declare("measure", "pause_gap", "1.0", "gap");
+  c.PlaceSection("measure", "diagnostics", "measure.");
+  c.Declare("patches", "music_parallel", "1", "music");
+  c.Place("patches", "music_parallel", "startup", "music_parallel");
+  c.Declare("music_parallel", "verify", "0", "check");
+  if (withNewOption) c.Declare("music_parallel", "workers", "4", "threads");
+  c.PlaceSection("music_parallel", "startup", "music_parallel.");
+}
+
 static void TestConfig() {
   const fs::path file = fs::temp_directory_path() / "eu4cp_test_config.ini";
   fs::remove(file);
+  // A new file: topic sections in described order, each patch followed by its options.
   {
     Config c;
-    c.Declare("general", "enabled", "1", "master switch");
-    c.Declare("patches", "measure", "0", "measurement");
-    CHECK(c.LoadAndComplete(file));
-    CHECK(c.GetBool("general", "enabled"));
-    CHECK(!c.GetBool("patches", "measure"));
+    DeclareTestSettings(c, false);
+    CHECK(c.LoadAndWrite(file));
+    CHECK(c.GetBool("general", "enabled") && !c.GetBool("patches", "measure"));
+    const std::string text = ReadText(file);
+    CHECK(text.find("[startup]\n; loading\n\n; music\nmusic_parallel = 1\n; check\nmusic_parallel.verify = 0\n") !=
+          std::string::npos);
+    CHECK(text.find("[startup]") < text.find("[diagnostics]"));
+    CHECK(text.find("[patches]") == std::string::npos && text.find("[measure]") == std::string::npos);
   }
-  // The user edits a value and adds a comment; a new version declares one more key.
+  // The user changes values (any case); a new version adds an option: values kept, option added after its patch.
   {
-    std::ifstream in(file);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    std::string text = ss.str();
-    const auto pos = text.find("measure = 0");
-    CHECK(pos != std::string::npos);
-    text.replace(pos, 11, "Measure = yes ; mine");
+    std::string text = ReadText(file);
+    text.replace(text.find("measure = 0"), 11, "Measure = yes ; mine");
+    text.replace(text.find("measure.pause_gap = 1.0"), 23, "measure.pause_gap = 2.5");
     std::ofstream(file, std::ios::trunc) << text;
-  }
-  {
     Config c;
-    c.Declare("general", "enabled", "1", "master switch");
-    c.Declare("patches", "measure", "0", "measurement");
-    c.Declare("measure", "pause_gap", "1.5", "gap");
-    CHECK(c.LoadAndComplete(file));
-    CHECK(c.GetBool("patches", "measure"));  // user value kept, case-insensitive key
-    CHECK(c.GetDouble("measure", "pause_gap") == 1.5);
+    DeclareTestSettings(c, true);
+    CHECK(c.LoadAndWrite(file));
+    CHECK(c.GetBool("patches", "measure"));
+    CHECK(c.GetDouble("measure", "pause_gap") == 2.5);
+    CHECK(c.GetInt("music_parallel", "workers") == 4);
+    const std::string after = ReadText(file);
+    CHECK(after.find("measure = yes\n") != std::string::npos);
+    CHECK(after.find("music_parallel.verify = 0\n; threads\nmusic_parallel.workers = 4\n") != std::string::npos);
+    // Loading again writes nothing new: the layout is stable.
+    Config again;
+    DeclareTestSettings(again, true);
+    CHECK(again.LoadAndWrite(file));
+    CHECK(ReadText(file) == after);
   }
+  // The 0.1 layout ([patches] repeated, one section per patch's options) moves over with its values; a setting this
+  // version does not know is kept as a comment.
   {
-    std::ifstream in(file);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    const std::string text = ss.str();
-    CHECK(text.find("Measure = yes ; mine") != std::string::npos);  // user's line untouched
-    CHECK(text.find("[measure]\n; gap\npause_gap = 1.5") != std::string::npos);
+    std::ofstream(file, std::ios::trunc) << "[general]\nenabled = 1\n[patches]\nmeasure = 1\n[measure]\npause_gap = 3\n"
+                                            "[patches]\nmusic_parallel = 0\n[music_parallel]\nverify = 1\n"
+                                            "[patches]\nold_patch = 1\n";
+    Config c;
+    DeclareTestSettings(c, false);
+    CHECK(c.LoadAndWrite(file));
+    CHECK(c.GetBool("patches", "measure") && c.GetDouble("measure", "pause_gap") == 3.0);
+    CHECK(!c.GetBool("patches", "music_parallel") && c.GetBool("music_parallel", "verify"));
+    const std::string text = ReadText(file);
+    CHECK(text.find("music_parallel = 0\n") != std::string::npos && text.find("measure.pause_gap = 3\n") != std::string::npos);
+    CHECK(text.find("; [patches] old_patch = 1\n") != std::string::npos);
+    CHECK(text.find("[patches]\n") == std::string::npos);
+  }
+  // A patch that moves to another topic keeps the user's value.
+  {
+    std::ofstream(file, std::ios::trunc) << "[performance]\nmusic_parallel = 0\n";
+    Config c;
+    DeclareTestSettings(c, false);
+    CHECK(c.LoadAndWrite(file));
+    CHECK(!c.GetBool("patches", "music_parallel"));
+    CHECK(ReadText(file).find("[performance]") == std::string::npos);
   }
   fs::remove(file);
 }
