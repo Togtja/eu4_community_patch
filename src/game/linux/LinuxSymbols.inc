@@ -84,3 +84,7 @@ EU4CP_LINUX_FN(CGameSpeed_IsActuallyPaused, "_ZNK10CGameSpeed16IsActuallyPausedE
 EU4CP_LINUX_FN(CGregorianDate_GetTotalDays, "_ZNK14CGregorianDate12GetTotalDaysEv")
 EU4CP_LINUX_FN(CApplication_AccessInstance, "_ZN12CApplication14AccessInstanceEv")
 EU4CP_LINUX_FN(CApplication_DoQuitNextUpdate, "_ZN12CApplication16DoQuitNextUpdateEv")
+EU4CP_LINUX_FN(CCountry_UpdateEstates, "_ZN8CCountry13UpdateEstatesEbb")
+EU4CP_LINUX_FN(CEstateType_IsValidForCountry, "_ZNK11CEstateType17IsValidForCountryE11CCountryTagP7CString")
+EU4CP_LINUX_FN(CCountry_HasEstate, "_ZNK8CCountry9HasEstateEPK11CEstateType")
+EU4CP_LINUX_FN(CCountry_DailyUpdateSerial, "_ZN8CCountry17DailyUpdateSerialEv")

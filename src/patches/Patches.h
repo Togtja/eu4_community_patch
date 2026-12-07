@@ -96,6 +96,10 @@ namespace monthly_skip_dead_tags {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace monthly_skip_dead_tags
+namespace estates_monthly_validity {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace estates_monthly_validity
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

@@ -94,3 +94,7 @@ EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn, "code offset in CGameSt
 
 // autotest
 EU4CP_GAME_FIELD(CInGameIdler_GameSpeed, "CGameSpeed* CInGameIdler (CInGameIdler::TogglePauseNoGUI)")
+
+// estates_monthly_validity
+EU4CP_GAME_FIELD(CCountry_Tag, "CCountryTag CCountry (8 bytes; tag index in bits 32..47, type byte at +6)")
+EU4CP_GAME_FIELD(CCountry_DailyUpdateSerial_EstatesReturn, "code offset in CCountry::DailyUpdateSerial just after its call of CCountry::UpdateEstates")

@@ -96,3 +96,9 @@ EU4CP_GAME_FN(CGameSpeed_IsActuallyPaused, "bool CGameSpeed::IsActuallyPaused() 
 EU4CP_GAME_FN(CGregorianDate_GetTotalDays, "int CGregorianDate::GetTotalDays() const")
 EU4CP_GAME_FN(CApplication_AccessInstance, "CApplication& CApplication::AccessInstance()")
 EU4CP_GAME_FN(CApplication_DoQuitNextUpdate, "void CApplication::DoQuitNextUpdate() - the game's clean exit")
+
+// estates_monthly_validity
+EU4CP_GAME_FN(CCountry_UpdateEstates, "void CCountry::UpdateEstates(bool monthlyDay, bool)")
+EU4CP_GAME_FN(CEstateType_IsValidForCountry, "bool CEstateType::IsValidForCountry(CCountryTag, CString*) const")
+EU4CP_GAME_FN(CCountry_HasEstate, "bool CCountry::HasEstate(const CEstateType*) const")
+EU4CP_GAME_FN(CCountry_DailyUpdateSerial, "void CCountry::DailyUpdateSerial()")

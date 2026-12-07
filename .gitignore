@@ -1,3 +1,4 @@
 build/
 reference/
 *.log
+build-check/

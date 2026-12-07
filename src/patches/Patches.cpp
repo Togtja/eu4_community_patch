@@ -40,6 +40,10 @@ constexpr GameField kDiplomacyFields[] = {GameField::CGameState_Date, GameField:
 constexpr GameFn kDeadTagsNeeds[] = {GameFn::CCountry_MonthlyUpdateSerial, GameFn::CGameState_MonthlyUpdate};
 constexpr GameField kDeadTagsFields[] = {GameField::CGameState_Loader, GameField::CCountry_NumOwnedProvinces,
                                          GameField::CCountry_TagType, GameField::CGameState_MonthlyUpdate_CountryReturn};
+constexpr GameFn kEstatesNeeds[] = {GameFn::CCountry_UpdateEstates, GameFn::CEstateType_IsValidForCountry,
+                                    GameFn::CCountry_HasEstate, GameFn::CCountry_DailyUpdateSerial};
+constexpr GameField kEstatesFields[] = {GameField::CGameState_Loader, GameField::CCountry_Tag,
+                                        GameField::CCountry_DailyUpdateSerial_EstatesReturn};
 constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::AudioMusicClose,
                                    GameFn::NAssetFactoryAudio_LoadAssetsAudio};
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
@@ -175,7 +179,7 @@ const PatchDef kPatches[] = {
     {
         .key = "diplomacy_change_monthly",
         .description = "Clear the daily \"diplomacy changed\" marks once a month instead of every day (EU4Perf). "
-                       "Speed: the sweep was 2.5% of the main thread at speed 5 on Linux. Drawback: nothing in the game's rules reads "
+                       "Speed: with monthly_skip_dead_tags, +6.8% at speed 5 on Linux (3 A/B runs of 2 years). Drawback: nothing in the game's rules reads "
                        "these marks; only saves do, so a save lists the relations changed since the 1st of the month "
                        "rather than since yesterday, and loading it rebuilds a few more navies' trade routes",
         .cls = PatchClass::Simulation,
@@ -197,6 +201,20 @@ const PatchDef kPatches[] = {
         .needsFields = kDeadTagsFields,
         .install = monthly_skip_dead_tags::Install,
         .report = monthly_skip_dead_tags::Report,
+    },
+    {
+        .key = "estates_monthly_validity",
+        .description = "Check whether estates became valid or invalid once a month per country instead of every day "
+                       "(EU4Perf). Speed: small on Linux (no gain measurable in 3 A/B runs; the checks it skips are "
+                       "under ~1.5% of the main thread). Drawback: an estate can appear or disappear up to a month late, e.g. after a "
+                       "religion or culture change (reform changes, tag changes, new trading cities and estate kingdoms "
+                       "still update at once)",
+        .cls = PatchClass::Simulation,
+        .needs = kEstatesNeeds,
+        .needsVars = kDiplomacyVars,
+        .needsFields = kEstatesFields,
+        .install = estates_monthly_validity::Install,
+        .report = estates_monthly_validity::Report,
     },
     {
         .key = "menu_intro",
