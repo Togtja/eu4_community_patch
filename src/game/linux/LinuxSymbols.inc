@@ -21,6 +21,7 @@ EU4CP_LINUX_FN(CApplication_Init, "_ZN12CApplication4InitEv")
 EU4CP_LINUX_FN(CEU4Application_LoadDatabases, "_ZN15CEU4Application13LoadDatabasesEv")
 EU4CP_LINUX_FN(CApplication_LoadAssets, "_ZN12CApplication10LoadAssetsEbbPKc")
 EU4CP_LINUX_FN(CApplication_InitPostRead, "_ZN12CApplication12InitPostReadEv")
+EU4CP_LINUX_FN(CDLCManager_VerifyAllDLCOwnership, "_ZN11CDLCManager21VerifyAllDLCOwnershipEb")
 EU4CP_LINUX_FN(CFrontEndState_Show, "_ZN14CFrontEndState4ShowEv")
 
 EU4CP_LINUX_FN(PhysFS_ZIP_read, "ZIP_read")

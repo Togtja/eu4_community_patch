@@ -173,6 +173,9 @@ bool Install(PatchContext& ctx) {
   Phase<GameFn::CEU4Application_LoadDatabases, void, void*>::Add(ctx, "CEU4Application::LoadDatabases");
   Phase<GameFn::CApplication_LoadAssets, void, void*, bool, bool, const char*>::Add(ctx, "CApplication::LoadAssets");
   Phase<GameFn::CApplication_InitPostRead, void, void*>::Add(ctx, "CApplication::InitPostRead");
+  // The game's DLC ownership check: on some launches it MD5-hashes every DLC archive (~1.9 s). Timed only, so start-up
+  // comparisons can tell it apart; never changed by any patch.
+  Phase<GameFn::CDLCManager_VerifyAllDLCOwnership, void, void*, bool>::Add(ctx, "CDLCManager::VerifyAllDLCOwnership");
   if (ctx.game.Has(GameFn::CFrontEndState_Show))
     ctx.hooks.Add(ctx.game.Get(GameFn::CFrontEndState_Show), &ShowDetour, &g_showOriginal, "CFrontEndState::Show");
   return ctx.hooks.Ok();

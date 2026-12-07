@@ -22,6 +22,7 @@ EU4CP_GAME_FN(CApplication_Init, "void CApplication::Init()")
 EU4CP_GAME_FN(CEU4Application_LoadDatabases, "void CEU4Application::LoadDatabases()")
 EU4CP_GAME_FN(CApplication_LoadAssets, "void CApplication::LoadAssets(bool, bool, const char*)")
 EU4CP_GAME_FN(CApplication_InitPostRead, "void CApplication::InitPostRead()")
+EU4CP_GAME_FN(CDLCManager_VerifyAllDLCOwnership, "void CDLCManager::VerifyAllDLCOwnership(bool) (timed by measure only; never patched)")
 EU4CP_GAME_FN(CFrontEndState_Show, "void CFrontEndState::Show() (the main menu is shown)")
 
 // PhysFS 3.0.1 (statically linked into the game; its zip archiver inflates with miniz)
