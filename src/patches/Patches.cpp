@@ -124,8 +124,8 @@ const PatchDef kPatches[] = {
     },
     {
         .key = "menu_intro",
-        .description = "Play the main menu's intro (camera hold, panels sliding in, fade-in) faster, by "
-                       "[menu_intro] scale; in memory only, defines.lua is untouched",
+        .description = "Skip the main menu's intro (camera hold, panels sliding in, fade-in); [menu_intro] scale "
+                       "brings it back (1 = as the game). In memory only, defines.lua is untouched",
         // Main-menu presentation only (the three defines are read by CFrontEnd alone).
         .cls = PatchClass::Local,
         .defaultOn = true,

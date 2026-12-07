@@ -13,6 +13,7 @@ Status: **early development**, native Linux build only (Windows planned).
 | `zip_libdeflate` | on | Files read from zip archives (DLC music, meshes) are inflated by libdeflate in one call instead of miniz 16 KB at a time; same bytes (self-tested on the game's DLC zips). From EU4Perf's `startup_zip` |
 | `music_parallel` | on | At start-up, the music tracks' length and format are read on worker threads instead of the main thread; same values (checked with `verify = 1`). From EU4Perf's `startup_music` |
 | `trigger_ranks` | on | At start-up, each trigger gets its profile-guided rank without the game copying its whole subtree first; same ranks (self-tested against the game's lookup). Idea from EU4Perf's `startup_triggers` |
+| `menu_intro` | on | Skips the main menu's ~1.5 s intro animation (`[menu_intro] scale`: 0 = none, 1 = as the game); memory only, `defines.lua` untouched |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
 ## Linux (native build)

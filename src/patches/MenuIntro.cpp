@@ -21,7 +21,7 @@ namespace {
 
 using LoadFn = void (*)(const char* file, bool arg);
 LoadFn g_load = nullptr;
-double g_scale = 0.3;
+double g_scale = 0.0;
 constexpr float kMinFade = 0.001f;  // seconds; FADE_IN_DONE_TIME is divided by
 
 struct Define {
@@ -45,7 +45,7 @@ void LoadDetour(const char* file, bool arg) {
 }  // namespace
 
 void DeclareOptions(Config& config) {
-  config.Declare("menu_intro", "scale", "0.3",
+  config.Declare("menu_intro", "scale", "0",
                  "main menu intro length as a fraction of the game's (0 = no intro, 1 = as the game)");
 }
 
