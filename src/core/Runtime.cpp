@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <exception>
+#include <fstream>
+#include <sstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -199,6 +201,24 @@ void InstallHandshake(const GameBinding& game, const Config& config) {
 void ReportInstalledPatches() {
   for (const PatchDef* p : g_installed)
     if (p->report) p->report();
+}
+
+bool SaveSettings(const std::vector<SettingValue>& values) {
+  const auto file = platform::DataDirectory() / "eu4cp.ini";
+  Config config;
+  DeclareSettings(config);
+  std::string text;
+  if (std::ifstream in(file, std::ios::binary); in) {
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    text = ss.str();
+  }
+  config.Parse(text);
+  for (const SettingValue& v : values)
+    if (!config.Set(v.section, v.key, v.value)) log::Warn("config: {}.{} is not a setting; not saved", v.section, v.key);
+  if (!config.Write(file)) return false;
+  log::Info("config: settings saved to {}", file.string());
+  return true;
 }
 
 void Start() {

@@ -37,6 +37,10 @@ class Config {
   void Parse(const std::string& text);
   // The file as LoadAndWrite would write it, with the current values.
   std::string Render() const;
+  // Changes a declared setting's value (an undeclared one is ignored; returns false).
+  bool Set(const std::string& section, const std::string& key, const std::string& value);
+  // Writes Render() to the file (next to it, then renamed over it). Returns false on a write error.
+  bool Write(const std::filesystem::path& file) const;
 
   std::string GetString(const std::string& section, const std::string& key) const;
   bool GetBool(const std::string& section, const std::string& key) const;

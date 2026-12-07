@@ -1,0 +1,60 @@
+﻿l_english:
+ # EU4 Community Patch - text of its in-game settings window (see localisation/README.md to translate it).
+ # Keep the keys (left of the colon) as they are; translate only the text between the quotes.
+ # \n starts a new line; §Y ... §! is yellow, §G ... §! green, §R ... §! red (the game's own colour codes).
+
+ # The window
+ EU4CP_SETTINGS:0 "Community Patch"
+ EU4CP_SETTINGS_TITLE:0 "EU4 Community Patch settings"
+ EU4CP_SETTINGS_NOTE:0 "Saved to eu4cp.ini. Changes apply the next time the game starts."
+ EU4CP_SAVE:0 "Save"
+ EU4CP_COLUMN_SINGLE:0 "Single"
+ EU4CP_COLUMN_SINGLE_TIP:0 "On in single-player games."
+ EU4CP_COLUMN_MULTI:0 "Multi"
+ EU4CP_COLUMN_MULTI_TIP:0 "On in multiplayer games, when §Yuse the multiplayer switches§! is ticked. Every player then needs the patch with the same switches."
+
+ # Section headings
+ EU4CP_HEAD_performance:0 "Performance"
+ EU4CP_HEAD_startup:0 "Start-up"
+ EU4CP_HEAD_saves:0 "Saves"
+ EU4CP_HEAD_interface:0 "Interface"
+ EU4CP_HEAD_diagnostics:0 "Diagnostics"
+ EU4CP_HEAD_multiplayer:0 "Multiplayer"
+ EU4CP_HEAD_fixes:0 "Bug fixes"
+ EU4CP_HEAD_gameplay:0 "Gameplay (changes the game)"
+
+ # Multiplayer mode ([multiplayer] enabled)
+ EU4CP_NAME_multiplayer_enabled:0 "Use the multiplayer switches"
+ EU4CP_TIP_multiplayer_enabled:0 "Off: multiplayer games run every gameplay patch and bug fix like the unpatched game, so you can play with people who do not have the patch.\nOn: the §YMulti§! column applies, and every player needs the patch with the same version and the same Multi switches (others are refused when they join)."
+
+ # One name and one tooltip per patch: EU4CP_NAME_<patch> and EU4CP_TIP_<patch>
+ EU4CP_NAME_measure:0 "Measure speed"
+ EU4CP_TIP_measure:0 "Logs the game speed every month and the loading times to eu4cp.log and eu4cp_measure.csv. Only for measuring; not needed to play."
+ EU4CP_NAME_speed5_frame_interval:0 "Fewer redraws at speed 5"
+ EU4CP_TIP_speed5_frame_interval:0 "At speed 5 the screen is redrawn less often during long game days, which leaves more time for the game itself.\n§GSame game results as the unpatched game.§!"
+ EU4CP_NAME_modifiers_fast:0 "Faster modifiers"
+ EU4CP_TIP_modifiers_fast:0 "Adds up modifiers (the bonuses and penalties on countries and provinces) faster.\n§GSame game results as the unpatched game.§!"
+ EU4CP_NAME_zip_libdeflate:0 "Faster archive unpacking"
+ EU4CP_TIP_zip_libdeflate:0 "Unpacks the game's zip archives (DLC music, models) faster while loading.\n§GSame files as the unpatched game.§!"
+ EU4CP_NAME_music_parallel:0 "Load music in parallel"
+ EU4CP_TIP_music_parallel:0 "Reads the music tracks' length and format on several threads instead of one, so the game starts sooner."
+ EU4CP_NAME_trigger_ranks:0 "Faster trigger sorting"
+ EU4CP_TIP_trigger_ranks:0 "Sorts the game's trigger checks faster while loading.\n§GSame order as the unpatched game.§!"
+ EU4CP_NAME_menu_intro:0 "Skip the menu intro"
+ EU4CP_TIP_menu_intro:0 "Skips the main menu's intro animation (camera hold, panels sliding in, fade-in). The game files are not changed."
+ EU4CP_NAME_save_compress:0 "Faster save compression"
+ EU4CP_TIP_save_compress:0 "Compresses saves on several threads, so autosaves stutter less.\nThe compressed bytes differ from the game's, but the save unpacks to the same data and loads in the unpatched game."
+ EU4CP_NAME_save_numbers:0 "Faster save writing"
+ EU4CP_TIP_save_numbers:0 "Writes the numbers in a save directly instead of printing each one as text and reading it back.\n§GThe save file is byte for byte the same.§!"
+ EU4CP_NAME_settings_menu:0 "This settings window"
+ EU4CP_TIP_settings_menu:0 "The §YCommunity Patch§! button in the game's settings.\n§RIf you turn it off, the button is gone at the next start§!; set settings_menu = 1 in eu4cp.ini to get it back."
+ EU4CP_NAME_fix_support_independence_crash:0 "Annexation crash"
+ EU4CP_TIP_fix_support_independence_crash:0 "Fixes a crash when a country is annexed (for example in a peace deal) while one of its subjects has countries supporting its independence.\nIt changes the game only where the unpatched game would read freed memory."
+ EU4CP_NAME_diplomacy_change_monthly:0 "Monthly diplomacy marks"
+ EU4CP_TIP_diplomacy_change_monthly:0 "Clears the \"diplomacy changed\" marks once a month instead of every day. About §G+7%§! speed together with §YSkip dead countries§!.\n§RDrawback:§! only saves read these marks, so a save lists relations changed since the 1st of the month rather than since yesterday."
+ EU4CP_NAME_monthly_skip_dead_tags:0 "Skip dead countries"
+ EU4CP_TIP_monthly_skip_dead_tags:0 "Skips the monthly update of countries that own no provinces.\n§RDrawback:§! a dead country's opinions, modifiers, corruption and power projection stop ageing, so a released country comes back as it was when it died."
+ EU4CP_NAME_estates_monthly_validity:0 "Monthly estate checks"
+ EU4CP_TIP_estates_monthly_validity:0 "Checks once a month instead of every day whether each country's estates are still valid. No measurable speed gain on Linux.\n§RDrawback:§! an estate can appear or disappear up to a month late, for example after a religion or culture change."
+ EU4CP_NAME_tradition_refresh:0 "Lighter tradition decay"
+ EU4CP_TIP_tradition_refresh:0 "Monthly army and navy tradition decay no longer forces a full refresh of every country. About §G+14%§! speed.\n§RDrawback (the largest):§! for quiet countries some values can be months out of date: loan size, average unrest and autonomy, trade protection, state development, and the AI's opinions of other countries."

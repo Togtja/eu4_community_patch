@@ -67,6 +67,23 @@ constexpr GameField kTriggerFields[] = {
     GameField::TriggerOptimizer_ProfileListHead, GameField::TriggerOptimizer_ProfileCount,
     GameField::TriggerProfileNode_Key,   GameField::TriggerProfileNode_Rank};
 
+constexpr GameFn kSettingsMenuNeeds[] = {GameFn::VFSMountBaseDir, GameFn::PHYSFS_mount,
+                                         GameFn::CAchievementsManager_SetValidated,
+                                         GameFn::PdxLocalizeAndReplace,
+                                         GameFn::CSettingsScreen_SetupGamePane,
+                                         GameFn::CFixedWindow_AttachObject,
+                                         GameFn::CFixedWindow_GetCheckbox,
+                                         GameFn::CCheckBox_SetCheckedWithoutNotify,
+                                         GameFn::CCheckBox_IsDown,
+                                         GameFn::CEU3Dialog_Ctor,
+                                         GameFn::CEU3Idler_AddUpdateable};
+constexpr GameVar kSettingsMenuVars[] = {GameVar::CGui_pGui};
+constexpr GameField kSettingsMenuFields[] = {
+    GameField::CSettingsScreen_Idler,    GameField::CSettingsScreen_Window, GameField::TWindow_vGetSubWindow,
+    GameField::CGui_TypeMap,             GameField::CGui_Graphics,          GameField::CGraphics_InstantiateArg,
+    GameField::CGuiType_vInstantiate,    GameField::TButton_Observable,     GameField::CEU3Dialog_Window,
+    GameField::CEU3Dialog_Size,          GameField::TWindow_vTryGetButton,  GameField::CGuiObject_vGetName,
+    GameField::TWindow_vTryGetInstantTextBox, GameField::CGuiObject_TooltipHandler};
 constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
 constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN, GameVar::NFrontend_GUI_START_MOVE_TIME,
                                       GameVar::NFrontend_FADE_IN_DONE_TIME};
@@ -269,6 +286,18 @@ const PatchDef kPatches[] = {
         .needsVars = kMenuIntroVars,
         .declareOptions = menu_intro::DeclareOptions,
         .install = menu_intro::Install,
+    },
+    {
+        .key = "settings_menu",
+        .topic = "interface",
+        .description = "The patch's settings in the game's settings screen (adds the patch's UI folder to the game; interface and localisation files are outside the checksum)",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kSettingsMenuNeeds,
+        .needsVars = kSettingsMenuVars,
+        .needsFields = kSettingsMenuFields,
+        .install = settings_menu::Install,
+        .report = settings_menu::Report,
     },
 };
 

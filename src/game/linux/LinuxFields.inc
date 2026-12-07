@@ -95,3 +95,24 @@ EU4CP_LINUX_FIELD(CCountry_NeedsRefreshFileline, 0x2830)
 EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn, 0x2ab1)
 EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, 0x2aee)
 EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, 0x2bb4)
+// CSettingsScreen(CEU3Idler*, ...): idler at +0x748; SetupGamePane: (*(this+0xff8))->vtable[0x1a8]("menu_settings_GAME", 1).
+// CGui::CreateButtonStandard: type = (gui+0xc8)->vtable[0x10](name); type->vtable[0x78](*(gui+0xc0), gui, 0,
+// *(*(gui+0xc0)+0x468)). CEU3Dialog::Recreate: window at +8, button->+0xc8 vtable[0x10] attaches an observer;
+// new(0x248) in CInGameIdler::Idle.
+EU4CP_LINUX_FIELD(CSettingsScreen_Idler, 0x748)
+EU4CP_LINUX_FIELD(CSettingsScreen_Window, 0xff8)
+EU4CP_LINUX_FIELD(TWindow_vGetSubWindow, 0x1a8)
+EU4CP_LINUX_FIELD(CGui_TypeMap, 0xc8)
+EU4CP_LINUX_FIELD(CGui_Graphics, 0xc0)
+EU4CP_LINUX_FIELD(CGraphics_InstantiateArg, 0x468)
+EU4CP_LINUX_FIELD(CGuiType_vInstantiate, 0x78)
+EU4CP_LINUX_FIELD(TButton_Observable, 0xc8)
+EU4CP_LINUX_FIELD(CEU3Dialog_Window, 0x08)
+EU4CP_LINUX_FIELD(CEU3Dialog_Size, 0x248)
+// TWindow vtable (vtable for TWindow + 0x10): +0xa0 TryGetButton(char const*, TButton**)
+EU4CP_LINUX_FIELD(TWindow_vTryGetButton, 0xa0)
+// CEU3Dialog::GetToolTip: object->vtable[0xa8]() gives the name it compares with "popup"
+EU4CP_LINUX_FIELD(CGuiObject_vGetName, 0xa8)
+// TWindow vtable +0xd0: TryGetInstantTextBox(char const*, CInstantTextBox**); CGuiObject::SetTooltipHandler writes +0x58
+EU4CP_LINUX_FIELD(TWindow_vTryGetInstantTextBox, 0xd0)
+EU4CP_LINUX_FIELD(CGuiObject_TooltipHandler, 0x58)

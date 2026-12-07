@@ -111,6 +111,11 @@ namespace tradition_refresh {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace tradition_refresh
+namespace settings_menu {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace settings_menu
+
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

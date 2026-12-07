@@ -167,14 +167,18 @@ bool Config::LoadAndWrite(const std::filesystem::path& file) {
     text = ss.str();
   }
   Parse(text);
-  const std::string wanted = Render();
-  if (wanted == text) return true;
+  if (Render() == text) return true;
+  if (!Write(file)) return false;
+  log::Info("config: {} {}", text.empty() ? "wrote" : "updated the layout or settings of", file.string());
+  return true;
+}
 
+bool Config::Write(const std::filesystem::path& file) const {
   // Written next to it and renamed over it: a crash mid-write leaves the old file, not half of the new one.
   const auto tmp = std::filesystem::path(file).concat(".tmp");
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    if (!out || !(out << wanted) || !out.flush()) {
+    if (!out || !(out << Render()) || !out.flush()) {
       log::Warn("config: cannot write {}", tmp.string());
       return false;
     }
@@ -185,7 +189,12 @@ bool Config::LoadAndWrite(const std::filesystem::path& file) {
     log::Warn("config: cannot replace {}: {}", file.string(), ec.message());
     return false;
   }
-  log::Info("config: {} {}", text.empty() ? "wrote" : "updated the layout or settings of", file.string());
+  return true;
+}
+
+bool Config::Set(const std::string& section, const std::string& key, const std::string& value) {
+  if (!Find(section, key)) return false;
+  values_[Id(section, key)] = value;
   return true;
 }
 

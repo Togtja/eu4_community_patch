@@ -6,7 +6,9 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <map>
 #include <string>
+#include <vector>
 
 #include "core/Config.h"
 #include "core/Session.h"
@@ -14,6 +16,7 @@
 #include "core/Sha256.h"
 #include "core/Version.h"
 #include "game/GameBinding.h"
+#include "patches/Patches.h"
 #include "platform/linux/ElfSymbols.h"
 
 namespace fs = std::filesystem;
@@ -221,11 +224,67 @@ static void TestGameBinary(const fs::path& gameDir) {
   fs::remove(cache);
 }
 
+// The settings window's translations: English has a name and a tooltip for every switch and a heading for every
+// topic; every other language has the same keys as English (missing ones are listed), and every file starts with
+// the UTF-8 byte-order mark the game needs.
+static std::map<std::string, std::string> ReadLocalisation(const fs::path& file, std::string* language) {
+  std::map<std::string, std::string> keys;
+  const std::string text = ReadText(file);
+  CHECK(text.rfind("\xEF\xBB\xBF", 0) == 0);
+  std::istringstream in(text.substr(text.rfind("\xEF\xBB\xBF", 0) == 0 ? 3 : 0));
+  std::string line;
+  while (std::getline(in, line)) {
+    const size_t start = line.find_first_not_of(" \t");
+    if (start == std::string::npos || line[start] == '#') continue;
+    const size_t colon = line.find(':', start);
+    if (colon == std::string::npos) continue;
+    if (start == 0) {
+      *language = line.substr(0, colon);
+      continue;
+    }
+    keys[line.substr(start, colon - start)] = line.substr(colon + 1);
+  }
+  return keys;
+}
+
+static void TestTranslations() {
+  const fs::path dir = fs::path(EU4CP_SOURCE_DIR) / "localisation";
+  std::string language;
+  const auto english = ReadLocalisation(dir / "eu4cp_l_english.yml", &language);
+  CHECK(language == "l_english");
+  std::vector<std::string> wanted = {"EU4CP_NAME_multiplayer_enabled", "EU4CP_TIP_multiplayer_enabled"};
+  for (const char* topic : {"performance", "startup", "saves", "interface", "diagnostics", "multiplayer", "fixes",
+                            "gameplay"})
+    wanted.push_back(std::string("EU4CP_HEAD_") + topic);
+  for (const PatchDef& p : AllPatches()) {
+    wanted.push_back(std::string("EU4CP_NAME_") + p.key);
+    wanted.push_back(std::string("EU4CP_TIP_") + p.key);
+  }
+  for (const std::string& key : wanted)
+    if (!english.count(key)) {
+      std::printf("FAIL: eu4cp_l_english.yml has no %s\n", key.c_str());
+      ++g_failures;
+    }
+  for (const auto& entry : fs::directory_iterator(dir)) {
+    const std::string name = entry.path().filename().string();
+    if (entry.path().extension() != ".yml" || name == "eu4cp_l_english.yml") continue;
+    std::string lang;
+    const auto other = ReadLocalisation(entry.path(), &lang);
+    CHECK("eu4cp_l_" + lang.substr(2) + ".yml" == name);
+    for (const auto& [key, value] : english)
+      if (!other.count(key)) {
+        std::printf("FAIL: %s has no %s\n", name.c_str(), key.c_str());
+        ++g_failures;
+      }
+  }
+}
+
 int main() {
   TestSha256();
   TestConfig();
   TestSessionGates();
   TestHook();
+  TestTranslations();
   if (std::strlen(EU4CP_GAME_DIR) > 0) TestGameBinary(EU4CP_GAME_DIR);
   else std::printf("skip: EU4CP_GAME_DIR not set\n");
 

@@ -62,6 +62,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/MusicParallel.cpp
   src/patches/TriggerRanks.cpp
   src/patches/MenuIntro.cpp
+  src/patches/SettingsMenu.cpp
   src/patches/SaveCompress.cpp
   src/patches/SaveNumbers.cpp
   src/patches/DiplomacyChange.cpp
@@ -104,6 +105,11 @@ if(EU4CP_BUILD_TESTS)
   enable_testing()
   add_executable(eu4cp_tests tests/test_core.cpp)
   target_link_libraries(eu4cp_tests PRIVATE eu4cp_lib)
-  target_compile_definitions(eu4cp_tests PRIVATE EU4CP_GAME_DIR="${EU4CP_GAME_DIR}")
+  target_compile_definitions(eu4cp_tests PRIVATE EU4CP_GAME_DIR="${EU4CP_GAME_DIR}"
+                             EU4CP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME eu4cp_tests COMMAND eu4cp_tests)
 endif()
+
+# The settings window's translations (see localisation/README.md), installed by settings_menu from next to the library.
+add_custom_command(TARGET eu4cp POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/localisation $<TARGET_FILE_DIR:eu4cp>/eu4cp_localisation)

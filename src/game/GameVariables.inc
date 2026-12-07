@@ -8,3 +8,4 @@ EU4CP_GAME_VAR(NFrontend_GUI_START_MOVE_TIME, 4, "float NDefines::NFrontend::GUI
 EU4CP_GAME_VAR(NFrontend_FADE_IN_DONE_TIME, 4, "float NDefines::NFrontend::FADE_IN_DONE_TIME (menu intro: fade-in ends)")
 EU4CP_GAME_VAR(CCountryDataBase_pInstance, 8, "CCountryDataBase* CCountryDataBase::_pInstance")
 EU4CP_GAME_VAR(CCurrentGameState_pInstance, 8, "CCurrentGameState* CCurrentGameState::_pInstance (the game state; null outside a game)")
+EU4CP_GAME_VAR(CGui_pGui, 8, "CGui* CGui::_pGui")
