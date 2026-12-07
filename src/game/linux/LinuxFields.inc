@@ -10,3 +10,7 @@ EU4CP_LINUX_FIELD(CModifier_Elements, 0x48)
 EU4CP_LINUX_FIELD(CModifier_ElementsData, 0x50)
 EU4CP_LINUX_FIELD(CModifier_ElementsCapacity, 0x58)
 EU4CP_LINUX_FIELD(CModifier_ElementsSize, 0x5c)
+
+// CCountryCachedData::GetModifiers() const: this+8 is returned; (int)*(this+8) == 1 means CALCULATING
+EU4CP_LINUX_FIELD(CCountryCachedData_Modifiers, 0x08)
+EU4CP_LINUX_FIELD(CCountryModifiers_State, 0x00)

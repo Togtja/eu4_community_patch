@@ -20,8 +20,14 @@
 // The patch: the same additions and appends, in the same order, with the same EmplaceBack and push_back (the game's
 // own functions for anything that allocates), but the search is a per-thread index of the destination built once
 // per call. Integer additions wrap exactly like the game's. Anything unusual - a modifier added to itself, a negative
-// type, a dense source or destination of an unexpected size, or a small sparse case with nothing to gain - goes to
-// the game's own code.
+// type, a dense source or destination of an unexpected size, or a few searches between sparse modifiers (where the
+// game's loop is already cheap) - goes to the game's own code.
+//
+// Second part, CCountryCachedData::GetModifiers (read whenever anything reads a country's modifiers, on every thread):
+//   the game asks IsCalculatingOnLocalThread() - a TBB thread-local lookup - first, and only then checks whether the
+//   modifiers are being calculated at all (state == 1). When they are not, it returns them either way. The patch
+//   checks the state first and returns them without the lookup; when state == 1 the game's code runs unchanged.
+//   (The lookup can create this thread's TBB slot early; TBB creates it on first real use anyway.)
 //
 // Self-test: with EU4CP_SELFTEST=modifiers in the environment, Install() first runs the game's operator+= and this
 // fast path side by side on thousands of random modifiers built with the game's own constructor and SetValue (before
@@ -33,6 +39,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <new>
 #include <string_view>
 #include <vector>
@@ -46,7 +53,10 @@ namespace {
 constexpr int32_t kNone = 0x286;        // _MODIFIER_NONE_
 constexpr int32_t kDenseSize = 0x287;   // slots in a dense modifier (CModifier::Clear: SetSize(0x287, NONE))
 constexpr int32_t kIndexMax = 1 << 14;  // types indexed; larger ones (none in vanilla) are searched linearly
-constexpr int64_t kMinWork = 64;        // sparse into sparse below this many comparisons: the game's code
+// The index costs a write per destination element; it pays off only with enough searches. Below this many, the
+// destination is searched linearly (inline, same first-match rule as the game).
+constexpr int32_t kIndexMinLookups = 8;
+constexpr int32_t kIndexMinSize = 32;
 
 struct Element {
   int32_t type;
@@ -95,7 +105,14 @@ struct Index {
   int32_t Find(int32_t type) const { return stamp[type] == generation ? position[type] : -1; }
 };
 
-thread_local Index* t_index = nullptr;
+// initial-exec: a static TLS slot instead of a __tls_get_addr call per access (fine for a library loaded at
+// process start; Windows has no such distinction).
+#if defined(__GNUC__) && !defined(_WIN32)
+#define EU4CP_FAST_TLS __attribute__((tls_model("initial-exec")))
+#else
+#define EU4CP_FAST_TLS
+#endif
+thread_local Index* t_index EU4CP_FAST_TLS = nullptr;
 
 // Returns false (and changes nothing) when the game's own code should handle the call.
 bool FastAddAssign(void* dst, const void* src) {
@@ -108,12 +125,20 @@ bool FastAddAssign(void* dst, const void* src) {
   if (n < 0 || dstSize < 0) return false;
   if (srcDense && n < kDenseSize) return false;
   if (dstDense && dstSize < kDenseSize) return false;
-  if (!srcDense && !dstDense && int64_t(n) * dstSize < kMinWork) return false;
-  for (int32_t i = 0; i < n; ++i)
-    if (s[i].type < 0) return false;
+  // Validate, and count the elements that will need a search of the destination.
+  int32_t lookups = 0;
+  for (int32_t i = 0; i < n; ++i) {
+    const int32_t type = s[i].type;
+    if (type < 0) return false;
+    lookups += type != kNone && !(dstDense && type < kNone);
+  }
 
-  if (!t_index) t_index = new Index();  // per thread, kept for the thread's life
-  Index& index = *t_index;
+  // The destination can grow by up to `lookups` elements during the call, so count that growth too.
+  // A few searches of a sparse destination from a sparse source: the game's own loop is as cheap as ours.
+  if (!srcDense && !dstDense && lookups < kIndexMinLookups) return false;
+  const bool useIndex = lookups >= kIndexMinLookups && dstSize + lookups >= kIndexMinSize;
+  if (useIndex && !t_index) t_index = new Index();  // per thread, kept for the thread's life
+  Index* index = t_index;
   bool indexBuilt = false;
 
   for (int32_t i = 0; i < n; ++i) {
@@ -130,12 +155,12 @@ bool FastAddAssign(void* dst, const void* src) {
 
     int32_t found = -1;
     const int32_t size = At<int32_t>(dst, L.size);
-    if (type < kIndexMax) {
+    if (useIndex && type < kIndexMax) {
       if (!indexBuilt) {
-        index.Build(d, size);
+        index->Build(d, size);
         indexBuilt = true;
       }
-      found = index.Find(type);
+      found = index->Find(type);
     } else {
       for (int32_t j = 0; j < size; ++j)
         if (d[j].type == type) {
@@ -148,7 +173,7 @@ bool FastAddAssign(void* dst, const void* src) {
     } else {
       int32_t t = type, v = value;
       g_emplaceBack(&At<char>(dst, L.elements), &t, &v);
-      if (indexBuilt) index.Set(type, At<int32_t>(dst, L.size) - 1);
+      if (indexBuilt) index->Set(type, At<int32_t>(dst, L.size) - 1);
     }
   }
 
@@ -162,6 +187,18 @@ bool FastAddAssign(void* dst, const void* src) {
     g_growInsert(&At<char>(dst, L.addedBegin), end, &p);
   }
   return true;
+}
+
+// GetModifiers: offsets set in Install().
+int32_t g_cachedModifiers = 0, g_modifiersState = 0;
+using GetModifiersFn = void* (*)(const void* self);
+GetModifiersFn g_getModifiersOriginal = nullptr;
+constexpr int32_t kCalculating = 1;
+
+void* GetModifiersDetour(const void* self) {
+  char* modifiers = static_cast<char*>(const_cast<void*>(self)) + g_cachedModifiers;
+  if (*reinterpret_cast<const int32_t*>(modifiers + g_modifiersState) != kCalculating) return modifiers;
+  return g_getModifiersOriginal(self);
 }
 
 void* AddAssignDetour(void* self, const void* other) {
@@ -203,12 +240,14 @@ void DeleteModifier(const SelfTestFns& f, void* p) {
   ::operator delete(p, std::align_val_t(16));
 }
 
-// Fills `m` with a random set of values; the same seed gives the same modifier.
-void Fill(const SelfTestFns& f, void* m, uint64_t seed, bool dense) {
+// Fills `m` with a random set of values; the same seed gives the same modifier. sizeClass: 0 = 1-4 values,
+// 1 = up to 40, 2 = up to 200, 3 = 200-700, -1 = any of these.
+void Fill(const SelfTestFns& f, void* m, uint64_t seed, bool dense, int sizeClass = -1) {
   Rng r{seed};
   if (dense) f.makeDense(m);
-  const uint32_t kind = r.Below(4);
-  const uint32_t count = kind == 0 ? r.Below(4) : kind == 1 ? r.Below(40) : kind == 2 ? r.Below(200) : r.Below(700);
+  const uint32_t kind = sizeClass < 0 ? r.Below(4) : uint32_t(sizeClass);
+  const uint32_t count =
+      kind == 0 ? 1 + r.Below(4) : kind == 1 ? r.Below(40) : kind == 2 ? r.Below(200) : 200 + r.Below(500);
   for (uint32_t k = 0; k < count; ++k) {
     int32_t type;
     const uint32_t pick = r.Below(100);
@@ -255,18 +294,35 @@ bool RunSelfTest(const GameBinding& game) {
     log::Error("modifiers_fast self-test: a CModifier helper is missing");
     return false;
   }
-  constexpr int kCases = 4000;
+  // Scenarios, each timed on its own (game's code vs ours):
+  struct Scenario {
+    const char* name;
+    int dstDense, dstSize, srcDense, srcSize;  // -1 = random
+  };
+  constexpr Scenario kScenarios[] = {
+      {"mixed", -1, -1, -1, -1},
+      {"tiny sparse -> large sparse", 0, 3, 0, 0},
+      {"dense -> sparse", 0, -1, 1, -1},
+      {"dense -> dense", 1, -1, 1, -1},
+      {"sparse -> dense", 1, -1, 0, -1},
+      {"sparse -> sparse", 0, -1, 0, -1},
+  };
+  constexpr int kScenarioCount = int(std::size(kScenarios));
+  constexpr int kCases = 6000;
   int fast = 0, failures = 0;
   using Clock = std::chrono::steady_clock;
-  Clock::duration gameTime{}, ourTime{};
+  Clock::duration gameTime[kScenarioCount]{}, ourTime[kScenarioCount]{};
   Rng r{12345};
   for (int c = 0; c < kCases && failures < 5; ++c) {
-    const bool dstDense = r.Below(2), selfAdd = r.Below(50) == 0;
+    const int sc = c % kScenarioCount;
+    const Scenario& scenario = kScenarios[sc];
+    const bool dstDense = scenario.dstDense < 0 ? r.Below(2) : scenario.dstDense;
+    const bool selfAdd = sc == 0 && r.Below(50) == 0;
     const uint64_t dstSeed = r.Next() | uint64_t(c) << 32;
     void* a = NewModifier(f);
     void* b = NewModifier(f);
-    Fill(f, a, dstSeed, dstDense);
-    Fill(f, b, dstSeed, dstDense);
+    Fill(f, a, dstSeed, dstDense, scenario.dstSize);
+    Fill(f, b, dstSeed, dstDense, scenario.dstSize);
 
     // One to four sources added in a row, each into both destinations: the game's code into `a`, ours into `b`.
     const int adds = 1 + int(r.Below(4));
@@ -278,20 +334,21 @@ bool RunSelfTest(const GameBinding& game) {
         continue;
       }
       void* src = NewModifier(f);
-      Fill(f, src, r.Next() | uint64_t(k) << 40, r.Below(2));
+      Fill(f, src, r.Next() | uint64_t(k) << 40, scenario.srcDense < 0 ? r.Below(2) : scenario.srcDense,
+           scenario.srcSize);
       sources.push_back(src);
       auto t0 = Clock::now();
       g_original(a, src);
       auto t1 = Clock::now();
       fast += FastAddAssign(b, src) ? 1 : (g_original(b, src), 0);
       auto t2 = Clock::now();
-      gameTime += t1 - t0;
-      ourTime += t2 - t1;
+      gameTime[sc] += t1 - t0;
+      ourTime[sc] += t2 - t1;
     }
     std::string why;
     if (!Same(a, b, why)) {
       ++failures;
-      log::Error("modifiers_fast self-test: case {} differs ({}): dst {}", c, why, dstDense ? "dense" : "sparse");
+      log::Error("modifiers_fast self-test: case {} ({}) differs: {}", c, scenario.name, why);
     } else {
       // Also the _Added pointers themselves: both must list the same source objects in the same order.
       const void** pa = At<const void**>(a, L.addedBegin);
@@ -313,9 +370,11 @@ bool RunSelfTest(const GameBinding& game) {
     return false;
   }
   const auto ms = [](Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
-  log::Info("modifiers_fast self-test: {} cases identical to the game's operator+= ({} additions on the fast path); "
-            "time {:.1f} ms -> {:.1f} ms",
-            kCases, fast, ms(gameTime), ms(ourTime));
+  log::Info("modifiers_fast self-test: {} cases identical to the game's operator+= ({} additions on the fast path)",
+            kCases, fast);
+  for (int k = 0; k < kScenarioCount; ++k)
+    log::Info("modifiers_fast self-test:   {:28} game {:7.2f} ms, patch {:7.2f} ms ({:.1f}x)", kScenarios[k].name,
+              ms(gameTime[k]), ms(ourTime[k]), ms(ourTime[k]) > 0 ? ms(gameTime[k]) / ms(ourTime[k]) : 0.0);
   return true;
 }
 
@@ -345,7 +404,11 @@ bool Install(PatchContext& ctx) {
     return false;
   // The detour calls the original through the trampoline once installed; the runtime installs right after this.
   g_original = trampoline;
-  return true;
+
+  g_cachedModifiers = g.Offset(GameField::CCountryCachedData_Modifiers);
+  g_modifiersState = g.Offset(GameField::CCountryModifiers_State);
+  return ctx.hooks.Add(g.Get(GameFn::CCountryCachedData_GetModifiers), &GetModifiersDetour, &g_getModifiersOriginal,
+                       "CCountryCachedData::GetModifiers");
 }
 
 }  // namespace eu4cp::modifiers_fast

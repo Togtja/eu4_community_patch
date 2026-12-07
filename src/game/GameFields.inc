@@ -12,3 +12,7 @@ EU4CP_GAME_FIELD(CModifier_Elements, "CPdxArray<SModifierElement {int type; int 
 EU4CP_GAME_FIELD(CModifier_ElementsData, "SModifierElement*: element data")
 EU4CP_GAME_FIELD(CModifier_ElementsCapacity, "int: element capacity")
 EU4CP_GAME_FIELD(CModifier_ElementsSize, "int: element count")
+
+// CCountryCachedData::GetModifiers: the country's modifiers and whether a thread is calculating them.
+EU4CP_GAME_FIELD(CCountryCachedData_Modifiers, "CCountryModifiers: the country's modifiers (GetModifiers returns its address)")
+EU4CP_GAME_FIELD(CCountryModifiers_State, "int EState: 1 = being calculated")

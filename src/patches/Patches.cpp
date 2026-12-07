@@ -19,11 +19,12 @@ constexpr GameFn kMeasureNeeds[] = {GameFn::CGameState_HandleDailyTick, GameFn::
 constexpr GameVar kFrameIntervalVars[] = {GameVar::gGameSpeedRenderInterval};
 
 constexpr GameFn kModifiersNeeds[] = {GameFn::CModifier_AddAssign, GameFn::CModifier_ElementsEmplaceBack,
-                                      GameFn::CModifier_AddedGrowInsert};
+                                      GameFn::CModifier_AddedGrowInsert, GameFn::CCountryCachedData_GetModifiers};
 constexpr GameField kModifiersFields[] = {
     GameField::CModifier_bDense,   GameField::CModifier_AddedBegin,     GameField::CModifier_AddedEnd,
     GameField::CModifier_AddedCap, GameField::CModifier_Elements,       GameField::CModifier_ElementsData,
-    GameField::CModifier_ElementsCapacity, GameField::CModifier_ElementsSize};
+    GameField::CModifier_ElementsCapacity, GameField::CModifier_ElementsSize,
+    GameField::CCountryCachedData_Modifiers, GameField::CCountryModifiers_State};
 
 const PatchDef kPatches[] = {
     {
@@ -50,8 +51,8 @@ const PatchDef kPatches[] = {
     {
         // Idea from EU4Perf (neonbones52) and EU4 Performance Accelerator (nsYW); code written for the Linux build.
         .key = "modifiers_fast",
-        .description = "Add modifiers into each other (CModifier::operator+=) without the per-element linear search; "
-                       "same result",
+        .description = "Add modifiers into each other (CModifier::operator+=) without the per-element linear search, "
+                       "and read a country's modifiers without a thread-local lookup; same results",
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kModifiersNeeds,
