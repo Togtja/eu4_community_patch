@@ -1,0 +1,19 @@
+EU4 Community Patch - third-party notices
+=========================================
+
+funchook 1.1.3 - https://github.com/kubo/funchook
+  GPL-2.0-or-later with a linking exception (see the funchook LICENSE). Linked statically.
+
+diStorm3 (bundled with funchook) - https://github.com/gdabah/distorm
+  BSD-3-Clause.
+
+Projects this patch builds on (ideas and, where noted in the source, ported code):
+
+EU4Perf - https://github.com/neonbones52/eu4patch
+  Copyright neonbones52. GPL-3.0 (versions 1.0.0-1.0.3: MIT).
+
+EU4 Performance Accelerator - https://github.com/nsYW/EU4-Perf-Accelerator
+  Copyright EU4 Performance Accelerator Contributors (nsYW). Thin layer: MIT. SDK (algo_core, sig_engine,
+  engine_core, clausewitz_kit): GPL-3.0.
+
+Each source file that ports code from these projects names its origin in its header comment.

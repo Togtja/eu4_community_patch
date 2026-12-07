@@ -1,0 +1,26 @@
+#pragma once
+// The OS-specific services the shared code needs. Each platform folder (linux/, windows/) implements these.
+
+#include <filesystem>
+#include <string_view>
+
+namespace eu4cp::platform {
+
+// "linux" or "windows": selects the rows of KnownBuilds.inc that apply.
+std::string_view Name();
+
+// True when the current process is the game (the library is also loaded into launchers and helper processes).
+bool IsGameProcess();
+
+// Path of the running game executable.
+std::filesystem::path GameExecutable();
+
+// Folder holding this library.
+std::filesystem::path ModuleDirectory();
+
+// Writable folder for eu4cp.ini, eu4cp.log and caches: "eu4cp" inside the game's user data folder (where saves
+// go), which the game can always write to - unlike the library's folder, which Steam's runtime container may mount
+// read-only. Created if missing; falls back to ModuleDirectory() if it cannot be created.
+std::filesystem::path DataDirectory();
+
+}  // namespace eu4cp::platform

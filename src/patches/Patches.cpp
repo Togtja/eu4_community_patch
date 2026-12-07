@@ -1,0 +1,67 @@
+#include "patches/Patches.h"
+
+namespace eu4cp {
+
+const char* PatchClassName(PatchClass cls) {
+  switch (cls) {
+    case PatchClass::Diagnostic: return "diagnostic";
+    case PatchClass::Local: return "local";
+    case PatchClass::Simulation: return "simulation";
+    case PatchClass::HostPace: return "host-pace";
+  }
+  return "?";
+}
+
+namespace {
+
+constexpr GameFn kMeasureNeeds[] = {GameFn::CGameState_HandleDailyTick, GameFn::CGameState_MonthlyUpdate};
+
+constexpr GameVar kFrameIntervalVars[] = {GameVar::gGameSpeedRenderInterval};
+
+constexpr GameFn kModifiersNeeds[] = {GameFn::CModifier_AddAssign, GameFn::CModifier_ElementsEmplaceBack,
+                                      GameFn::CModifier_AddedGrowInsert};
+constexpr GameField kModifiersFields[] = {
+    GameField::CModifier_bDense,   GameField::CModifier_AddedBegin,     GameField::CModifier_AddedEnd,
+    GameField::CModifier_AddedCap, GameField::CModifier_Elements,       GameField::CModifier_ElementsData,
+    GameField::CModifier_ElementsCapacity, GameField::CModifier_ElementsSize};
+
+const PatchDef kPatches[] = {
+    {
+        .key = "measure",
+        .description = "Log game speed per month to eu4cp.log and eu4cp_measure.csv (for benchmarking)",
+        .cls = PatchClass::Diagnostic,
+        .defaultOn = false,
+        .needs = kMeasureNeeds,
+        .declareOptions = measure::DeclareOptions,
+        .install = measure::Install,
+    },
+    {
+        // From EU4Perf (neonbones52): speed5_frame_interval.
+        .key = "speed5_frame_interval",
+        .description = "At speed 5, draw an in-between frame during a long tick every [speed5_frame_interval] "
+                       "seconds instead of every 0.05 s (more time for the simulation)",
+        // Render cadence only: the simulation is untouched, so it is safe in multiplayer.
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needsVars = kFrameIntervalVars,
+        .declareOptions = frame_interval::DeclareOptions,
+        .install = frame_interval::Install,
+    },
+    {
+        // Idea from EU4Perf (neonbones52) and EU4 Performance Accelerator (nsYW); code written for the Linux build.
+        .key = "modifiers_fast",
+        .description = "Add modifiers into each other (CModifier::operator+=) without the per-element linear search; "
+                       "same result",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kModifiersNeeds,
+        .needsFields = kModifiersFields,
+        .install = modifiers_fast::Install,
+    },
+};
+
+}  // namespace
+
+std::span<const PatchDef> AllPatches() { return kPatches; }
+
+}  // namespace eu4cp

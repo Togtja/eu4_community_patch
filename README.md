@@ -1,0 +1,54 @@
+# EU4 Community Patch
+
+A runtime patch for vanilla **Europa Universalis IV 1.37.5** (`491d`): performance work and fixes for long-standing
+bugs. No game files are changed, so the checksum, ironman and achievements are unaffected. Multiplayer is supported
+when every player runs the patch with the same settings (in progress, see [PLAN.md](PLAN.md)).
+
+Status: **early development**, native Linux build only (Windows planned).
+
+| Patch | Default | What it does |
+|---|---|---|
+| `speed5_frame_interval` | on | At speed 5, an in-between frame during a long tick every 0.25 s instead of 0.05 s |
+| `modifiers_fast` | on | `CModifier::operator+=` without the per-element linear search; same result (self-tested against the game's own code) |
+| `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
+
+## Linux (native build)
+
+Build (needs GCC or Clang, CMake ≥ 3.25, Ninja):
+
+```sh
+cmake -S . -B build -G Ninja -DEU4CP_GAME_DIR="$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV"
+cmake --build build
+./build/eu4cp_tests
+```
+
+Then in Steam: EU4 → Properties → General → Launch options:
+
+```
+LD_PRELOAD="$LD_PRELOAD:/absolute/path/to/libeu4cp.so" %command%
+```
+
+The path must not contain spaces (`LD_PRELOAD` splits on them), so keep the library outside the game folder.
+`eu4cp.ini`, `eu4cp.log` and `eu4cp_measure.csv` are created in
+`~/.local/share/Paradox Interactive/Europa Universalis IV/eu4cp/` (the game's user folder: Steam's runtime container
+can mount the library's own folder read-only). The library is also loaded into the Paradox launcher
+and Steam helpers; it does nothing there.
+
+**Uninstall:** clear the launch option.
+
+If the game binary is not the exact build the patch was made for, nothing is installed and the log says so.
+
+## Credits
+
+This project builds on two earlier EU4 performance patches (Windows):
+
+- [EU4Perf](https://github.com/neonbones52/eu4patch) by neonbones52 (GPL-3.0)
+- [EU4 Performance Accelerator](https://github.com/nsYW/EU4-Perf-Accelerator) by nsYW (MIT layer, GPL-3.0 SDK)
+
+Third-party code: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).
+
+Not affiliated with or endorsed by Paradox Interactive. Europa Universalis is a trademark of Paradox Interactive AB.

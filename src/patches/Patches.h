@@ -1,0 +1,58 @@
+#pragma once
+// Patch registry. Every patch is one PatchDef in Patches.cpp; its code lives in its own file and only uses
+// core/ and game/ (never platform/<os>/).
+
+#include <filesystem>
+#include <span>
+
+#include "core/Config.h"
+#include "core/Hook.h"
+#include "game/GameBinding.h"
+
+namespace eu4cp {
+
+// How a patch relates to the simulation; decides when it may run in multiplayer (see PLAN.md).
+enum class PatchClass {
+  Diagnostic,  // observes only (measurement)
+  Local,       // same game results as vanilla; allowed in MP
+  Simulation,  // changes game results or their timing; MP only when every peer runs the same setting
+  HostPace,    // changes pacing at speed 5; off in MP
+};
+
+const char* PatchClassName(PatchClass cls);
+
+struct PatchContext {
+  const GameBinding& game;
+  const Config& config;
+  HookSet& hooks;  // add hooks here; the runtime installs them after Install() returns true
+  std::filesystem::path dataDir;  // where the patch may write its own files (platform::DataDirectory())
+};
+
+struct PatchDef {
+  const char* key = nullptr;          // ini key under [patches] and log name
+  const char* description = nullptr;  // ini comment
+  PatchClass cls = PatchClass::Local;
+  bool defaultOn = false;
+  std::span<const GameFn> needs = {};       // game functions that must resolve, else the patch stays off
+  std::span<const GameVar> needsVars = {};  // game variables that must resolve, else the patch stays off
+  std::span<const GameField> needsFields = {};  // field offsets that must be known, else the patch stays off
+  void (*declareOptions)(Config&) = nullptr;  // optional: patch-specific keys in its own [section]
+  bool (*install)(PatchContext&) = nullptr;
+};
+
+std::span<const PatchDef> AllPatches();
+
+// --- patch entry points ---
+namespace measure {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+}  // namespace measure
+namespace modifiers_fast {
+bool Install(PatchContext& ctx);
+}  // namespace modifiers_fast
+namespace frame_interval {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+}  // namespace frame_interval
+
+}  // namespace eu4cp

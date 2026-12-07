@@ -1,0 +1,87 @@
+# EU4 Community Patch — Plan
+
+Runtime patch for vanilla Europa Universalis IV 1.37.5 (checksum `491d`): performance improvements plus
+long-standing bug fixes, ironman/achievement compatible, multiplayer capable when every player runs the patch.
+
+## Credits / licensing
+
+- [EU4Perf](https://github.com/neonbones52/eu4patch) by neonbones52 — GPL-3.0 (since 1.0.4).
+- [EU4 Performance Accelerator](https://github.com/nsYW/EU4-Perf-Accelerator) by nsYW — MIT thin layer,
+  GPL-3.0 SDK (`algo_core`, `sig_engine`, `engine_core`, `clausewitz_kit`).
+- This project is therefore **GPL-3.0**; README credits both, `THIRD_PARTY_NOTICES.txt` lists their code and
+  third-party libraries (mimalloc, zlib-ng, libdeflate, hooking library). Each ported patch names its origin.
+- Reference clones live in `reference/` (not part of the build).
+
+## Assumptions
+
+- **Ironman:** the game's ironman/achievement gate is the checksum over `checksum_manifest.txt` files plus "no
+  mods". We never touch files on disk and ship no launcher mod; all changes are in-memory hooks, so the checksum
+  stays `491d`.
+- **Version-locked:** only 1.37.5. At start the patch verifies the binary (hash); unknown binary → install nothing,
+  game runs vanilla, log says why.
+- **No game code is redistributed** — only our hooks.
+
+## Platforms
+
+Native Linux first (game is an unstripped, non-PIE ELF: every function and global by symbol name; its DWARF covers
+only the bundled SDL, so game struct layouts come from the disassembly). Windows (`eu4.exe`, MSVC, no symbols → signatures, as the reference patches do) follows. Layout:
+
+```
+src/core/        platform-independent: config, logging, patch registry, MP handshake, measurement, patch logic
+src/platform/    Platform interface: module/binary identity, symbol/address resolution, hooking, memory, threads
+  linux/         LD_PRELOAD loader, ELF symtab resolution, process guard (/proc/self/exe == eu4)
+  windows/       version.dll proxy, signature scan (later)
+src/game/        GameBinding: per-platform table of functions, variables and field offsets (GameFunctions.inc,
+                 GameVariables.inc, GameFields.inc; Linux values in game/linux/, Windows from signatures).
+                 Patches only ever see this table, never raw platform details.
+src/patches/     one file per patch, written against core + GameBinding
+```
+
+Rule: a patch must not `#include` anything under `platform/<os>/`. Where the two compilers inline or lay out code
+differently, the patch gets a small per-platform hook adapter, but the logic stays shared.
+
+## Multiplayer
+
+Goal: works in MP when **all** players have the patch, with identical settings.
+
+- Patches are classed:
+  - **local** — result-identical, never affect the simulation (save compression, startup, allocator, prefetch,
+    `modifiers_fast` once proven bit-identical). Always allowed in MP.
+  - **simulation** — change game results or timing (diplomacy/estates/dead-tags scheduling, `tradition_refresh`,
+    future gameplay bug fixes). Allowed in MP only when every peer agrees.
+  - **host-pace** — `days_per_frame`: off in MP (game speed is host-driven). (The speed-5 frame interval only
+    changes how often a frame is drawn inside a tick, so it is **local**.)
+- **Handshake:** a hash of {patch version, enabled simulation patches + their settings} is carried in the game's
+  own MP compatibility data (exact hook point to be found with REA: the checksum/version exchange on join). Mismatch
+  or a peer without the patch → join refused with a clear message, or the session falls back to vanilla
+  simulation for everyone. Decided at session start, never mid-game.
+- **Cross-platform MP** (Linux ↔ Windows players): simulation patches must give identical results on both builds,
+  so their logic lives in shared code and gets tested against both binaries.
+- Out-of-sync risk is tested with two local clients before any simulation patch is enabled in MP.
+
+## Phases
+
+**0 — Framework (Linux):** CMake project, platform layer, LD_PRELOAD loader (Steam launch option
+`LD_PRELOAD=…/libeu4cp.so %command%`, activates only inside `eu4`, not the Paradox launcher), hooking, log, ini,
+version guard, measurement mode for benchmarking against vanilla.
+
+**1 — Port performance patches** (re-located in the Linux binary from symbols + disassembly; byte signatures/offsets
+don't carry over from MSVC). Each patch that replaces game code gets an in-process self-test against the game's own
+function (`EU4CP_SELFTEST=<name> tools/check_in_game.sh`), mutation-tested to prove it catches differences.
+
+Status: done — `speed5_frame_interval`, `modifiers_fast` (self-test: 4000 cases identical, 3.7× faster). Next:
+choose by a Linux profile (`perf`), since Linux hotspots may differ from the Windows ones.
+1. local: saves (parallel compression, libdeflate load), startup, `modifiers_fast`, allocator (mimalloc, THP
+   instead of Windows large pages), prefetch, speed-5 frame interval.
+2. simulation: diplomacy-change monthly, estates monthly validity, skip dead tags (defaults as EU4Perf);
+   `tradition_refresh` off by default.
+3. dropped on Linux: Windows-heap and D3D9-specific items (Linux renders with OpenGL).
+
+**2 — Return to menu without restart:** with REA, trace callers of `CApplication::Restart`/`DoRestart` from the
+"return to menu" path and find what the restart avoids (likely missing teardown of global game state). If an
+in-process reset is feasible, hook it (works in MP too). Fallback: fast restart — skip the launcher on relaunch,
+rely on Phase 1 startup gains.
+
+**3 — Windows:** version.dll proxy + signature-based GameBinding, same patches; then cross-platform MP testing.
+
+**4 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.
