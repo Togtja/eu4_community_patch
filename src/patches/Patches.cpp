@@ -172,7 +172,7 @@ const PatchDef kPatches[] = {
     {
         .key = "diplomacy_change_monthly",
         .description = "Clear the daily \"diplomacy changed\" marks once a month instead of every day (EU4Perf). "
-                       "Speed: about +8% at speed 5 (EU4Perf, Windows). Drawback: nothing in the game's rules reads "
+                       "Speed: the sweep was 2.5% of the main thread at speed 5 on Linux. Drawback: nothing in the game's rules reads "
                        "these marks; only saves do, so a save lists the relations changed since the 1st of the month "
                        "rather than since yesterday, and loading it rebuilds a few more navies' trade routes",
         .cls = PatchClass::Simulation,
