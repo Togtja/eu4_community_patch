@@ -3,3 +3,6 @@
 // The size is checked against the platform's symbol or signature, so a wrong match is refused.
 
 EU4CP_GAME_VAR(gGameSpeedRenderInterval, 20, "float gGameSpeedRenderInterval[5] (seconds between frames in a tick, by speed)")
+EU4CP_GAME_VAR(NFrontend_TIME_FROZEN, 4, "float NDefines::NFrontend::TIME_FROZEN (menu intro: camera holds still)")
+EU4CP_GAME_VAR(NFrontend_GUI_START_MOVE_TIME, 4, "float NDefines::NFrontend::GUI_START_MOVE_TIME (menu intro: panels start sliding in)")
+EU4CP_GAME_VAR(NFrontend_FADE_IN_DONE_TIME, 4, "float NDefines::NFrontend::FADE_IN_DONE_TIME (menu intro: fade-in ends)")

@@ -68,6 +68,10 @@ namespace trigger_ranks {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace trigger_ranks
+namespace menu_intro {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+}  // namespace menu_intro
 namespace zip_libdeflate {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

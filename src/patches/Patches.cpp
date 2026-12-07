@@ -47,6 +47,10 @@ constexpr GameField kTriggerFields[] = {
     GameField::TriggerOptimizer_ProfileListHead, GameField::TriggerOptimizer_ProfileCount,
     GameField::TriggerProfileNode_Key,   GameField::TriggerProfileNode_Rank};
 
+constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
+constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN, GameVar::NFrontend_GUI_START_MOVE_TIME,
+                                      GameVar::NFrontend_FADE_IN_DONE_TIME};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -117,6 +121,18 @@ const PatchDef kPatches[] = {
         .needsFields = kTriggerFields,
         .install = trigger_ranks::Install,
         .report = trigger_ranks::Report,
+    },
+    {
+        .key = "menu_intro",
+        .description = "Play the main menu's intro (camera hold, panels sliding in, fade-in) faster, by "
+                       "[menu_intro] scale; in memory only, defines.lua is untouched",
+        // Main-menu presentation only (the three defines are read by CFrontEnd alone).
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kMenuIntroNeeds,
+        .needsVars = kMenuIntroVars,
+        .declareOptions = menu_intro::DeclareOptions,
+        .install = menu_intro::Install,
     },
 };
 

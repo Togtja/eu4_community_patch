@@ -53,3 +53,5 @@ EU4CP_GAME_FN(CTriggerOptimizer_Construct, "CTriggerOptimizer::CTriggerOptimizer
 EU4CP_GAME_FN(STriggerNode_FromTrigger, "STriggerNode::STriggerNode(const CTrigger*) (self-test only)")
 EU4CP_GAME_FN(STriggerNode_ChildSetDestruct, "~unordered_set<unique_ptr<STriggerNode>>() (self-test only)")
 EU4CP_GAME_FN(TriggerProfile_Subscript, "unordered_map<STriggerNode, uint64>::operator[](STriggerNode&&) (self-test only)")
+
+EU4CP_GAME_FN(NDefines_LoadDefines, "void NDefines::LoadDefines(const char* file, bool)")
