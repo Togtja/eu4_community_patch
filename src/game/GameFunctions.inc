@@ -84,3 +84,6 @@ EU4CP_GAME_FN(CInGameIdler_Ctor, "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3
 // diplomacy_change_monthly
 EU4CP_GAME_FN(CCountry_CheckDiplomacyChange, "void CCountry::DailyUpdateSerialCheckDiplomacyChange()")
 EU4CP_GAME_FN(CGregorianDate_GetDayOfMonth, "int CGregorianDate::GetDayOfMonth() const (1-based)")
+
+// monthly_skip_dead_tags
+EU4CP_GAME_FN(CCountry_MonthlyUpdateSerial, "void CCountry::MonthlyUpdateSerial(bool, bool)")

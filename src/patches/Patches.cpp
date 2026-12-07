@@ -37,6 +37,9 @@ constexpr GameField kZipFields[] = {
 constexpr GameFn kDiplomacyNeeds[] = {GameFn::CCountry_CheckDiplomacyChange, GameFn::CGregorianDate_GetDayOfMonth};
 constexpr GameVar kDiplomacyVars[] = {GameVar::CCurrentGameState_pInstance};
 constexpr GameField kDiplomacyFields[] = {GameField::CGameState_Date, GameField::CGameState_Loader};
+constexpr GameFn kDeadTagsNeeds[] = {GameFn::CCountry_MonthlyUpdateSerial, GameFn::CGameState_MonthlyUpdate};
+constexpr GameField kDeadTagsFields[] = {GameField::CGameState_Loader, GameField::CCountry_NumOwnedProvinces,
+                                         GameField::CCountry_TagType, GameField::CGameState_MonthlyUpdate_CountryReturn};
 constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::AudioMusicClose,
                                    GameFn::NAssetFactoryAudio_LoadAssetsAudio};
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
@@ -181,6 +184,19 @@ const PatchDef kPatches[] = {
         .needsFields = kDiplomacyFields,
         .install = diplomacy_change_monthly::Install,
         .report = diplomacy_change_monthly::Report,
+    },
+    {
+        .key = "monthly_skip_dead_tags",
+        .description = "Skip the monthly update of countries that own no provinces (EU4Perf). Drawback: a dead "
+                       "country's own state (opinions, temporary modifiers, corruption, power projection...) stops "
+                       "ageing until it returns, so a tag that is released again comes back with what it had when it "
+                       "died instead of a month-by-month aged version (it still gets a fresh update when released)",
+        .cls = PatchClass::Simulation,
+        .needs = kDeadTagsNeeds,
+        .needsVars = kDiplomacyVars,
+        .needsFields = kDeadTagsFields,
+        .install = monthly_skip_dead_tags::Install,
+        .report = monthly_skip_dead_tags::Report,
     },
     {
         .key = "menu_intro",

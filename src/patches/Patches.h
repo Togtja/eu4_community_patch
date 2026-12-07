@@ -87,6 +87,10 @@ namespace diplomacy_change_monthly {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace diplomacy_change_monthly
+namespace monthly_skip_dead_tags {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace monthly_skip_dead_tags
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

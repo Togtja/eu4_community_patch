@@ -76,3 +76,4 @@ EU4CP_LINUX_FN(CInGameIdler_Ctor, "_ZN12CInGameIdlerC1EP12CEU3GraphicsP7CEU3GuiR
 EU4CP_LINUX_FN(CCountry_CheckDiplomacyChange, "_ZN8CCountry37DailyUpdateSerialCheckDiplomacyChangeEv")
 EU4CP_LINUX_FN(CGregorianDate_GetDayOfMonth, "_ZNK14CGregorianDate13GetDayOfMonthEv")
 EU4CP_LINUX_VAR(CCurrentGameState_pInstance, "_ZN17CCurrentGameState10_pInstanceE")
+EU4CP_LINUX_FN(CCountry_MonthlyUpdateSerial, "_ZN8CCountry19MonthlyUpdateSerialEbb")

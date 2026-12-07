@@ -86,3 +86,8 @@ EU4CP_GAME_FIELD(CInGameIdler_Multiplayer, "bool CInGameIdler: a multiplayer gam
 // diplomacy_change_monthly
 EU4CP_GAME_FIELD(CGameState_Date, "CEU3Date CGameState: the current date (CGameState::HandleDailyTick)")
 EU4CP_GAME_FIELD(CGameState_Loader, "CSaveGameLoader* CCurrentGameState: set only while a save loads (CCurrentGameState::Load)")
+
+// monthly_skip_dead_tags
+EU4CP_GAME_FIELD(CCountry_NumOwnedProvinces, "int CCountry: number of owned provinces (CCountry::AddOwnedProvince)")
+EU4CP_GAME_FIELD(CCountry_TagType, "char CCountry: the tag's type byte; 7 is treated specially by the game")
+EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn, "code offset in CGameState::MonthlyUpdate just after its call of CCountry::MonthlyUpdateSerial")
