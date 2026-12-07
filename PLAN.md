@@ -80,7 +80,9 @@ shadow copies EU4Perf kept after a backward seek). Order chosen from the Linux p
    Saves (ironman autosave profile, 2026-12-07): ~600 ms main thread per autosave: ~190 ms zlib deflate
    (→ `save_compress`, off until a patched save loads in an unpatched game), ~76 ms writing, ~55 ms numbers printed
    and parsed back (→ `save_numbers`: in the CToken constructors and CWriter::Write, so every call site; same
-   bytes), ~53 ms memcpy (small WriteData calls?, not yet looked at), loading via libdeflate (same bytes).
+   bytes). Result (2026-12-07): autosave ~510 ms vanilla -> 258 ms. Left (perf): memcpy 41 ms (millions of small
+   WriteData copies), save checksum 26 ms (must stay identical), save_numbers' own hooks ~44 ms, WriteData 19 ms;
+   diffuse, stopped here. Loading via libdeflate (same bytes) not done yet.
    Done: `music_parallel` (EU4Perf `startup_music`, plus a guard for reloaded tracks; verify launch: 0 of 139
    differ), `trigger_ranks` (the game's lookup only ever ranks childless triggers - libstdc++ set == compares
    unique_ptrs by address - so EU4Perf's structural numbering would differ; ours matches, self-tested).
