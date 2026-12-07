@@ -54,6 +54,11 @@ void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace save_compress
+namespace save_numbers {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace save_numbers
 namespace measure {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

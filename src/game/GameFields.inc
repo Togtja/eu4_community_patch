@@ -69,3 +69,13 @@ EU4CP_GAME_FIELD(CFile_vSeekStart, "vtable slot: bool CFile::SeekStart(int)")
 EU4CP_GAME_FIELD(CFile_vGetSize, "vtable slot: size CFile::GetSize() const")
 EU4CP_GAME_FIELD(CZipArchive_File, "CFile* CZipArchive::_pFile (the archive's output)")
 EU4CP_GAME_FIELD(CGameStateSaveTask_RunSize, "bytes of code of CGameStateSaveTask::operator()")
+
+// Numbers in saves (save_numbers).
+EU4CP_GAME_FIELD(CToken_Text, "char CToken::text[] (NUL-terminated)")
+EU4CP_GAME_FIELD(CToken_TextSize, "bytes of CToken::text")
+EU4CP_GAME_FIELD(CToken_Flag, "bool after CToken::text (set 0 by the number constructors)")
+EU4CP_GAME_FIELD(CToken_Size, "sizeof(CToken)")
+EU4CP_GAME_FIELD(CWriter_File, "CFile* CWriter::file")
+EU4CP_GAME_FIELD(CWriter_Binary, "bool CWriter: the file is binary (its EFileType is 0)")
+EU4CP_GAME_FIELD(CWriter_Size, "sizeof(CWriter) (self-test)")
+EU4CP_GAME_FIELD(CFile_Type, "EFileType CFile::type (0 = binary) (self-test)")

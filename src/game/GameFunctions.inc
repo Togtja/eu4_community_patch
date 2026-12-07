@@ -69,3 +69,11 @@ EU4CP_GAME_FN(zlib_inflateInit2_, "int inflateInit2_(z_stream*, windowBits, vers
 EU4CP_GAME_FN(zlib_inflate, "int inflate(z_stream*, int flush) (self-test and verify)")
 EU4CP_GAME_FN(zlib_inflateEnd, "int inflateEnd(z_stream*) (self-test and verify)")
 EU4CP_GAME_FN(zlib_crc32, "uLong crc32(uLong crc, const Bytef*, uInt) (self-test)")
+
+// Numbers in saves (save_numbers).
+EU4CP_GAME_FN(CToken_CtorInt, "CToken::CToken(int) - type 0xC, sprintf(\"%d\")")
+EU4CP_GAME_FN(CToken_CtorUInt, "CToken::CToken(unsigned) - type 0x14, sprintf(\"%u\")")
+EU4CP_GAME_FN(CToken_CtorFixed, "CToken::CToken(const CFixedPoint&) - type 0xD, snprintf(\"%d.%03d\")")
+EU4CP_GAME_FN(CWriter_WriteToken, "void CWriter::Write(const CToken&)")
+EU4CP_GAME_FN(CLexer_IsDynamic, "bool CLexer::IsDynamic(int token)")
+EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)")

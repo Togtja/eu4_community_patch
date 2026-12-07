@@ -60,6 +60,13 @@ constexpr GameField kSaveFields[] = {GameField::CFile_vRead,     GameField::CFil
                                      GameField::CFile_vSeekStart, GameField::CFile_vGetSize,
                                      GameField::CZipArchive_File, GameField::CGameStateSaveTask_RunSize};
 
+constexpr GameFn kNumbersNeeds[] = {GameFn::CToken_CtorInt,     GameFn::CToken_CtorUInt, GameFn::CToken_CtorFixed,
+                                     GameFn::CWriter_WriteToken, GameFn::CLexer_IsDynamic, GameFn::CWriter_Ctor};
+constexpr GameField kNumbersFields[] = {
+    GameField::CToken_Text,    GameField::CToken_TextSize, GameField::CToken_Flag,  GameField::CToken_Size,
+    GameField::CWriter_File,   GameField::CWriter_Binary,  GameField::CWriter_Size, GameField::CFile_Type,
+    GameField::CFile_vWriteData};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -144,6 +151,20 @@ const PatchDef kPatches[] = {
         .declareOptions = save_compress::DeclareOptions,
         .install = save_compress::Install,
         .report = save_compress::Report,
+    },
+    {
+        // Idea from EU4Perf (neonbones52); code written for the Linux build.
+        .key = "save_numbers",
+        .topic = "saves",
+        .description = "Write the numbers in a save without printing each one as text and reading it back; the "
+                       "save file is byte for byte the same",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kNumbersNeeds,
+        .needsFields = kNumbersFields,
+        .declareOptions = save_numbers::DeclareOptions,
+        .install = save_numbers::Install,
+        .report = save_numbers::Report,
     },
     {
         .key = "menu_intro",
