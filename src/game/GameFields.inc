@@ -82,3 +82,7 @@ EU4CP_GAME_FIELD(CFile_Type, "EFileType CFile::type (0 = binary) (self-test)")
 
 // Session tracking (core).
 EU4CP_GAME_FIELD(CInGameIdler_Multiplayer, "bool CInGameIdler: a multiplayer game (CInGameIdler::IsMultiplayer)")
+
+// diplomacy_change_monthly
+EU4CP_GAME_FIELD(CGameState_Date, "CEU3Date CGameState: the current date (CGameState::HandleDailyTick)")
+EU4CP_GAME_FIELD(CGameState_Loader, "CSaveGameLoader* CCurrentGameState: set only while a save loads (CCurrentGameState::Load)")

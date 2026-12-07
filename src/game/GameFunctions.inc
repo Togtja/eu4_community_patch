@@ -80,3 +80,7 @@ EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)
 
 // Session tracking (core).
 EU4CP_GAME_FN(CInGameIdler_Ctor, "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const CEU3Camera*) - once per game started")
+
+// diplomacy_change_monthly
+EU4CP_GAME_FN(CCountry_CheckDiplomacyChange, "void CCountry::DailyUpdateSerialCheckDiplomacyChange()")
+EU4CP_GAME_FN(CGregorianDate_GetDayOfMonth, "int CGregorianDate::GetDayOfMonth() const (1-based)")

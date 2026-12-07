@@ -34,6 +34,9 @@ constexpr GameField kZipFields[] = {
     GameField::ZipFileInfo_TotalOut,    GameField::ZipEntry_Offset,          GameField::ZipEntry_GeneralBits,
     GameField::ZipEntry_CompressionMethod, GameField::ZipEntry_CompressedSize, GameField::ZipEntry_UncompressedSize};
 
+constexpr GameFn kDiplomacyNeeds[] = {GameFn::CCountry_CheckDiplomacyChange, GameFn::CGregorianDate_GetDayOfMonth};
+constexpr GameVar kDiplomacyVars[] = {GameVar::CCurrentGameState_pInstance};
+constexpr GameField kDiplomacyFields[] = {GameField::CGameState_Date, GameField::CGameState_Loader};
 constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::AudioMusicClose,
                                    GameFn::NAssetFactoryAudio_LoadAssetsAudio};
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
@@ -165,6 +168,19 @@ const PatchDef kPatches[] = {
         .declareOptions = save_numbers::DeclareOptions,
         .install = save_numbers::Install,
         .report = save_numbers::Report,
+    },
+    {
+        .key = "diplomacy_change_monthly",
+        .description = "Clear the daily \"diplomacy changed\" marks once a month instead of every day (EU4Perf). "
+                       "Speed: about +8% at speed 5 (EU4Perf, Windows). Drawback: nothing in the game's rules reads "
+                       "these marks; only saves do, so a save lists the relations changed since the 1st of the month "
+                       "rather than since yesterday, and loading it rebuilds a few more navies' trade routes",
+        .cls = PatchClass::Simulation,
+        .needs = kDiplomacyNeeds,
+        .needsVars = kDiplomacyVars,
+        .needsFields = kDiplomacyFields,
+        .install = diplomacy_change_monthly::Install,
+        .report = diplomacy_change_monthly::Report,
     },
     {
         .key = "menu_intro",

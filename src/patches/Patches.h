@@ -83,6 +83,10 @@ namespace trigger_ranks {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace trigger_ranks
+namespace diplomacy_change_monthly {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace diplomacy_change_monthly
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
