@@ -11,6 +11,8 @@ Status: **early development**, native Linux build only (Windows planned).
 | `speed5_frame_interval` | on | At speed 5, an in-between frame during a long tick every 0.25 s instead of 0.05 s |
 | `modifiers_fast` | on | `CModifier::operator+=` without the per-element linear search; same result (self-tested against the game's own code) |
 | `zip_libdeflate` | on | Files read from zip archives (DLC music, meshes) are inflated by libdeflate in one call instead of miniz 16 KB at a time; same bytes (self-tested on the game's DLC zips). From EU4Perf's `startup_zip` |
+| `music_parallel` | on | At start-up, the music tracks' length and format are read on worker threads instead of the main thread; same values (checked with `verify = 1`). From EU4Perf's `startup_music` |
+| `trigger_ranks` | on | At start-up, each trigger gets its profile-guided rank without the game copying its whole subtree first; same ranks (self-tested against the game's lookup). Idea from EU4Perf's `startup_triggers` |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
 ## Linux (native build)

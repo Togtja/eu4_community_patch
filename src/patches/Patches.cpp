@@ -39,6 +39,14 @@ constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOp
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
                                       GameField::SMusicDesc_ResultBegin, GameField::SMusicDesc_ResultEnd};
 
+constexpr GameFn kTriggerNeeds[] = {GameFn::CTriggerDataBase_OptimizeTriggers,
+                                     GameFn::CTriggerOptimizer_GetProfileGuidedRank};
+constexpr GameField kTriggerFields[] = {
+    GameField::CTrigger_Children,        GameField::CTrigger_ChildCount,          GameField::CTrigger_Token,
+    GameField::STriggerNode_Token,       GameField::STriggerNode_ChildListHead,   GameField::TriggerSetNode_Child,
+    GameField::TriggerOptimizer_ProfileListHead, GameField::TriggerOptimizer_ProfileCount,
+    GameField::TriggerProfileNode_Key,   GameField::TriggerProfileNode_Rank};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -97,6 +105,18 @@ const PatchDef kPatches[] = {
         .declareOptions = music_parallel::DeclareOptions,
         .install = music_parallel::Install,
         .report = music_parallel::Report,
+    },
+    {
+        // From EU4Perf (neonbones52): startup_triggers.
+        .key = "trigger_ranks",
+        .description = "At start-up, give each trigger its profile-guided rank without copying its whole subtree "
+                       "for the lookup; same ranks",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kTriggerNeeds,
+        .needsFields = kTriggerFields,
+        .install = trigger_ranks::Install,
+        .report = trigger_ranks::Report,
     },
 };
 

@@ -42,3 +42,22 @@ EU4CP_LINUX_FIELD(SMusicDesc_Path, 0x40)
 EU4CP_LINUX_FIELD(SMusicDesc_Size, 0xe8)
 EU4CP_LINUX_FIELD(SMusicDesc_ResultBegin, 0xc8)
 EU4CP_LINUX_FIELD(SMusicDesc_ResultEnd, 0xe8)
+
+// STriggerNode(const CTrigger*): token from +0x4c, children from +0x08 / count +0x14; set at node+8 (buckets +8,
+// count +0x10, before_begin +0x18, size +0x20; SumTokens walks from +0x18, child at set-node+8); new(0x40).
+// CTriggerOptimizer(): _Profile at +0x40 (before_begin +0x50, size +0x58; GetProfileGuidedRank: find, rank at
+// node+0x48); constructor writes up to +0x7c.
+EU4CP_LINUX_FIELD(CTrigger_Children, 0x08)
+EU4CP_LINUX_FIELD(CTrigger_ChildCount, 0x14)
+EU4CP_LINUX_FIELD(CTrigger_Token, 0x4c)
+EU4CP_LINUX_FIELD(STriggerNode_Token, 0x00)
+EU4CP_LINUX_FIELD(STriggerNode_ChildSet, 0x08)
+EU4CP_LINUX_FIELD(STriggerNode_ChildListHead, 0x18)
+EU4CP_LINUX_FIELD(STriggerNode_Size, 0x40)
+EU4CP_LINUX_FIELD(TriggerSetNode_Child, 0x08)
+EU4CP_LINUX_FIELD(TriggerOptimizer_Profile, 0x40)
+EU4CP_LINUX_FIELD(TriggerOptimizer_ProfileListHead, 0x50)
+EU4CP_LINUX_FIELD(TriggerOptimizer_ProfileCount, 0x58)
+EU4CP_LINUX_FIELD(TriggerOptimizer_Size, 0x80)
+EU4CP_LINUX_FIELD(TriggerProfileNode_Key, 0x08)
+EU4CP_LINUX_FIELD(TriggerProfileNode_Rank, 0x48)

@@ -42,3 +42,22 @@ EU4CP_GAME_FIELD(SMusicDesc_Path, "char SMusicDesc::path[]")
 EU4CP_GAME_FIELD(SMusicDesc_Size, "sizeof(SMusicDesc) as AudioMusicCreate copies it")
 EU4CP_GAME_FIELD(SMusicDesc_ResultBegin, "first byte AudioMusicOpen writes")
 EU4CP_GAME_FIELD(SMusicDesc_ResultEnd, "one past the last byte AudioMusicOpen writes")
+
+// Triggers. CTrigger: children array, their count, token. STriggerNode: token, then an unordered_set of
+// unique_ptr<STriggerNode> children. CTriggerOptimizer: _Profile, an unordered_map<STriggerNode, uint64>.
+// The containers are walked as libstdc++ lays them out (singly linked node list from a head pointer, null-ended);
+// a Windows (MSVC) port needs its own walk.
+EU4CP_GAME_FIELD(CTrigger_Children, "CTrigger** CTrigger::children")
+EU4CP_GAME_FIELD(CTrigger_ChildCount, "int CTrigger::child count")
+EU4CP_GAME_FIELD(CTrigger_Token, "int CTrigger::_nToken (STriggerNode's token)")
+EU4CP_GAME_FIELD(STriggerNode_Token, "int STriggerNode::_Token")
+EU4CP_GAME_FIELD(STriggerNode_ChildSet, "STriggerNode::_Children (the unordered_set)")
+EU4CP_GAME_FIELD(STriggerNode_ChildListHead, "STriggerNode: first node of the children set's list")
+EU4CP_GAME_FIELD(STriggerNode_Size, "sizeof(STriggerNode)")
+EU4CP_GAME_FIELD(TriggerSetNode_Child, "children set node: the STriggerNode*")
+EU4CP_GAME_FIELD(TriggerOptimizer_Profile, "CTriggerOptimizer::_Profile (the unordered_map)")
+EU4CP_GAME_FIELD(TriggerOptimizer_ProfileListHead, "CTriggerOptimizer: first node of _Profile's list")
+EU4CP_GAME_FIELD(TriggerOptimizer_ProfileCount, "CTriggerOptimizer: _Profile's element count")
+EU4CP_GAME_FIELD(TriggerOptimizer_Size, "sizeof(CTriggerOptimizer) (self-test)")
+EU4CP_GAME_FIELD(TriggerProfileNode_Key, "_Profile node: the STriggerNode key")
+EU4CP_GAME_FIELD(TriggerProfileNode_Rank, "_Profile node: the uint64 rank")

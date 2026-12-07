@@ -64,6 +64,10 @@ void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace music_parallel
+namespace trigger_ranks {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace trigger_ranks
 namespace zip_libdeflate {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

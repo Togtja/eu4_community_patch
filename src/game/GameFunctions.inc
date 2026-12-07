@@ -45,3 +45,11 @@ EU4CP_GAME_FN(AudioMusicCreate, "CAudioMusic* AudioMusicCreate(AudioContextAUDIO
 EU4CP_GAME_FN(AudioMusicOpen, "AudioMusicFileAUDIOFILE* AudioMusicOpen(SMusicDesc*, bool inMemory)")
 EU4CP_GAME_FN(AudioMusicClose, "void AudioMusicClose(AudioMusicFileAUDIOFILE*) (null: nothing)")
 EU4CP_GAME_FN(NAssetFactoryAudio_LoadAssetsAudio, "void NAssetFactoryAudio::LoadAssetsAudio(AudioContextAUDIO*, bool, const char*, const char*, const CArray<CString>&, const char*)")
+
+// Trigger optimisation (start-up, InitGame)
+EU4CP_GAME_FN(CTriggerDataBase_OptimizeTriggers, "void CTriggerDataBase::OptimizeTriggers()")
+EU4CP_GAME_FN(CTriggerOptimizer_GetProfileGuidedRank, "uint64 CTriggerOptimizer::GetProfileGuidedRank(const CTrigger*) const")
+EU4CP_GAME_FN(CTriggerOptimizer_Construct, "CTriggerOptimizer::CTriggerOptimizer() (self-test only)")
+EU4CP_GAME_FN(STriggerNode_FromTrigger, "STriggerNode::STriggerNode(const CTrigger*) (self-test only)")
+EU4CP_GAME_FN(STriggerNode_ChildSetDestruct, "~unordered_set<unique_ptr<STriggerNode>>() (self-test only)")
+EU4CP_GAME_FN(TriggerProfile_Subscript, "unordered_map<STriggerNode, uint64>::operator[](STriggerNode&&) (self-test only)")

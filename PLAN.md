@@ -75,6 +75,10 @@ shadow copies EU4Perf kept after a backward seek). Order chosen from the Linux p
 1. `modifiers_fast` tuning + `GetModifiers` shortcut — done.
 2. startup and saves — startup profile (14.4 s to menu): ~2.6 s main-thread zip inflate (→ `zip_libdeflate`),
    ~1.7 s trigger optimisation, picture verifier spinning a core, MD5 checksum thread; saves not yet profiled.
+   Done: `music_parallel` (EU4Perf `startup_music`, plus a guard for reloaded tracks; verify launch: 0 of 139
+   differ), `trigger_ranks` (the game's lookup only ever ranks childless triggers - libstdc++ set == compares
+   unique_ptrs by address - so EU4Perf's structural numbering would differ; ours matches, self-tested).
+   Not touched: the DLC ownership check (MD5 of every DLC archive on some launches, ~1.9 s) - DLC protection.
 3. MP handshake, then simulation patches — only after the user has seen the drawbacks write-up.
 1. local: saves (parallel compression, libdeflate load), startup, `modifiers_fast`, allocator (mimalloc, THP
    instead of Windows large pages), prefetch, speed-5 frame interval.
