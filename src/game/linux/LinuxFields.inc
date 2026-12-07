@@ -35,3 +35,10 @@ EU4CP_LINUX_FIELD(ZipEntry_GeneralBits, 0x44)
 EU4CP_LINUX_FIELD(ZipEntry_CompressionMethod, 0x46)
 EU4CP_LINUX_FIELD(ZipEntry_CompressedSize, 0x50)
 EU4CP_LINUX_FIELD(ZipEntry_UncompressedSize, 0x58)
+
+// AudioMusicCreate: memcpy(entity+0x10, desc, 0xe8); AudioMusicOpen: CVirtualFile(desc+0x40), writes +0xc8 (pcm
+// total, 8), +0xd0 (ms, 8), +0xd8 (channels, 4), +0xe0 (rate, 8).
+EU4CP_LINUX_FIELD(SMusicDesc_Path, 0x40)
+EU4CP_LINUX_FIELD(SMusicDesc_Size, 0xe8)
+EU4CP_LINUX_FIELD(SMusicDesc_ResultBegin, 0xc8)
+EU4CP_LINUX_FIELD(SMusicDesc_ResultEnd, 0xe8)

@@ -56,7 +56,8 @@ set(EU4CP_SHARED_SOURCES
   src/patches/FrameInterval.cpp
   src/patches/Measure.cpp
   src/patches/Modifiers.cpp
-  src/patches/ZipInflate.cpp)
+  src/patches/ZipInflate.cpp
+  src/patches/MusicParallel.cpp)
 
 # Platform layer: implements platform/Platform.h and ResolveBinding() for one OS.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

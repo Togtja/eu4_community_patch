@@ -36,3 +36,8 @@ EU4CP_LINUX_FN(PHYSFS_close, "PHYSFS_close")
 EU4CP_LINUX_FN(PHYSFS_enumerateFiles, "PHYSFS_enumerateFiles")
 EU4CP_LINUX_FN(PHYSFS_freeList, "PHYSFS_freeList")
 EU4CP_LINUX_FN(PHYSFS_stat, "PHYSFS_stat")
+
+EU4CP_LINUX_FN(AudioMusicCreate, "AudioMusicCreate")
+EU4CP_LINUX_FN(AudioMusicOpen, "_Z14AudioMusicOpenP10SMusicDescb")
+EU4CP_LINUX_FN(AudioMusicClose, "_Z15AudioMusicCloseP23AudioMusicFileAUDIOFILE")
+EU4CP_LINUX_FN(NAssetFactoryAudio_LoadAssetsAudio, "_ZN18NAssetFactoryAudio15LoadAssetsAudioEP17AudioContextAUDIObPKcS3_RK6CArrayI7CStringES3_")

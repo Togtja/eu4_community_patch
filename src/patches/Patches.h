@@ -59,6 +59,11 @@ namespace frame_interval {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 }  // namespace frame_interval
+namespace music_parallel {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace music_parallel
 namespace zip_libdeflate {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

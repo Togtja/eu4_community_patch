@@ -40,6 +40,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "core/Log.h"
@@ -111,6 +112,20 @@ thread_local ThreadState* t_state __attribute__((tls_model("initial-exec"))) = n
 #else
 thread_local ThreadState* t_state = nullptr;
 #endif
+// Frees a thread's state when the thread ends (music_parallel's workers come and go). Separate from t_state so the
+// hot path reads a plain pointer; armed only on the thread's first inflate.
+std::atomic<int> g_liveStates{0};  // ThreadStates in existence (self-test: none may outlive its thread)
+struct ThreadStateOwner {
+  bool armed = false;
+  ~ThreadStateOwner() {
+    if (!t_state) return;
+    g_liveStates.fetch_sub(1, std::memory_order_relaxed);
+    if (t_state->dec) libdeflate_free_decompressor(t_state->dec);
+    delete t_state;
+    t_state = nullptr;
+  }
+};
+thread_local ThreadStateOwner t_owner;
 
 // Reads the entry's compressed bytes (the archive is at their start) and inflates them into dst (usize bytes).
 // On failure the archive is put back where it was.
@@ -119,7 +134,11 @@ bool InflateWhole(void* fi, void* entry, void* dst) {
   void* arc = At<void*>(fi, O.fiArchive);
   const int64_t start = IoTell(arc);
   if (start < 0) return false;
-  if (!t_state) t_state = new ThreadState();  // kept for the thread's life
+  if (!t_state) {
+    t_state = new ThreadState();
+    g_liveStates.fetch_add(1, std::memory_order_relaxed);
+    t_owner.armed = true;  // registers the owner's destructor for this thread
+  }
   ThreadState& ts = *t_state;
   if (!ts.dec) ts.dec = libdeflate_alloc_decompressor();
   bool ok = ts.dec != nullptr;
@@ -439,6 +458,21 @@ bool RunSelfTest(const GameBinding& g, const std::filesystem::path& gameDir) {
         log::Error("zip_libdeflate self-test: {} ({} bytes), pattern {}: {}", path, size, pattern, why);
         break;
       }
+    }
+  }
+  // A reading thread that ends must free its decompressor and buffer (music_parallel's workers come and go).
+  if (!failures && !picked.empty()) {
+    const int before = g_liveStates.load();
+    std::vector<uint8_t> ref(static_cast<size_t>(picked[0].second));
+    bool read = false;
+    std::thread([&] {
+      std::string why;
+      read = ReadAllGame(fs, picked[0].first, ref, ~0ull) && ReadPatched(fs, picked[0].first, ref, 0, why);
+    }).join();
+    if (!read || g_liveStates.load() != before) {
+      ++failures;
+      log::Error("zip_libdeflate self-test: a thread's inflate state outlives it (read ok: {}, states {} -> {})", read,
+                 before, g_liveStates.load());
     }
   }
   {

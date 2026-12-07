@@ -34,6 +34,11 @@ constexpr GameField kZipFields[] = {
     GameField::ZipFileInfo_TotalOut,    GameField::ZipEntry_Offset,          GameField::ZipEntry_GeneralBits,
     GameField::ZipEntry_CompressionMethod, GameField::ZipEntry_CompressedSize, GameField::ZipEntry_UncompressedSize};
 
+constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::AudioMusicClose,
+                                   GameFn::NAssetFactoryAudio_LoadAssetsAudio};
+constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path, GameField::SMusicDesc_Size,
+                                      GameField::SMusicDesc_ResultBegin, GameField::SMusicDesc_ResultEnd};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -79,6 +84,19 @@ const PatchDef kPatches[] = {
         .declareOptions = zip_libdeflate::DeclareOptions,
         .install = zip_libdeflate::Install,
         .report = zip_libdeflate::Report,
+    },
+    {
+        // From EU4Perf (neonbones52): startup_music.
+        .key = "music_parallel",
+        .description = "At start-up, read the music files' length and format on worker threads instead of the main "
+                       "thread; the same four values end up in each track",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kMusicNeeds,
+        .needsFields = kMusicFields,
+        .declareOptions = music_parallel::DeclareOptions,
+        .install = music_parallel::Install,
+        .report = music_parallel::Report,
     },
 };
 

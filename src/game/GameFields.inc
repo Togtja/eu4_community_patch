@@ -35,3 +35,10 @@ EU4CP_GAME_FIELD(ZipEntry_GeneralBits, "u16 ZIPentry::general_bits (bit 0: tradi
 EU4CP_GAME_FIELD(ZipEntry_CompressionMethod, "u16 ZIPentry::compression_method (8 = deflate)")
 EU4CP_GAME_FIELD(ZipEntry_CompressedSize, "u64 ZIPentry::compressed_size")
 EU4CP_GAME_FIELD(ZipEntry_UncompressedSize, "u64 ZIPentry::uncompressed_size")
+
+// SMusicDesc: name (char array) at +0, file path at PathAt; AudioMusicCreate copies Size bytes of it into the
+// entity; AudioMusicOpen writes only [ResultBegin, ResultEnd) (total PCM, length ms, channels, rate).
+EU4CP_GAME_FIELD(SMusicDesc_Path, "char SMusicDesc::path[]")
+EU4CP_GAME_FIELD(SMusicDesc_Size, "sizeof(SMusicDesc) as AudioMusicCreate copies it")
+EU4CP_GAME_FIELD(SMusicDesc_ResultBegin, "first byte AudioMusicOpen writes")
+EU4CP_GAME_FIELD(SMusicDesc_ResultEnd, "one past the last byte AudioMusicOpen writes")
