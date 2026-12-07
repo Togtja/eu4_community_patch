@@ -61,3 +61,11 @@ EU4CP_GAME_FIELD(TriggerOptimizer_ProfileCount, "CTriggerOptimizer: _Profile's e
 EU4CP_GAME_FIELD(TriggerOptimizer_Size, "sizeof(CTriggerOptimizer) (self-test)")
 EU4CP_GAME_FIELD(TriggerProfileNode_Key, "_Profile node: the STriggerNode key")
 EU4CP_GAME_FIELD(TriggerProfileNode_Rank, "_Profile node: the uint64 rank")
+
+// Saves (save_compress): CFile virtual function slots (byte offsets in the vtable), CZipArchive, the save task's code.
+EU4CP_GAME_FIELD(CFile_vRead, "vtable slot: int CFile::Read(void*, int) - all or nothing")
+EU4CP_GAME_FIELD(CFile_vWriteData, "vtable slot: CFile::WriteData(const void*, ulong)")
+EU4CP_GAME_FIELD(CFile_vSeekStart, "vtable slot: bool CFile::SeekStart(int)")
+EU4CP_GAME_FIELD(CFile_vGetSize, "vtable slot: size CFile::GetSize() const")
+EU4CP_GAME_FIELD(CZipArchive_File, "CFile* CZipArchive::_pFile (the archive's output)")
+EU4CP_GAME_FIELD(CGameStateSaveTask_RunSize, "bytes of code of CGameStateSaveTask::operator()")

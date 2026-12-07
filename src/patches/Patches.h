@@ -49,6 +49,11 @@ void ReportInstalledPatches();
 std::span<const PatchDef> AllPatches();
 
 // --- patch entry points ---
+namespace save_compress {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace save_compress
 namespace measure {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

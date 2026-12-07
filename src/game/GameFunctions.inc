@@ -55,3 +55,17 @@ EU4CP_GAME_FN(STriggerNode_ChildSetDestruct, "~unordered_set<unique_ptr<STrigger
 EU4CP_GAME_FN(TriggerProfile_Subscript, "unordered_map<STriggerNode, uint64>::operator[](STriggerNode&&) (self-test only)")
 
 EU4CP_GAME_FN(NDefines_LoadDefines, "void NDefines::LoadDefines(const char* file, bool)")
+
+// Saves (save_compress).
+EU4CP_GAME_FN(CZipArchive_WriteDeflateCompressed, "unsigned CZipArchive::WriteDeflateCompressed(CFile* src, uint8* scratch, ulong scratchSize, uint32& crc, level)")
+EU4CP_GAME_FN(CZipArchive_AddFile, "void CZipArchive::AddFile(CFile*, const CString& name, method, level)")
+EU4CP_GAME_FN(CGameStateSaveTask_Run, "void CGameStateSaveTask::operator()() const - builds a save: content, checksum, zip")
+EU4CP_GAME_FN(zlib_zlibVersion, "const char* zlibVersion() - the game's zlib 1.2.8")
+EU4CP_GAME_FN(zlib_deflateInit2_, "int deflateInit2_(z_stream*, level, method, windowBits, memLevel, strategy, version, size)")
+EU4CP_GAME_FN(zlib_deflate, "int deflate(z_stream*, int flush)")
+EU4CP_GAME_FN(zlib_deflateEnd, "int deflateEnd(z_stream*)")
+EU4CP_GAME_FN(zlib_deflateSetDictionary, "int deflateSetDictionary(z_stream*, const Bytef*, uInt)")
+EU4CP_GAME_FN(zlib_inflateInit2_, "int inflateInit2_(z_stream*, windowBits, version, size) (self-test and verify)")
+EU4CP_GAME_FN(zlib_inflate, "int inflate(z_stream*, int flush) (self-test and verify)")
+EU4CP_GAME_FN(zlib_inflateEnd, "int inflateEnd(z_stream*) (self-test and verify)")
+EU4CP_GAME_FN(zlib_crc32, "uLong crc32(uLong crc, const Bytef*, uInt) (self-test)")

@@ -51,6 +51,15 @@ constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
 constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN, GameVar::NFrontend_GUI_START_MOVE_TIME,
                                       GameVar::NFrontend_FADE_IN_DONE_TIME};
 
+constexpr GameFn kSaveNeeds[] = {
+    GameFn::CZipArchive_WriteDeflateCompressed, GameFn::CZipArchive_AddFile, GameFn::CGameStateSaveTask_Run,
+    GameFn::zlib_zlibVersion,   GameFn::zlib_deflateInit2_, GameFn::zlib_deflate,  GameFn::zlib_deflateEnd,
+    GameFn::zlib_deflateSetDictionary, GameFn::zlib_inflateInit2_, GameFn::zlib_inflate, GameFn::zlib_inflateEnd,
+    GameFn::zlib_crc32};
+constexpr GameField kSaveFields[] = {GameField::CFile_vRead,     GameField::CFile_vWriteData,
+                                     GameField::CFile_vSeekStart, GameField::CFile_vGetSize,
+                                     GameField::CZipArchive_File, GameField::CGameStateSaveTask_RunSize};
+
 const PatchDef kPatches[] = {
     {
         .key = "measure",
@@ -120,6 +129,20 @@ const PatchDef kPatches[] = {
         .needsFields = kTriggerFields,
         .install = trigger_ranks::Install,
         .report = trigger_ranks::Report,
+    },
+    {
+        // Idea from EU4 Performance Accelerator (nsYW) and EU4Perf (neonbones52); code written for the Linux build.
+        .key = "save_compress",
+        .topic = "saves",
+        .description = "Compress saves on several threads (autosaves stutter less). The save file's compressed "
+                       "bytes differ from the game's; what they unpack to, and the save's checksum, are the same",
+        .cls = PatchClass::Local,
+        .defaultOn = false,  // until a save written with it has loaded in an unpatched game (decision 2026-12-07)
+        .needs = kSaveNeeds,
+        .needsFields = kSaveFields,
+        .declareOptions = save_compress::DeclareOptions,
+        .install = save_compress::Install,
+        .report = save_compress::Report,
     },
     {
         .key = "menu_intro",

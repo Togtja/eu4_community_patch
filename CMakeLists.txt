@@ -28,17 +28,18 @@ FetchContent_Declare(funchook
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(funchook)
 
-# libdeflate (MIT): whole-buffer deflate decompression for zip entries. Decompression only, static, PIC.
+# libdeflate (MIT): whole-buffer deflate decompression for zip entries, and CRC-32 for saves (part of its gzip
+# support). No compression, static, PIC.
 set(LIBDEFLATE_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
 set(LIBDEFLATE_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
 set(LIBDEFLATE_BUILD_GZIP OFF CACHE BOOL "" FORCE)
 set(LIBDEFLATE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LIBDEFLATE_COMPRESSION_SUPPORT OFF CACHE BOOL "" FORCE)
-set(LIBDEFLATE_GZIP_SUPPORT OFF CACHE BOOL "" FORCE)
+set(LIBDEFLATE_GZIP_SUPPORT ON CACHE BOOL "" FORCE)
 set(LIBDEFLATE_ZLIB_SUPPORT OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(libdeflate
   GIT_REPOSITORY https://github.com/ebiggers/libdeflate.git
-  GIT_TAG v1.23
+  GIT_TAG v1.27
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(libdeflate)
 
@@ -59,7 +60,8 @@ set(EU4CP_SHARED_SOURCES
   src/patches/ZipInflate.cpp
   src/patches/MusicParallel.cpp
   src/patches/TriggerRanks.cpp
-  src/patches/MenuIntro.cpp)
+  src/patches/MenuIntro.cpp
+  src/patches/SaveCompress.cpp)
 
 # Platform layer: implements platform/Platform.h and ResolveBinding() for one OS.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

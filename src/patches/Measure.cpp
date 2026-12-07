@@ -136,6 +136,21 @@ struct Phase {
   }
 };
 
+// --- save timing ------------------------------------------------------------------------------------------------
+
+using SaveTaskFn = void (*)(const void*);
+SaveTaskFn g_saveOriginal = nullptr;
+uint64_t g_saves = 0;
+double g_saveMsTotal = 0;
+void SaveDetour(const void* task) {
+  const auto start = Clock::now();
+  g_saveOriginal(task);
+  const double ms = Ms(Clock::now() - start);
+  ++g_saves;
+  g_saveMsTotal += ms;
+  log::Info("measure: save {} took {:.0f} ms (average {:.0f} ms)", g_saves, ms, g_saveMsTotal / g_saves);
+}
+
 using FrontEndShowFn = void (*)(void*);
 FrontEndShowFn g_showOriginal = nullptr;
 void ShowDetour(void* self) {
@@ -176,6 +191,10 @@ bool Install(PatchContext& ctx) {
   // The game's DLC ownership check: on some launches it MD5-hashes every DLC archive (~1.9 s). Timed only, so start-up
   // comparisons can tell it apart; never changed by any patch.
   Phase<GameFn::CDLCManager_VerifyAllDLCOwnership, void, void*, bool>::Add(ctx, "CDLCManager::VerifyAllDLCOwnership");
+  // The whole save (content, checksum, zip): on the main thread for an autosave.
+  if (ctx.game.Has(GameFn::CGameStateSaveTask_Run))
+    ctx.hooks.Add(ctx.game.Get(GameFn::CGameStateSaveTask_Run), &SaveDetour, &g_saveOriginal,
+                  "CGameStateSaveTask::operator()");
   if (ctx.game.Has(GameFn::CFrontEndState_Show))
     ctx.hooks.Add(ctx.game.Get(GameFn::CFrontEndState_Show), &ShowDetour, &g_showOriginal, "CFrontEndState::Show");
   return ctx.hooks.Ok();

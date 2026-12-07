@@ -33,6 +33,7 @@ void DeclareSettings(Config& config) {
                          "multiplayer and ironman.");
   config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
                                     "game.");
+  config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
   config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
 
   config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");

@@ -74,7 +74,12 @@ the game), `zip_libdeflate` (EU4Perf `startup_zip`; self-test on 160 DLC zip fil
 shadow copies EU4Perf kept after a backward seek). Order chosen from the Linux profiles:
 1. `modifiers_fast` tuning + `GetModifiers` shortcut — done.
 2. startup and saves — startup profile (14.4 s to menu): ~2.6 s main-thread zip inflate (→ `zip_libdeflate`),
-   ~1.7 s trigger optimisation, picture verifier spinning a core, MD5 checksum thread; saves not yet profiled.
+   ~1.7 s trigger optimisation, picture verifier spinning a core, MD5 checksum thread. Done: 14.4 → ~11.2 s
+   (+ ~1.5 s intro skipped). Picture verifier / checksum contention cost the Linux main thread ~0.05 s: deferred to
+   the Windows port.
+   Saves (ironman autosave profile, 2026-12-07): ~600 ms main thread per autosave: ~190 ms zlib deflate
+   (→ `save_compress`, off until a patched save loads in an unpatched game), ~76 ms writing, ~55 ms numbers printed
+   and parsed back (→ next: EU4Perf SaveWriter port, same bytes), loading via libdeflate (same bytes).
    Done: `music_parallel` (EU4Perf `startup_music`, plus a guard for reloaded tracks; verify launch: 0 of 139
    differ), `trigger_ranks` (the game's lookup only ever ranks childless triggers - libstdc++ set == compares
    unique_ptrs by address - so EU4Perf's structural numbering would differ; ours matches, self-tested).
