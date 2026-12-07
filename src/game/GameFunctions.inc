@@ -77,3 +77,6 @@ EU4CP_GAME_FN(CToken_CtorFixed, "CToken::CToken(const CFixedPoint&) - type 0xD, 
 EU4CP_GAME_FN(CWriter_WriteToken, "void CWriter::Write(const CToken&)")
 EU4CP_GAME_FN(CLexer_IsDynamic, "bool CLexer::IsDynamic(int token)")
 EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)")
+
+// Session tracking (core).
+EU4CP_GAME_FN(CInGameIdler_Ctor, "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const CEU3Camera*) - once per game started")

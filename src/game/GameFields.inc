@@ -79,3 +79,6 @@ EU4CP_GAME_FIELD(CWriter_File, "CFile* CWriter::file")
 EU4CP_GAME_FIELD(CWriter_Binary, "bool CWriter: the file is binary (its EFileType is 0)")
 EU4CP_GAME_FIELD(CWriter_Size, "sizeof(CWriter) (self-test)")
 EU4CP_GAME_FIELD(CFile_Type, "EFileType CFile::type (0 = binary) (self-test)")
+
+// Session tracking (core).
+EU4CP_GAME_FIELD(CInGameIdler_Multiplayer, "bool CInGameIdler: a multiplayer game (CInGameIdler::IsMultiplayer)")

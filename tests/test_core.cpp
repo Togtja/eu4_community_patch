@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/Config.h"
+#include "core/Session.h"
 #include "core/Hook.h"
 #include "core/Sha256.h"
 #include "core/Version.h"
@@ -133,6 +134,21 @@ static void TestConfig() {
   fs::remove(file);
 }
 
+// The rule for simulation patches: single player by their own switch; multiplayer only with multiplayer = 1, their
+// multiplayer switch and a passed handshake; never outside a game.
+static void TestSessionGates() {
+  using session::GateOpen;
+  using K = session::Kind;
+  for (bool single : {false, true})
+    for (bool multi : {false, true})
+      for (bool mode : {false, true})
+        for (bool hs : {false, true}) {
+          CHECK(GateOpen(K::None, single, multi, mode, hs) == false);
+          CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
+          CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
+        }
+}
+
 // A function the hook test detours. noinline + an observable side effect so the call is not folded away.
 static volatile int g_sink = 0;
 __attribute__((noinline)) int HookTarget(int x) {
@@ -203,6 +219,7 @@ static void TestGameBinary(const fs::path& gameDir) {
 int main() {
   TestSha256();
   TestConfig();
+  TestSessionGates();
   TestHook();
   if (std::strlen(EU4CP_GAME_DIR) > 0) TestGameBinary(EU4CP_GAME_DIR);
   else std::printf("skip: EU4CP_GAME_DIR not set\n");

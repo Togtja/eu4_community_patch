@@ -50,6 +50,7 @@ set(EU4CP_SHARED_SOURCES
   src/core/Hook.cpp
   src/core/Log.cpp
   src/core/Runtime.cpp
+  src/core/Session.cpp
   src/core/Sha256.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp

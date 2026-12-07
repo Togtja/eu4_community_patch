@@ -7,6 +7,7 @@
 
 #include "core/Config.h"
 #include "core/Hook.h"
+#include "core/Session.h"
 #include "game/GameBinding.h"
 
 namespace eu4cp {
@@ -27,6 +28,9 @@ struct PatchContext {
   HookSet& hooks;  // add hooks here; the runtime installs them after Install() returns true
   std::filesystem::path dataDir;  // where the patch may write its own files (platform::DataDirectory())
   std::filesystem::path gameDir;  // the game's install folder (read-only)
+  // Simulation and host-pace patches: their detours must act only while gate->active (see core/Session.h); null for
+  // the other classes.
+  const session::Gate* gate = nullptr;
 };
 
 struct PatchDef {

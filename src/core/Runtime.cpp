@@ -25,7 +25,11 @@ namespace {
 // Patches installed in this process, for ReportInstalledPatches(). Written once during Start(), before the game runs.
 std::vector<const PatchDef*> g_installed;
 
-// eu4cp.ini: one section per topic; in it each patch's switch, followed by its options as patch.option.
+bool ChangesGame(const PatchDef& p) { return p.cls == PatchClass::Simulation || p.cls == PatchClass::HostPace; }
+
+// eu4cp.ini: one section per topic; in it each patch's switch, followed by its options as patch.option. A patch that
+// changes the game is written under [gameplay] (its single-player switch, off by default) and, unless it sets the
+// game's pace, again under [multiplayer] as multiplayer.<patch>.
 void DeclareSettings(Config& config) {
   config.DescribeSection("general", "");
   config.DescribeSection("performance",
@@ -34,15 +38,31 @@ void DeclareSettings(Config& config) {
   config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
                                     "game.");
   config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
+  config.DescribeSection("gameplay",
+                         "Faster, but the game plays out differently from the unpatched game (see each patch). "
+                         "All off by default. These switches are for single player; multiplayer has its own below.");
+  config.DescribeSection("multiplayer",
+                         "multiplayer = 0: a multiplayer game runs every [gameplay] patch as the unpatched game, so "
+                         "you can play with people who do not have the patch (the other sections stay on: they do not "
+                         "change the game). multiplayer = 1: the multiplayer.* switches below apply instead, and every "
+                         "player needs the patch with the same version and the same multiplayer.* settings.");
   config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
 
   config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
+  config.Declare("multiplayer", "enabled", "0",
+                 "1 = use the multiplayer.* switches in multiplayer (every player needs the same patch and settings)");
+  config.Place("multiplayer", "enabled", "multiplayer", "multiplayer");
   for (const PatchDef& p : AllPatches()) {
-    config.Declare("patches", p.key, p.defaultOn ? "1" : "0", p.description);
-    config.Place("patches", p.key, p.topic, p.key);
+    const char* topic = ChangesGame(p) ? "gameplay" : p.topic;
+    config.Declare("patches", p.key, ChangesGame(p) ? "0" : (p.defaultOn ? "1" : "0"), p.description);
+    config.Place("patches", p.key, topic, p.key);
+    if (p.cls == PatchClass::Simulation) {
+      config.Declare("multiplayer", p.key, "0", std::string("in multiplayer: ") + p.key);
+      config.Place("multiplayer", p.key, "multiplayer", std::string("multiplayer.") + p.key);
+    }
     if (p.declareOptions) {
       p.declareOptions(config);
-      config.PlaceSection(p.key, p.topic, std::string(p.key) + ".");
+      config.PlaceSection(p.key, topic, std::string(p.key) + ".");
     }
   }
 }
@@ -50,8 +70,12 @@ void DeclareSettings(Config& config) {
 void InstallPatches(const GameBinding& game, const Config& config, const std::filesystem::path& dataDir,
                     const std::filesystem::path& gameDir) {
   size_t installed = 0, enabled = 0;
+  const bool multiplayerMode = config.GetBool("multiplayer", "enabled");
+  session::SetMultiplayerMode(multiplayerMode);
   for (const PatchDef& p : AllPatches()) {
-    if (!config.GetBool("patches", p.key)) continue;
+    const bool single = config.GetBool("patches", p.key);
+    const bool multi = p.cls == PatchClass::Simulation && multiplayerMode && config.GetBool("multiplayer", p.key);
+    if (!single && !multi) continue;
     ++enabled;
 
     bool resolvable = true;
@@ -80,6 +104,8 @@ void InstallPatches(const GameBinding& game, const Config& config, const std::fi
     // installed: its trampolines must outlive every call into them.
     auto hooks = std::make_unique<HookSet>();
     PatchContext ctx{game, config, *hooks, dataDir, gameDir};
+    session::Gate* gate = nullptr;
+    if (ChangesGame(p)) ctx.gate = gate = session::AddGate(p.key, single && ChangesGame(p), multi);
     bool ok = false;
     try {
       ok = p.install(ctx) && hooks->Install();
@@ -87,6 +113,7 @@ void InstallPatches(const GameBinding& game, const Config& config, const std::fi
       log::Error("patch {}: {}", p.key, e.what());
     }
     if (!ok) {
+      if (gate) gate->single = gate->multi = false;  // never opens
       log::Error("patch {}: not installed", p.key);
       continue;
     }
@@ -96,6 +123,29 @@ void InstallPatches(const GameBinding& game, const Config& config, const std::fi
     ++installed;
   }
   log::Info("eu4cp: {} of {} enabled patch(es) installed", installed, enabled);
+}
+
+// The kind of each game started (single or multiplayer): opens or closes the simulation patches' gates. Always
+// installed, so the log tells which kind of game ran.
+using IdlerCtorFn = void (*)(void*, void*, void*, void*, const void*, const void*);
+IdlerCtorFn g_idlerCtor = nullptr;
+size_t g_idlerMultiplayer = 0;
+void IdlerCtorDetour(void* self, void* graphics, void* gui, void* app, const void* config, const void* camera) {
+  g_idlerCtor(self, graphics, gui, app, config, camera);
+  session::StartGame(*(static_cast<const uint8_t*>(self) + g_idlerMultiplayer) != 0);
+}
+
+void InstallSessionTracking(const GameBinding& game) {
+  if (!game.Has(GameFn::CInGameIdler_Ctor) || !game.Has(GameField::CInGameIdler_Multiplayer)) {
+    log::Warn("session: the in-game idler is not known; simulation patches stay off");
+    return;
+  }
+  g_idlerMultiplayer = size_t(game.Offset(GameField::CInGameIdler_Multiplayer));
+  auto hooks = std::make_unique<HookSet>();
+  hooks->Add(game.Get(GameFn::CInGameIdler_Ctor), &IdlerCtorDetour, &g_idlerCtor, "CInGameIdler::CInGameIdler");
+  if (!hooks->Ok() || !hooks->Install()) return log::Error("session: tracking not installed; simulation patches stay off");
+  (void)hooks.release();
+  log::Info("session: tracking installed (single player / multiplayer per game started)");
 }
 
 }  // namespace
@@ -134,6 +184,7 @@ void Start() {
     const size_t resolved = ResolveBinding(game);
     log::Info("eu4cp: {} of {} game symbols resolved", resolved, size_t(GameFn::Count) + size_t(GameVar::Count));
 
+    InstallSessionTracking(game);
     InstallPatches(game, config, dir, exe.parent_path());
   } catch (const std::exception& e) {
     log::Error("eu4cp: start failed: {}", e.what());
