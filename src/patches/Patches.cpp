@@ -76,6 +76,7 @@ const PatchDef kPatches[] = {
         .defaultOn = true,
         .needs = kZipNeeds,
         .needsFields = kZipFields,
+        .declareOptions = zip_libdeflate::DeclareOptions,
         .install = zip_libdeflate::Install,
         .report = zip_libdeflate::Report,
     },

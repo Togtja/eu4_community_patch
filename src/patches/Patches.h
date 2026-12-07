@@ -60,6 +60,7 @@ void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 }  // namespace frame_interval
 namespace zip_libdeflate {
+void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace zip_libdeflate

@@ -53,6 +53,9 @@ constexpr uint64_t kMinBytes = 4096;        // smaller entries: not worth it
 constexpr uint64_t kMaxBytes = 1ull << 30;  // sanity; nothing in the game is near
 constexpr size_t kKeepBuffer = 32u << 20;   // a thread keeps at most this much compressed buffer
 constexpr size_t kMaxShadows = 8;           // files half read at once (music: one at a time)
+// A first read smaller than this (and smaller than the entry) is left to the game: a reader that only wants a
+// header would otherwise get the whole entry inflated for it ([zip_libdeflate] min_first_read; 0 = always shadow).
+uint64_t g_minFirstRead = 64 * 1024;
 
 struct Offsets {
   int32_t ioOpaque, ioRead, ioSeek, ioTell, ioDestroy;
@@ -83,11 +86,14 @@ uint32_t& Cpos(void* fi) { return At<uint32_t>(fi, O.fiCpos); }
 uint32_t& Upos(void* fi) { return At<uint32_t>(fi, O.fiUpos); }
 
 std::atomic<uint64_t> g_files{0}, g_bytes{0}, g_fallbacks{0}, g_repairs{0}, g_evicted{0};
+std::atomic<uint64_t> g_smallFirst{0};  // fresh files whose first read was below min_first_read (left to the game)
+std::atomic<uint64_t> g_wasted{0};      // shadow bytes inflated but never read (file closed or back on game path)
 
 struct Shadow {
   void* fi = nullptr;
   void* entry = nullptr;
   uint64_t use = 0;
+  uint64_t served = 0;  // the furthest position read from it
   std::vector<uint8_t> data;
 };
 std::mutex g_lock;
@@ -157,6 +163,7 @@ void DropFileShadow(void* fi) {
   std::lock_guard lock(g_lock);
   for (auto& s : *g_shadows)
     if (s->fi == fi) {
+      g_wasted.fetch_add(s->data.size() - s->served, std::memory_order_relaxed);
       DropLocked(s.get());
       return;
     }
@@ -172,6 +179,7 @@ int64_t Serve(void* fi, void* entry, void* buf, uint64_t len) {
   const uint64_t n = len < usize - pos ? len : usize - pos;
   std::memcpy(buf, sh->data.data() + pos, size_t(n));
   Upos(fi) = uint32_t(pos + n);
+  sh->served = std::max(sh->served, pos + n);
   sh->use = ++g_useClock;
   if (pos + n == usize) DropLocked(sh);
   lock.unlock();
@@ -200,6 +208,10 @@ int64_t ZipReadDetour(void* io, void* buf, uint64_t len) {
       g_files.fetch_add(1, std::memory_order_relaxed);
       g_bytes.fetch_add(usize, std::memory_order_relaxed);
       return int64_t(usize);
+    }
+    if (len < g_minFirstRead) {  // a small first read (header?): the game's code inflates just that much
+      g_smallFirst.fetch_add(1, std::memory_order_relaxed);
+      return g_zipRead(io, buf, len);
     }
     auto sh = std::make_unique<Shadow>();
     sh->data.resize(size_t(usize));
@@ -332,7 +344,7 @@ bool ReadPatched(const Physfs& fs, const std::string& path, const std::vector<ui
       const uint64_t back = size / 3;
       bool seeked = false;
       while (pos < size && ok) {
-        if (readAt(50 * 1024 + 7) <= 0) ok = false, why = "short piece";
+        if (readAt(96 * 1024 + 7) <= 0) ok = false, why = "short piece";
         if (!seeked && pos >= size / 2) {
           seeked = true;
           if (!IoSeek(io, back)) ok = false, why = "seek failed";
@@ -436,6 +448,8 @@ bool RunSelfTest(const GameBinding& g, const std::filesystem::path& gameDir) {
   }
   fs.deinit();
   const uint64_t inflated = g_files.exchange(0), fallbacks = g_fallbacks.exchange(0);
+  g_smallFirst = 0;
+  g_wasted = 0;
   g_bytes = 0;
   g_repairs = 0;
   g_evicted = 0;
@@ -462,12 +476,19 @@ bool SelfTestRequested() {
 
 }  // namespace
 
+void DeclareOptions(Config& config) {
+  config.Declare("zip_libdeflate", "min_first_read", "65536",
+                 "bytes: a first read of a zip entry smaller than this is left to the game (0 = always libdeflate)");
+}
+
 void Report() {
   std::lock_guard lock(g_lock);
-  log::Info("zip_libdeflate: {} zip entries inflated by libdeflate ({:.0f} MB), {} left to the game's code, {} "
-            "files repaired, {} shadows evicted, {} held",
-            g_files.load(), double(g_bytes.load()) / (1 << 20), g_fallbacks.load(), g_repairs.load(),
-            g_evicted.load(), g_shadows ? g_shadows->size() : 0);
+  log::Info("zip_libdeflate: {} zip entries inflated by libdeflate ({:.0f} MB, {:.0f} MB of it never read), {} "
+            "small first reads left to the game, {} failed back to the game's code, {} files repaired, {} shadows "
+            "evicted, {} held",
+            g_files.load(), double(g_bytes.load()) / (1 << 20), double(g_wasted.load()) / (1 << 20),
+            g_smallFirst.load(), g_fallbacks.load(), g_repairs.load(), g_evicted.load(),
+            g_shadows ? g_shadows->size() : 0);
 }
 
 bool Install(PatchContext& ctx) {
@@ -482,6 +503,7 @@ bool Install(PatchContext& ctx) {
        g.Offset(GameField::ZipEntry_CompressionMethod), g.Offset(GameField::ZipEntry_CompressedSize),
        g.Offset(GameField::ZipEntry_UncompressedSize)};
   g_setErr = reinterpret_cast<SetErrFn>(g.Get(GameFn::PHYSFS_setErrorCode));
+  g_minFirstRead = uint64_t(std::max(0L, ctx.config.GetInt("zip_libdeflate", "min_first_read")));
   g_zipRead = reinterpret_cast<IoReadFn>(g.Get(GameFn::PhysFS_ZIP_read));
   g_zipDestroy = reinterpret_cast<DestroyFn>(g.Get(GameFn::PhysFS_ZIP_destroy));
   if (!g_shadows) g_shadows = new std::vector<std::unique_ptr<Shadow>>();
