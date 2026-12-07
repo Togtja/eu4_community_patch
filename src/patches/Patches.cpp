@@ -137,7 +137,8 @@ const PatchDef kPatches[] = {
         .description = "Compress saves on several threads (autosaves stutter less). The save file's compressed "
                        "bytes differ from the game's; what they unpack to, and the save's checksum, are the same",
         .cls = PatchClass::Local,
-        .defaultOn = false,  // until a save written with it has loaded in an unpatched game (decision 2026-12-07)
+        // On since 2026-12-07: ironman saves written with it loaded in the unpatched game and back (user's round trip).
+        .defaultOn = true,
         .needs = kSaveNeeds,
         .needsFields = kSaveFields,
         .declareOptions = save_compress::DeclareOptions,
