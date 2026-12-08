@@ -12,16 +12,19 @@
 //   timeout = 900     seconds from process start to give up
 //   settle = 3        seconds to wait after the game is shown before unpausing (loading finishes drawing)
 //   scenario = ...    a test scenario run when the run starts (AutotestScenario.cpp)
+//   console = ...     a console command run when the run starts, through the game's CConsoleCmdManager::Execute
 //   menu_after = 10   first run this many days, then exit to the main menu (CInGameIdler::EndGame) and have the menu
 //                     continue the same save (g_bContinue, as -continuelastsave); `days` then run in that second game
 //   menu_cycles = 1   how many times to do that (each game runs menu_after days, the last one `days`)
 //   save = <file>     the save in "save games" (for menu_after: continue_game.json is pointed at it again)
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -58,6 +61,27 @@ size_t g_dateOffset = 0, g_gameSpeedOffset = 0;
 // file's dynamic initialisers.
 std::filesystem::path* g_dir = nullptr;
 std::string* g_scenario = nullptr;
+std::string* g_console = nullptr;
+// CConsoleCmdManager::Execute(CArray<CString> const&): CArray<CString> is a std::vector of CString, which is a
+// std::string; the result comes back by value (a flag byte, then a CString at +8), its address passed first.
+using ConsoleExecuteFn = void* (*)(void* result, void* manager, const std::vector<std::string>* words);
+ConsoleExecuteFn g_consoleExecute = nullptr;
+void** g_consoleManager = nullptr;
+
+void RunConsole() {
+  std::vector<std::string> words;
+  for (size_t i = 0; i < g_console->size();) {
+    const size_t j = std::min(g_console->find(' ', i), g_console->size());
+    if (j > i) words.emplace_back(g_console->substr(i, j - i));
+    i = j + 1;
+  }
+  if (words.empty() || !*g_consoleManager) return log::Error("autotest: no console command run");
+  alignas(16) unsigned char result[0x40] = {};
+  g_consoleExecute(result, *g_consoleManager, &words);
+  auto* text = reinterpret_cast<std::string*>(result + 8);
+  log::Info("autotest: console \"{}\" ran: \"{}\"", *g_console, *text);
+  std::destroy_at(text);
+}
 std::string* g_save = nullptr;    // save = (file name in "save games")
 std::string* g_saveAs = nullptr;  // save_as =
 long g_menuAfter = 0;             // menu_after =
@@ -116,6 +140,7 @@ void IdleDetour(void* idler, bool arg) {
     g_runStart = g_lastUnpause = Clock::now();
     g_startDay = today;
     if (ScenarioRequested()) RunScenario();
+    if (g_console) RunConsole();
     log::Info("autotest: running {} days at speed 5", g_days);
     return;
   }
@@ -213,6 +238,12 @@ bool ReadRequest(const std::filesystem::path& file) {
       v.erase(v.find_last_not_of(" \t\r") + 1);
       (key == "save" ? g_save : g_saveAs) = new std::string(v);
     }
+    if (key == "console") {
+      std::string v = line.substr(eq + 1);
+      v.erase(0, v.find_first_not_of(" \t"));
+      v.erase(v.find_last_not_of(" \t\r") + 1);
+      g_console = new std::string(v);
+    }
     if (key == "scenario") {
       std::string v = line.substr(eq + 1);
       v.erase(0, v.find_first_not_of(" \t"));
@@ -263,6 +294,12 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
   }
 
   if (g_scenario) SetScenario(*g_scenario, g);
+  if (g_console) {
+    if (!g.Has(GameFn::CConsoleCmdManager_Execute) || !g.Has(GameVar::CConsoleCmdManager_pInstance))
+      return log::Error("autotest: cannot run console commands; no autotest");
+    g_consoleExecute = reinterpret_cast<ConsoleExecuteFn>(g.Get(GameFn::CConsoleCmdManager_Execute));
+    g_consoleManager = g.As<void*>(GameVar::CConsoleCmdManager_pInstance);
+  }
 
   auto* hooks = new HookSet();  // kept for the life of the process
   hooks->Add(g.Get(GameFn::CInGameIdler_Idle), &IdleDetour, &g_idle, "CInGameIdler::Idle");

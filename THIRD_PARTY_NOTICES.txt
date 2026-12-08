@@ -19,4 +19,12 @@ EU4 Performance Accelerator - https://github.com/nsYW/EU4-Perf-Accelerator
   Copyright EU4 Performance Accelerator Contributors (nsYW). Thin layer: MIT. SDK (algo_core, sig_engine,
   engine_core, clausewitz_kit): GPL-3.0.
 
+Bellows - https://github.com/happy-dwarf-team/bellows
+  Copyright Happy Dwarf Team. MIT. Ideas (frame drawing for waiting input; more planned).
+
+Hamweard - https://github.com/happy-dwarf-team/hamweard
+  Copyright VulonLok and Happy Dwarf Team (based on EU4 Menu Patch, https://github.com/YozoraTempest/EU4-Menu-Patch).
+  MIT. Findings used for the return to the main menu (switches and caches a return must reset, the -nudge lock) and
+  the subject-modifier memory leak; the Linux code is our own.
+
 Each source file that ports code from these projects names its origin in its header comment.

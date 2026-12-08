@@ -76,11 +76,14 @@ void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 }  // namespace measure
 namespace modifiers_fast {
+void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
+void Report();
 }  // namespace modifiers_fast
 namespace frame_interval {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
+void Report();
 }  // namespace frame_interval
 namespace music_parallel {
 void DeclareOptions(Config& config);
@@ -107,6 +110,10 @@ namespace fix_support_independence_crash {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace fix_support_independence_crash
+namespace fix_subject_modifier_leak {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace fix_subject_modifier_leak
 namespace tradition_refresh {
 bool Install(PatchContext& ctx);
 void Report();

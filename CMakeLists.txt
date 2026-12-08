@@ -63,6 +63,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/TriggerRanks.cpp
   src/patches/MenuIntro.cpp
   src/patches/MenuNoRestart.cpp
+  src/patches/FixSubjectModifierLeak.cpp
   src/patches/SettingsMenu.cpp
   src/patches/SaveCompress.cpp
   src/patches/SaveNumbers.cpp

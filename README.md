@@ -8,14 +8,19 @@ Status: **early development**, native Linux build only (Windows planned).
 
 | Patch | Default | What it does |
 |---|---|---|
-| `speed5_frame_interval` | on | At speed 5, an in-between frame during a long tick every 0.25 s instead of 0.05 s |
-| `modifiers_fast` | on | `CModifier::operator+=` without the per-element linear search; same result (self-tested against the game's own code) |
+| `speed5_frame_interval` | on | At speed 5, an in-between frame during a long tick every 0.25 s instead of 0.05 s; a waiting key press, click or wheel turn still gets a frame at once (`input_draw`, idea from Bellows' `frame_pacing`) |
+| `modifiers_fast` | on | `CModifier::operator+=` without the per-element linear search; same result (self-tested against the game's own code). Counting a ship's cannons (monthly fleet score, AI naval checks) merges only the 8 modifier types the count reads (`cannon_count`, idea from Bellows' `cannon_merge`; checked in game: same count for every ship) |
 | `zip_libdeflate` | on | Files read from zip archives (DLC music, meshes) are inflated by libdeflate in one call instead of miniz 16 KB at a time; same bytes (self-tested on the game's DLC zips). From EU4Perf's `startup_zip` |
 | `music_parallel` | on | At start-up, the music tracks' length and format are read on worker threads instead of the main thread; same values (checked with `verify = 1`). From EU4Perf's `startup_music` |
 | `trigger_ranks` | on | At start-up, each trigger gets its profile-guided rank without the game copying its whole subtree first; same ranks (self-tested against the game's lookup). Idea from EU4Perf's `startup_triggers` |
 | `save_compress` | on | Compresses saves on several threads with the game's own zlib (autosave stutter ~190 ms → ~30 ms of compression). The compressed bytes differ from vanilla's; the unpacked content, CRC and save checksum are the same. Self-test: the game's own `inflate` gives back every input; ironman round trip patched → unpatched → patched checked. Idea: EU4 Performance Accelerator (nsYW), EU4Perf (neonbones52) |
 | `save_numbers` | on | Writes the ~2 million numbers in a binary save without `sprintf` to text and `atoi` back (faster `CToken` constructors and `CWriter::Write`). Same tokens, same save bytes: self-test on ~966k cases through binary and text writers, plus an in-game `verify` option. Idea: EU4Perf (neonbones52) |
 | `menu_intro` | on | Skips the main menu's ~1.5 s intro animation (`menu_intro.scale`: 0 = none, 1 = as the game); memory only, `defines.lua` untouched |
+| `menu_no_restart` | off | "Exit to main menu" returns to the menu in the same process instead of restarting the game; a game continued afterwards is the same as one from a fresh start (checked value by value after 30 days). Resets what the game leaves behind (console and tutorial switches, the AI's strength caches); multiplayer stays available unless the console, `-nudge` or a Random New World / custom nation was used. Findings from Hamweard |
+| `fix_subject_modifier_leak` | on | Frees the per-subject modifiers the game allocates at each overlord modifier recalculation and never frees (found by Hamweard); memory only |
+| `fix_support_independence_crash` | on in single player | Fixes a use-after-free crash when an overlord is annexed while its subject has independence supporters |
+| `diplomacy_change_monthly`, `monthly_skip_dead_tags`, `estates_monthly_validity`, `tradition_refresh` | off | Gameplay-changing speedups (from EU4Perf), each with its drawback described in `eu4cp.ini` and the in-game menu |
+| `settings_menu` | on | A "Community Patch" button in the game's settings, with every switch, tooltips and translations (`localisation/`); the game's checksum is unchanged |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
 ## Linux (native build)
@@ -55,6 +60,9 @@ This project builds on two earlier EU4 performance patches (Windows):
 
 - [EU4Perf](https://github.com/neonbones52/eu4patch) by neonbones52 (GPL-3.0)
 - [EU4 Performance Accelerator](https://github.com/nsYW/EU4-Perf-Accelerator) by nsYW (MIT layer, GPL-3.0 SDK)
+- [Bellows](https://github.com/happy-dwarf-team/bellows) and [Hamweard](https://github.com/happy-dwarf-team/hamweard)
+  by the Happy Dwarf Team (MIT); Hamweard builds on [EU4 Menu Patch](https://github.com/YozoraTempest/EU4-Menu-Patch)
+  by VulonLok (MIT)
 
 Third-party code: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 

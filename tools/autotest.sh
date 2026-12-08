@@ -10,6 +10,7 @@
 # --args "...": extra arguments for the game, e.g. "-seed=12345" (the game's own fixed random seed, used whenever a
 # game starts; with it two runs of the same save give the same game).
 #
+# --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
 # --scenario runs a test scenario when the run starts (src/patches/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
 #
@@ -23,6 +24,7 @@
 set -euo pipefail
 SETS=()
 SCENARIO=""
+CONSOLE=""
 MENU_AFTER=""
 MENU_CYCLES=""
 SAVE_AS=""
@@ -31,6 +33,7 @@ while true; do
   case "${1:-}" in
     --set) SETS+=("$2"); shift 2 ;;
     --scenario) SCENARIO="$2"; shift 2 ;;
+    --console) CONSOLE="$2"; shift 2 ;;
     --menu-after) MENU_AFTER="$2"; shift 2 ;;
     --menu-cycles) MENU_CYCLES="$2"; shift 2 ;;
     --save-as) SAVE_AS="$2"; shift 2 ;;
@@ -43,7 +46,7 @@ DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
 U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV"
 GAME="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
-LIB="$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so"
+LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so}"  # EU4CP_LIB: test another build
 [ -f "$LIB" ] || { echo "no $LIB: build first" >&2; exit 2; }
 D="$U/eu4cp"
 [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
@@ -73,13 +76,18 @@ cat > "$U/continue_game.json" <<JSON
 JSON
 for kv in "${SETS[@]}"; do
   k="${kv%%=*}"; v="${kv#*=}"
-  grep -qE "^${k//./\\.} = " "$D/eu4cp.ini" || { echo "no setting \"$k\" in eu4cp.ini" >&2; exit 2; }
-  sed -i -E "s|^${k//./\\.} = .*|$k = $v|" "$D/eu4cp.ini"
+  if grep -qE "^${k//./\\.} = " "$D/eu4cp.ini"; then
+    sed -i -E "s|^${k//./\\.} = .*|$k = $v|" "$D/eu4cp.ini"
+  else  # a setting this build has but the file doesn't yet: the patch also finds a key in another section
+    grep -qx '\[autotest_set\]' "$D/eu4cp.ini" || printf '\n[autotest_set]\n' >> "$D/eu4cp.ini"
+    printf '%s = %s\n' "$k" "$v" >> "$D/eu4cp.ini"
+  fi
   echo "for this run: $k = $v"
 done
 printf 'days = %s\ntimeout = %s\n' "$DAYS" "$TIMEOUT" > "$D/autotest.ini"
 printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$SCENARIO" ] && printf 'scenario = %s\n' "$SCENARIO" >> "$D/autotest.ini"
+[ -n "$CONSOLE" ] && printf 'console = %s\n' "$CONSOLE" >> "$D/autotest.ini"
 [ -n "$MENU_AFTER" ] && printf 'menu_after = %s\n' "$MENU_AFTER" >> "$D/autotest.ini"
 [ -n "$MENU_CYCLES" ] && printf 'menu_cycles = %s\n' "$MENU_CYCLES" >> "$D/autotest.ini"
 [ -n "$SAVE_AS" ] && printf 'save_as = %s\n' "$SAVE_AS" >> "$D/autotest.ini"

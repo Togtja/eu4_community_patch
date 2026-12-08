@@ -17,6 +17,7 @@
  EU4CP_HEAD_performance:0 "Performance"
  EU4CP_HEAD_startup:0 "Start-up"
  EU4CP_HEAD_saves:0 "Saves"
+ EU4CP_HEAD_memory:0 "Memory"
  EU4CP_HEAD_interface:0 "Interface"
  EU4CP_HEAD_diagnostics:0 "Diagnostics"
  EU4CP_HEAD_multiplayer:0 "Multiplayer"
@@ -60,3 +61,5 @@
  EU4CP_TIP_estates_monthly_validity:0 "Checks once a month instead of every day whether each country's estates are still valid. No measurable speed gain on Linux.\n§RDrawback:§! an estate can appear or disappear up to a month late, for example after a religion or culture change."
  EU4CP_NAME_tradition_refresh:0 "Lighter tradition decay"
  EU4CP_TIP_tradition_refresh:0 "Monthly army and navy tradition decay no longer forces a full refresh of every country. About §G+14%§! speed.\n§RDrawback (the largest):§! for quiet countries some values can be months out of date: loan size, average unrest and autonomy, trade protection, state development, and the AI's opinions of other countries."
+ EU4CP_NAME_fix_subject_modifier_leak:0 "Subject modifier leak"
+ EU4CP_TIP_fix_subject_modifier_leak:0 "Each recalculation of an overlord's modifiers allocates one modifier per subject that the unpatched game never frees, so memory keeps growing in a long campaign (about §Y1 MB per game year§! in a 1720 test game, more with many subjects). The fix frees them. Memory only: the game computes the same results."

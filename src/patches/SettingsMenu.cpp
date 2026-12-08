@@ -112,7 +112,7 @@ std::vector<Row> g_left, g_right;  // left: same results as vanilla; right: fixe
 bool RightSide(const PatchDef& p) { return p.bugFix || p.cls == PatchClass::Simulation; }
 
 void BuildRows() {
-  for (const char* topic : {"performance", "startup", "saves", "interface", "diagnostics"}) {
+  for (const char* topic : {"performance", "startup", "saves", "memory", "interface", "diagnostics"}) {
     bool any = false;
     for (const PatchDef& p : AllPatches()) {
       if (RightSide(p) || std::strcmp(p.topic, topic) != 0) continue;

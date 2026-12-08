@@ -42,6 +42,8 @@ void DeclareSettings(Config& config) {
   config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
                                     "game.");
   config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
+  config.DescribeSection("memory", "Memory the unpatched game never frees, so it keeps growing while you play. Same "
+                                   "results as the unpatched game, so these work in multiplayer and ironman.");
   config.DescribeSection("fixes",
                          "Fixes for bugs in the unpatched game, such as crashes. On by default in single player. They "
                          "change what the game does where it misbehaves, so in multiplayer they act only with "

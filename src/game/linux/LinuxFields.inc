@@ -132,3 +132,15 @@ EU4CP_LINUX_FIELD(CServer_vCollect, 0x50)
 EU4CP_LINUX_FIELD(CServer_vAsyncCommands, 0x90)
 // CFrontEndView::GetMultiplayerAvailability / CFrontEnd::GetCurrentTooltip (MUST_RESTART_TO_PLAY_MP): gamestate+0x235c
 EU4CP_LINUX_FIELD(CGameState_MultiplayerLock, 0x235c)
+// CalcModifiersFromSubjects: new(0x170) CStaticModifier pushed into the vector at +0x6110 (end +0x6118, cap +0x6120);
+// ~CCountryModifiers frees only its storage.
+EU4CP_LINUX_FIELD(CCountryModifiers_SubjectModifiers, 0x6110)
+// CGameState::RenderFrameIfNeeded: movslq 0x1dd8(%rbx),%rax; movss gGameSpeedRenderInterval(,%rax,4)
+EU4CP_LINUX_FIELD(CGameState_GameSpeed, 0x1dd8)
+// CUnit::GetTotalNumOfCannons (0x190dcf4): 0x190dd3b call CSubUnit::GetAllModifiers, returning to 0x190dd40
+EU4CP_LINUX_FIELD(CUnit_GetTotalNumOfCannons_AllModifiersReturn, 0x4c)
+// CSubUnit::GetAllModifiers (0x170aaa2): GetModifiers() + 8, 0x170aaf3 call CModifier::operator+=, returning to 0x170aaf8
+EU4CP_LINUX_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, 0x56)
+// CModifier::GetValue: lea (%rax,%rax,2),%rax; shl $5 (type * 0x60); _Definitions + that + 0x40 -> the transformer
+EU4CP_LINUX_FIELD(ModifierDefinition_Size, 0x60)
+EU4CP_LINUX_FIELD(ModifierDefinition_Transformer, 0x40)

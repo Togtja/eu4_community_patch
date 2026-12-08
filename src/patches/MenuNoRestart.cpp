@@ -33,8 +33,11 @@
 // CEU4Application::ResetGame carries it into each new game state. Vanilla never shows it, as leaving a game always
 // restarted. With the in-process path giving the same game as a fresh process (below), the patch clears the lock after
 // every ResetGame (the in-game exit, and the game setup screen's Back and date/bookmark changes) - except when the game
-// has set g_bBlockMultiplayer, its separate guard after a Random New World or custom nation game, which still asks for
-// a restart.
+// has set g_bBlockMultiplayer, its separate guard after a Random New World or custom nation game, or the lock's reason
+// is -nudge (2, which ResetGame would turn into 1; from Hamweard's notes); both still ask for a restart.
+//
+// A process that ran a console command keeps the lock as well (see ConsoleExecuteDetour), and the switches only the
+// console or the tutorial set are put back at every reset (ResetSwitches), and the AI's strength caches are emptied.
 //
 // tools/menu_roundtrip.sh checks the result: with the game's fixed random seed (-seed=N), a save continued after an
 // in-process return to the menu and run for N days must be the same as the save run for N days in a fresh process
@@ -66,11 +69,82 @@ ResetGameFn g_resetGame = nullptr;
 bool* g_blockMultiplayer = nullptr;
 size_t g_lockOffset = 0;
 
+// The lock's reasons: 1 = single player was entered, 2 = the game runs with -nudge (MUST_RESTART_TO_PLAY_MP_NUDGE:
+// map edits a multiplayer partner would not have). ResetGame turns any reason into 1, so it is read before.
+constexpr int32_t kLockNudge = 2;
+
+// Switches only the console or the tutorial sets, which the game never resets: a restart ended them. Each one is
+// written only by its console command (or CTutorialEffect::Execute), so the start value is put back at every reset
+// (list from Hamweard's notes, found in the Linux build by name).
+struct ProcessSwitch {
+  void* address;
+  int32_t size;
+  int32_t startValue;
+  const char* name;
+};
+ProcessSwitch g_switches[6]{};
+bool g_consoleUsed = false;
+
+// CConsoleCmdManager::Execute returns its result object by value: the caller passes the result's address first
+// (rdi), then the manager (rsi) and the command's words (rdx), and gets the result's address back (rax).
+using ConsoleExecuteFn = void* (*)(void* result, void* manager, const void* args);
+ConsoleExecuteFn g_consoleExecute = nullptr;
+
+// Every console command goes through here (console window, run files, variables, run_year). What a command changes
+// cannot all be reset (the AI's army-strength cache that "mapmode armyeval" fills, for one), so after any command the
+// process keeps the game's "restart to play multiplayer" lock.
+void* ConsoleExecuteDetour(void* result, void* manager, const void* args) {
+  if (!g_consoleUsed) log::Info("menu_no_restart: a console command ran; multiplayer will need a restart");
+  g_consoleUsed = true;
+  return g_consoleExecute(result, manager, args);
+}
+
+void ResetSwitches() {
+  for (const auto& s : g_switches) {
+    if (!s.address) continue;
+    int32_t current = 0;
+    if (s.size == 1) {
+      int8_t b = 0;
+      std::memcpy(&b, s.address, 1);
+      current = b;
+    } else {
+      std::memcpy(&current, s.address, 4);
+    }
+    if (current == s.startValue) continue;
+    log::Info("menu_no_restart: {} reset ({} -> {})", s.name, current, s.startValue);
+    if (s.size == 1) {
+      const auto v = int8_t(s.startValue);
+      std::memcpy(s.address, &v, 1);
+    } else {
+      std::memcpy(s.address, &s.startValue, 4);
+    }
+  }
+}
+
+// The AI's strength caches (one per thread, keyed by unit, province and rebel faction addresses) are emptied only at the
+// end of each AI day (CGameState::DailyUpdateAI), so what was added after the old game's last AI day would be read by
+// the next game at addresses its world may reuse. A fresh process starts with them empty.
+using ClearCachesFn = void (*)();
+ClearCachesFn g_clearStrengthCaches = nullptr;
+
 void ResetGameDetour(void* app, bool arg) {
+  ResetSwitches();
+  auto* before = static_cast<char*>(*g_gameState);
+  const int32_t reasonBefore = before ? *reinterpret_cast<int32_t*>(before + g_lockOffset) : 0;
   g_resetGame(app, arg);
+  g_clearStrengthCaches();
   auto* gs = static_cast<char*>(*g_gameState);
   if (!gs) return;
   auto& lock = *reinterpret_cast<int32_t*>(gs + g_lockOffset);
+  if (reasonBefore == kLockNudge) {
+    lock = kLockNudge;
+    log::Info("menu_no_restart: multiplayer stays blocked (-nudge)");
+    return;
+  }
+  if (g_consoleUsed) {
+    if (lock) log::Info("menu_no_restart: multiplayer stays blocked (the console was used in this process)");
+    return;
+  }
   if (*g_blockMultiplayer) {
     if (lock) log::Info("menu_no_restart: multiplayer stays blocked (Random New World or custom nations were used)");
     return;
@@ -185,6 +259,15 @@ bool Install(PatchContext& ctx) {
   g_blockMultiplayer = g.As<bool>(GameVar::g_bBlockMultiplayer);
   g_lockOffset = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
   ctx.hooks.Add(g.Get(GameFn::CEU4Application_ResetGame), &ResetGameDetour, &g_resetGame, "CEU4Application::ResetGame");
+  ctx.hooks.Add(g.Get(GameFn::CConsoleCmdManager_Execute), &ConsoleExecuteDetour, &g_consoleExecute,
+                "CConsoleCmdManager::Execute");
+  g_clearStrengthCaches = reinterpret_cast<ClearCachesFn>(g.Get(GameFn::CStrengthFactorCacheManager_ClearCaches));
+  g_switches[0] = {g.As<char>(GameVar::g_bInfiniteCombat), 1, 0, "infinite_combat"};
+  g_switches[1] = {g.As<char>(GameVar::g_bInstantBuild), 1, 0, "the tutorial's instant buildings"};
+  g_switches[2] = {g.As<char>(GameVar::g_bInstantColonyBuild), 1, 0, "the tutorial's instant colonies"};
+  g_switches[3] = {g.As<char>(GameVar::g_nRunYear), 4, 0, "run_year"};
+  g_switches[4] = {g.As<char>(GameVar::nFixedDice), 4, -1, "fixed_dice"};
+  g_switches[5] = {g.As<char>(GameVar::s_bDisableDLC), 1, 0, "disable_dlc"};
   // Last, once the fixes are ready: without them the in-process path crashes.
   if (!ctx.hooks.Ok()) return false;
   const unsigned char falseByte = 0x00;

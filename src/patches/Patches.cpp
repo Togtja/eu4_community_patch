@@ -17,14 +17,22 @@ namespace {
 constexpr GameFn kMeasureNeeds[] = {GameFn::CGameState_HandleDailyTick, GameFn::CGameState_MonthlyUpdate};
 
 constexpr GameVar kFrameIntervalVars[] = {GameVar::gGameSpeedRenderInterval};
+constexpr GameFn kFrameIntervalNeeds[] = {GameFn::CGameState_RenderFrameIfNeeded, GameFn::SDL_PumpEvents,
+                                          GameFn::SDL_PeepEvents};
+constexpr GameField kFrameIntervalFields[] = {GameField::CGameState_GameSpeed};
 
 constexpr GameFn kModifiersNeeds[] = {GameFn::CModifier_AddAssign, GameFn::CModifier_ElementsEmplaceBack,
-                                      GameFn::CModifier_AddedGrowInsert, GameFn::CCountryCachedData_GetModifiers};
+                                      GameFn::CModifier_AddedGrowInsert, GameFn::CCountryCachedData_GetModifiers,
+                                      GameFn::CSubUnit_GetAllModifiers, GameFn::CUnit_GetTotalNumOfCannons,
+                                      GameFn::CShip_GetCannons, GameFn::CModifier_Destructor};
+constexpr GameVar kModifiersVars[] = {GameVar::CModifier_Definitions};
 constexpr GameField kModifiersFields[] = {
     GameField::CModifier_bDense,   GameField::CModifier_AddedBegin,     GameField::CModifier_AddedEnd,
     GameField::CModifier_AddedCap, GameField::CModifier_Elements,       GameField::CModifier_ElementsData,
     GameField::CModifier_ElementsCapacity, GameField::CModifier_ElementsSize,
-    GameField::CCountryCachedData_Modifiers, GameField::CCountryModifiers_State};
+    GameField::CCountryCachedData_Modifiers, GameField::CCountryModifiers_State,
+    GameField::CUnit_GetTotalNumOfCannons_AllModifiersReturn, GameField::CSubUnit_GetAllModifiers_CountryMergeReturn,
+    GameField::ModifierDefinition_Size, GameField::ModifierDefinition_Transformer};
 
 constexpr GameFn kZipNeeds[] = {GameFn::PhysFS_ZIP_read, GameFn::PhysFS_ZIP_destroy, GameFn::PHYSFS_setErrorCode};
 constexpr GameField kZipFields[] = {
@@ -85,10 +93,17 @@ constexpr GameField kSettingsMenuFields[] = {
     GameField::CEU3Dialog_Size,          GameField::TWindow_vTryGetButton,  GameField::CGuiObject_vGetName,
     GameField::TWindow_vTryGetInstantTextBox, GameField::CGuiObject_TooltipHandler};
 constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
+constexpr GameFn kSubjectLeakNeeds[] = {GameFn::CCountryModifiers_Destructor};
+constexpr GameVar kSubjectLeakVars[] = {GameVar::CStaticModifier_vtable};
+constexpr GameField kSubjectLeakFields[] = {GameField::CCountryModifiers_SubjectModifiers};
 constexpr GameFn kMenuNoRestartNeeds[] = {GameFn::CApplication_CanRestart, GameFn::CEU3Idler_UpdateTI,
                                           GameFn::CInGameIdler_Idle, GameFn::CApplication_AccessInstance,
-                                          GameFn::CEU4Application_ResetGame};
-constexpr GameVar kMenuNoRestartVars[] = {GameVar::CCurrentGameState_pInstance, GameVar::g_bBlockMultiplayer};
+                                          GameFn::CEU4Application_ResetGame, GameFn::CConsoleCmdManager_Execute,
+                                          GameFn::CStrengthFactorCacheManager_ClearCaches};
+constexpr GameVar kMenuNoRestartVars[] = {GameVar::CCurrentGameState_pInstance, GameVar::g_bBlockMultiplayer,
+                                          GameVar::g_bInfiniteCombat,            GameVar::g_bInstantBuild,
+                                          GameVar::g_bInstantColonyBuild,        GameVar::g_nRunYear,
+                                          GameVar::nFixedDice,                   GameVar::s_bDisableDLC};
 constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwner,
                                               GameField::CInGameIdler_Idle_UpdateTIReturn,
                                               GameField::CEU4Application_Session,
@@ -135,9 +150,12 @@ const PatchDef kPatches[] = {
         // Render cadence only: the simulation is untouched, so it is safe in multiplayer.
         .cls = PatchClass::Local,
         .defaultOn = true,
+        .needs = kFrameIntervalNeeds,
         .needsVars = kFrameIntervalVars,
+        .needsFields = kFrameIntervalFields,
         .declareOptions = frame_interval::DeclareOptions,
         .install = frame_interval::Install,
+        .report = frame_interval::Report,
     },
     {
         // Idea from EU4Perf (neonbones52) and EU4 Performance Accelerator (nsYW); code written for the Linux build.
@@ -146,8 +164,11 @@ const PatchDef kPatches[] = {
         .cls = PatchClass::Local,
         .defaultOn = true,
         .needs = kModifiersNeeds,
+        .needsVars = kModifiersVars,
         .needsFields = kModifiersFields,
+        .declareOptions = modifiers_fast::DeclareOptions,
         .install = modifiers_fast::Install,
+        .report = modifiers_fast::Report,
     },
     {
         // From EU4Perf (neonbones52): startup_zip.
@@ -255,6 +276,21 @@ const PatchDef kPatches[] = {
         .needsFields = kEstatesFields,
         .install = estates_monthly_validity::Install,
         .report = estates_monthly_validity::Report,
+    },
+    {
+        .key = "fix_subject_modifier_leak",
+        .topic = "memory",
+        .description = "Each recalculation of an overlord's modifiers allocates one modifier per subject that the game "
+                       "never frees, so a long campaign's memory keeps growing (found by Hamweard; about 0.8 MB per game "
+                       "year from a 1720 observer save, more with many subjects). The fix frees them where the game "
+                       "drops them. Memory only: the game computes the same results",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kSubjectLeakNeeds,
+        .needsVars = kSubjectLeakVars,
+        .needsFields = kSubjectLeakFields,
+        .install = fix_subject_modifier_leak::Install,
+        .report = fix_subject_modifier_leak::Report,
     },
     {
         .key = "fix_support_independence_crash",
