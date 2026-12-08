@@ -147,3 +147,8 @@ EU4CP_GAME_FN(CSubUnit_GetAllModifiers, "CModifier CSubUnit::GetAllModifiers(boo
 EU4CP_GAME_FN(CUnit_GetTotalNumOfCannons, "int CUnit::GetTotalNumOfCannons() const - a fleet's cannons (monthly fleet score, AI naval checks)")
 EU4CP_GAME_FN(CShip_GetCannons, "int CShip::GetCannons(CModifier const&, CString* description) const")
 EU4CP_GAME_FN(CModifier_Destructor, "CModifier::~CModifier() (complete-object, not deleting)")
+EU4CP_GAME_FN(CFrontEndView_GetMultiplayerAvailability, "int CFrontEndView::GetMultiplayerAvailability() const - 0: the main menu's Multiplayer button is enabled")
+EU4CP_GAME_FN(CFrontEndState_MultiPlayer, "void CFrontEndState::MultiPlayer() - the main menu's Multiplayer button was clicked")
+EU4CP_GAME_FN(CFrontEndState_UpdateMultiplayerButton, "void CFrontEndState::UpdateMultiplayerButton() - enables or greys out the Multiplayer button")
+EU4CP_GAME_FN(NDialog_ShowConfirm, "CConfirmDialog* NDialog::ShowConfirm(const CString& title, const CString& text, bool, const std::function<void()>& yes, const std::function<void()>& no)")
+EU4CP_GAME_FN(CApplication_Restart, "void CApplication::Restart(const CArray<CString>& arguments) - restart the process (vanilla's exit to menu passes -skiplauncher)")

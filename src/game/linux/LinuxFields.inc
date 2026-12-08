@@ -144,3 +144,4 @@ EU4CP_LINUX_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, 0x56)
 // CModifier::GetValue: lea (%rax,%rax,2),%rax; shl $5 (type * 0x60); _Definitions + that + 0x40 -> the transformer
 EU4CP_LINUX_FIELD(ModifierDefinition_Size, 0x60)
 EU4CP_LINUX_FIELD(ModifierDefinition_Transformer, 0x40)
+EU4CP_LINUX_FIELD(UpdateMultiplayerButton_AvailabilityReturn, 0x28)

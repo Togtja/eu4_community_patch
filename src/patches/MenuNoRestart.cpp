@@ -36,18 +36,28 @@
 // has set g_bBlockMultiplayer, its separate guard after a Random New World or custom nation game, or the lock's reason
 // is -nudge (2, which ResetGame would turn into 1; from Hamweard's notes); both still ask for a restart.
 //
-// A process that ran a console command keeps the lock as well (see ConsoleExecuteDetour), and the switches only the
-// console or the tutorial set are put back at every reset (ResetSwitches), and the AI's strength caches are emptied.
+// Console commands (ConsoleCommands.inc): most change only the current game, which the reset throws away; each command
+// on the cleared list passed the round-trip test below or touches nothing outside the game state. A command not on it
+// (file reloads; canals and great_project, which change the great-project database; the ones not checked yet) keeps
+// the lock until a restart, and the log says which. Commands the game refuses ("only for developers", "not found")
+// count for nothing. The switches only the console or the tutorial set are put back at every reset (ResetSwitches),
+// the console's debug and display switches to their values before the first command (the console's own snapshot),
+// and the AI's strength caches are emptied.
 //
 // tools/menu_roundtrip.sh checks the result: with the game's fixed random seed (-seed=N), a save continued after an
 // in-process return to the menu and run for N days must be the same as the save run for N days in a fresh process
 // (it is, apart from the save's id and campaign_length, the real time played). Six exits in one process add about
 // 9 MB of memory each.
 
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/Log.h"
@@ -83,20 +93,151 @@ struct ProcessSwitch {
   const char* name;
 };
 ProcessSwitch g_switches[6]{};
-bool g_consoleUsed = false;
+
+#include "patches/ConsoleCommands.inc"
+
+// The first console command in the process that is not on the cleared list, and why (empty: none).
+std::string g_consoleBlockedBy;
+std::string g_consoleCommand;  // its name
+
+// Debug and display switches console commands set (debug_nogui, spritelevel, guibounds, ...): saved right before the
+// first command runs, put back at every reset, as a restart would.
+struct DebugSwitch {
+  char* address = nullptr;
+  size_t size = 0;
+  unsigned char saved[8]{};
+  const char* name = "";
+};
+DebugSwitch g_debugSwitches[14]{};
+bool g_debugSaved = false;
+
+void SaveDebugSwitches() {
+  for (auto& s : g_debugSwitches)
+    if (s.address) std::memcpy(s.saved, s.address, s.size);
+  g_debugSaved = true;
+}
+
+void RestoreDebugSwitches() {
+  if (!g_debugSaved) return;
+  for (auto& s : g_debugSwitches) {
+    if (!s.address || !std::memcmp(s.saved, s.address, s.size)) continue;
+    log::Info("menu_no_restart: {} put back as before the console", s.name);
+    std::memcpy(s.address, s.saved, s.size);
+  }
+}
+
+std::string_view Blocking(std::string_view name) {
+  for (std::string_view c : kConsoleCleared)
+    if (c == name) return {};
+  for (const auto& b : kConsoleBlocking)
+    if (b.name == name) return b.reason;
+  return "not on the list of checked commands";
+}
 
 // CConsoleCmdManager::Execute returns its result object by value: the caller passes the result's address first
 // (rdi), then the manager (rsi) and the command's words (rdx), and gets the result's address back (rax).
 using ConsoleExecuteFn = void* (*)(void* result, void* manager, const void* args);
 ConsoleExecuteFn g_consoleExecute = nullptr;
 
-// Every console command goes through here (console window, run files, variables, run_year). What a command changes
-// cannot all be reset (the AI's army-strength cache that "mapmode armyeval" fills, for one), so after any command the
-// process keeps the game's "restart to play multiplayer" lock.
+// Every console command goes through here (console window, run files, variables, run_year). The words are a
+// std::vector of CString (a std::string); the result holds the reply text at +8.
 void* ConsoleExecuteDetour(void* result, void* manager, const void* args) {
-  if (!g_consoleUsed) log::Info("menu_no_restart: a console command ran; multiplayer will need a restart");
-  g_consoleUsed = true;
-  return g_consoleExecute(result, manager, args);
+  if (!g_debugSaved) SaveDebugSwitches();
+  void* r = g_consoleExecute(result, manager, args);
+  const auto& words = *static_cast<const std::vector<std::string>*>(args);
+  if (words.empty() || !g_consoleBlockedBy.empty()) return r;
+  const std::string& reply = *reinterpret_cast<const std::string*>(static_cast<char*>(result) + 8);
+  if (reply.find("only for developers") != std::string::npos || reply.starts_with("Command not found")) return r;
+  std::string name = words.front();
+  for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+  const std::string_view why = Blocking(name);
+  if (why.empty()) return r;
+  g_consoleBlockedBy = name + ": " + std::string(why);
+  g_consoleCommand = name;
+  log::Info("menu_no_restart: console command {}; multiplayer will need a restart", g_consoleBlockedBy);
+  return r;
+}
+
+// The main menu's tooltip on the greyed-out Multiplayer button (CFrontEnd::GetCurrentTooltip) is the game's
+// MUST_RESTART_TO_PLAY_MP ("... because you entered the singleplayer screen ..."). When the console is why, the tooltip
+// says so instead: EU4CP_MP_LOCKED_CONSOLE with {CMD} (the command) and {WHY} (one of the EU4CP_MP_WHY_* texts). Our
+// texts come from the settings menu's localisation folder; without it the game's own text stays.
+using LocalizeFn = void* (*)(void* result, const char* key, const void* pairs, int count);
+LocalizeFn g_localize = nullptr;
+
+void ReplaceAll(std::string& s, std::string_view from, std::string_view to) {
+  for (size_t i = s.find(from); i != std::string::npos; i = s.find(from, i + to.size())) s.replace(i, from.size(), to);
+}
+
+void* LocalizeDetour(void* result, const char* key, const void* pairs, int count) {
+  if (g_consoleBlockedBy.empty() || !key || key[0] != 'M' || std::strcmp(key, "MUST_RESTART_TO_PLAY_MP") != 0)
+    return g_localize(result, key, pairs, count);
+  auto* text = static_cast<std::string*>(g_localize(result, "EU4CP_MP_LOCKED_CONSOLE", nullptr, 0));
+  if (*text == "EU4CP_MP_LOCKED_CONSOLE") {  // not loaded: keep the game's text
+    std::destroy_at(text);
+    return g_localize(result, key, pairs, count);
+  }
+  const std::string_view why = Blocking(g_consoleCommand);
+  const char* whyKey = why.starts_with("reloads") ? "EU4CP_MP_WHY_RELOAD"
+                       : why.find("database") != std::string_view::npos ? "EU4CP_MP_WHY_DATABASE"
+                                                                         : "EU4CP_MP_WHY_UNCHECKED";
+  alignas(std::string) unsigned char buffer[sizeof(std::string)];
+  auto* whyText = static_cast<std::string*>(g_localize(buffer, whyKey, nullptr, 0));
+  ReplaceAll(*text, "{CMD}", g_consoleCommand);
+  ReplaceAll(*text, "{WHY}", *whyText);
+  std::destroy_at(whyText);
+  return result;
+}
+
+// A restart in one click: when only the console locks multiplayer, the Multiplayer button stays enabled (only for
+// UpdateMultiplayerButton's check; the tooltip still explains the lock) and its click asks "Restart now?" in the game's
+// confirm dialog, whose yes calls the game's own restart (CApplication::Restart with -skiplauncher, as vanilla's exit
+// to menu does).
+using AvailabilityFn = int (*)(const void* view);
+AvailabilityFn g_availability = nullptr;
+const void* g_buttonSite = nullptr;  // return address of UpdateMultiplayerButton's availability call
+using MultiPlayerFn = void (*)(void* state);
+MultiPlayerFn g_multiPlayer = nullptr;
+using ShowConfirmFn = void* (*)(const std::string& title, const std::string& text, bool,
+                                const std::function<void()>& yes, const std::function<void()>& no);
+ShowConfirmFn g_showConfirm = nullptr;
+using RestartFn = void (*)(void* app, const std::vector<std::string>& arguments);
+RestartFn g_restart = nullptr;
+using AppRefFn = void* (*)();
+AppRefFn g_appInstance = nullptr;
+
+bool OnlyConsoleLocks() {
+  if (g_consoleBlockedBy.empty() || *g_blockMultiplayer) return false;
+  auto* gs = static_cast<char*>(*g_gameState);
+  return gs && *reinterpret_cast<int32_t*>(gs + g_lockOffset) == 1;
+}
+
+int AvailabilityDetour(const void* view) {
+  const int r = g_availability(view);
+  if (r != 0 && __builtin_return_address(0) == g_buttonSite && OnlyConsoleLocks()) return 0;
+  return r;
+}
+
+std::string Text(const char* key) {
+  alignas(std::string) unsigned char buffer[sizeof(std::string)];
+  auto* s = static_cast<std::string*>(g_localize(buffer, key, nullptr, 0));
+  std::string out = std::move(*s);
+  std::destroy_at(s);
+  return out;
+}
+
+void MultiPlayerDetour(void* state) {
+  if (!OnlyConsoleLocks()) return g_multiPlayer(state);
+  std::string text = Text("EU4CP_MP_RESTART_TEXT");
+  if (text == "EU4CP_MP_RESTART_TEXT") return;  // our texts are not loaded: the button does nothing, as when greyed out
+  ReplaceAll(text, "{CMD}", g_consoleCommand);
+  log::Info("menu_no_restart: Multiplayer clicked; asking to restart (console command {})", g_consoleCommand);
+  g_showConfirm(Text("EU4CP_MP_RESTART_TITLE"), text, true,
+                [] {
+                  log::Info("menu_no_restart: restarting the game for multiplayer");
+                  g_restart(g_appInstance(), {std::string("-skiplauncher")});
+                },
+                [] {});
 }
 
 void ResetSwitches() {
@@ -129,6 +270,7 @@ ClearCachesFn g_clearStrengthCaches = nullptr;
 
 void ResetGameDetour(void* app, bool arg) {
   ResetSwitches();
+  RestoreDebugSwitches();
   auto* before = static_cast<char*>(*g_gameState);
   const int32_t reasonBefore = before ? *reinterpret_cast<int32_t*>(before + g_lockOffset) : 0;
   g_resetGame(app, arg);
@@ -141,8 +283,8 @@ void ResetGameDetour(void* app, bool arg) {
     log::Info("menu_no_restart: multiplayer stays blocked (-nudge)");
     return;
   }
-  if (g_consoleUsed) {
-    if (lock) log::Info("menu_no_restart: multiplayer stays blocked (the console was used in this process)");
+  if (!g_consoleBlockedBy.empty()) {
+    if (lock) log::Info("menu_no_restart: multiplayer stays blocked (console command {})", g_consoleBlockedBy);
     return;
   }
   if (*g_blockMultiplayer) {
@@ -259,6 +401,26 @@ bool Install(PatchContext& ctx) {
   g_blockMultiplayer = g.As<bool>(GameVar::g_bBlockMultiplayer);
   g_lockOffset = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
   ctx.hooks.Add(g.Get(GameFn::CEU4Application_ResetGame), &ResetGameDetour, &g_resetGame, "CEU4Application::ResetGame");
+  ctx.hooks.Add(g.Get(GameFn::PdxLocalizeAndReplace), &LocalizeDetour, &g_localize, "PdxLocalizeAndReplace");
+  g_buttonSite = static_cast<const char*>(g.Get(GameFn::CFrontEndState_UpdateMultiplayerButton)) +
+                 g.Offset(GameField::UpdateMultiplayerButton_AvailabilityReturn);
+  {
+    const auto* r = static_cast<const uint8_t*>(g_buttonSite);
+    int32_t rel = 0;
+    std::memcpy(&rel, r - 4, 4);
+    if (r[-5] != 0xe8 || r + rel != g.Get(GameFn::CFrontEndView_GetMultiplayerAvailability))
+    {
+      log::Error("menu_no_restart: UpdateMultiplayerButton does not call GetMultiplayerAvailability where expected; not patched");
+      return false;
+    }
+  }
+  g_showConfirm = reinterpret_cast<ShowConfirmFn>(g.Get(GameFn::NDialog_ShowConfirm));
+  g_restart = reinterpret_cast<RestartFn>(g.Get(GameFn::CApplication_Restart));
+  g_appInstance = reinterpret_cast<AppRefFn>(g.Get(GameFn::CApplication_AccessInstance));
+  ctx.hooks.Add(g.Get(GameFn::CFrontEndView_GetMultiplayerAvailability), &AvailabilityDetour, &g_availability,
+                "CFrontEndView::GetMultiplayerAvailability");
+  ctx.hooks.Add(g.Get(GameFn::CFrontEndState_MultiPlayer), &MultiPlayerDetour, &g_multiPlayer,
+                "CFrontEndState::MultiPlayer");
   ctx.hooks.Add(g.Get(GameFn::CConsoleCmdManager_Execute), &ConsoleExecuteDetour, &g_consoleExecute,
                 "CConsoleCmdManager::Execute");
   g_clearStrengthCaches = reinterpret_cast<ClearCachesFn>(g.Get(GameFn::CStrengthFactorCacheManager_ClearCaches));
@@ -268,6 +430,21 @@ bool Install(PatchContext& ctx) {
   g_switches[3] = {g.As<char>(GameVar::g_nRunYear), 4, 0, "run_year"};
   g_switches[4] = {g.As<char>(GameVar::nFixedDice), 4, -1, "fixed_dice"};
   g_switches[5] = {g.As<char>(GameVar::s_bDisableDLC), 1, 0, "disable_dlc"};
+  size_t k = 0;
+  if (g.Has(GameVar::g_bEnableFrameSmoothLogging)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bEnableFrameSmoothLogging), 1, {}, "smoothframelog"};
+  if (g.Has(GameVar::g_bShowDebugModifierView)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bShowDebugModifierView), 1, {}, "modifiers_debug"};
+  if (g.Has(GameVar::g_nForceSpriteLevel)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_nForceSpriteLevel), 4, {}, "spritelevel"};
+  if (g.Has(GameVar::g_bEnableDebugDraw)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bEnableDebugDraw), 1, {}, "collision"};
+  if (g.Has(GameVar::g_bAssertsEnabled)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bAssertsEnabled), 1, {}, "debug_assert"};
+  if (g.Has(GameVar::g_bFrameSmoothing)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bFrameSmoothing), 1, {}, "debug_smooth"};
+  if (g.Has(GameVar::g_bNoGUI)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bNoGUI), 1, {}, "debug_nogui"};
+  if (g.Has(GameVar::g_pShowDebugBudgetAI)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_pShowDebugBudgetAI), 8, {}, "debug_ai_budget"};
+  if (g.Has(GameVar::g_bDebugGuiBounds)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bDebugGuiBounds), 1, {}, "guibounds"};
+  if (g.Has(GameVar::g_bEnableGameController)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bEnableGameController), 1, {}, "enable_game_controller"};
+  if (g.Has(GameVar::g_bCrownLandLogTag)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bCrownLandLogTag), 8, {}, "debug_crownland"};
+  if (g.Has(GameVar::g_BudgetingLogTag)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_BudgetingLogTag), 8, {}, "debug_budgettag"};
+  if (g.Has(GameVar::g_bLogAllBudgets)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bLogAllBudgets), 1, {}, "debug_budgetall"};
+  if (g.Has(GameVar::g_bAddToHistory)) g_debugSwitches[k++] = {g.As<char>(GameVar::g_bAddToHistory), 1, {}, "run_commands"};
   // Last, once the fixes are ready: without them the in-process path crashes.
   if (!ctx.hooks.Ok()) return false;
   const unsigned char falseByte = 0x00;

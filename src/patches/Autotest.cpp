@@ -68,19 +68,31 @@ using ConsoleExecuteFn = void* (*)(void* result, void* manager, const std::vecto
 ConsoleExecuteFn g_consoleExecute = nullptr;
 void** g_consoleManager = nullptr;
 
+// Runs the commands (separated by ';') once per process: in the first game, not in a game continued after a return
+// to the menu.
 void RunConsole() {
-  std::vector<std::string> words;
-  for (size_t i = 0; i < g_console->size();) {
-    const size_t j = std::min(g_console->find(' ', i), g_console->size());
-    if (j > i) words.emplace_back(g_console->substr(i, j - i));
-    i = j + 1;
+  static bool done = false;
+  if (done) return;
+  done = true;
+  if (!*g_consoleManager) return log::Error("autotest: no console manager; no console command run");
+  size_t start = 0;
+  while (start <= g_console->size()) {
+    const size_t end = std::min(g_console->find(';', start), g_console->size());
+    const std::string command = g_console->substr(start, end - start);
+    start = end + 1;
+    std::vector<std::string> words;
+    for (size_t i = 0; i < command.size();) {
+      const size_t j = std::min(command.find(' ', i), command.size());
+      if (j > i) words.emplace_back(command.substr(i, j - i));
+      i = j + 1;
+    }
+    if (words.empty()) continue;
+    alignas(16) unsigned char result[0x40] = {};
+    g_consoleExecute(result, *g_consoleManager, &words);
+    auto* text = reinterpret_cast<std::string*>(result + 8);
+    log::Info("autotest: console \"{}\" ran: \"{}\"", command.substr(command.find_first_not_of(' ')), *text);
+    std::destroy_at(text);
   }
-  if (words.empty() || !*g_consoleManager) return log::Error("autotest: no console command run");
-  alignas(16) unsigned char result[0x40] = {};
-  g_consoleExecute(result, *g_consoleManager, &words);
-  auto* text = reinterpret_cast<std::string*>(result + 8);
-  log::Info("autotest: console \"{}\" ran: \"{}\"", *g_console, *text);
-  std::destroy_at(text);
 }
 std::string* g_save = nullptr;    // save = (file name in "save games")
 std::string* g_saveAs = nullptr;  // save_as =

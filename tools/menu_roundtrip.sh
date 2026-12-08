@@ -7,6 +7,10 @@
 # 2 days, exiting to the main menu in the same process and continuing the same save. Both are saved after [days]
 # and compared value by value (tools/eu4bin_dump.py), ignoring the save's id and campaign_length (real time played).
 # Needs the same as tools/autotest.sh; the two test saves are deleted afterwards.
+#
+# CONSOLE="cmd1 args; cmd2 args" runs console commands at the start of the first game of the exit-to-menu run only:
+# "same" then means nothing those commands did outlives the return to the menu. ROUNDTRIP_CACHE=<dir> keeps the
+# fresh run's dump there and reuses it for the same save, days and seed.
 set -euo pipefail
 SAVE="${1:?usage: menu_roundtrip.sh <save file> [days] [seed]}"
 DAYS="${2:-30}"
@@ -16,12 +20,20 @@ G="$HOME/.local/share/Paradox Interactive/Europa Universalis IV/save games"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; rm -f "$G/eu4cp_roundtrip_fresh.eu4" "$G/eu4cp_roundtrip_menu.eu4"' EXIT
 
-"$HERE/autotest.sh" --args "-seed=$SEED" --save-as eu4cp_roundtrip_fresh "$SAVE" "$DAYS" 600 | tail -1
+dump() { python3 "$HERE/eu4bin_dump.py" "$G/eu4cp_roundtrip_$1.eu4" | grep -vE '^/#(337f|3382) = ' > "$TMP/$1.txt"; }
+CACHED="${ROUNDTRIP_CACHE:+$ROUNDTRIP_CACHE/fresh_${SAVE%.eu4}_${DAYS}_${SEED}.txt}"
+if [ -n "$CACHED" ] && [ -s "$CACHED" ]; then
+  cp "$CACHED" "$TMP/fresh.txt"
+else
+  "$HERE/autotest.sh" --args "-seed=$SEED" --save-as eu4cp_roundtrip_fresh "$SAVE" "$DAYS" 600 | tail -1
+  dump fresh
+  [ -n "$CACHED" ] && mkdir -p "$ROUNDTRIP_CACHE" && cp "$TMP/fresh.txt" "$CACHED"
+fi
+CONSOLE_ARGS=()
+[ -n "${CONSOLE:-}" ] && CONSOLE_ARGS=(--console "$CONSOLE")
 "$HERE/autotest.sh" --set menu_no_restart=1 --args "-seed=$SEED" --menu-after 2 --save-as eu4cp_roundtrip_menu \
-  "$SAVE" "$DAYS" 900 | tail -1
-for k in fresh menu; do
-  python3 "$HERE/eu4bin_dump.py" "$G/eu4cp_roundtrip_$k.eu4" | grep -vE '^/#(337f|3382) = ' > "$TMP/$k.txt"
-done
+  "${CONSOLE_ARGS[@]}" "$SAVE" "$DAYS" 900 | tail -1
+dump menu
 if diff -q "$TMP/fresh.txt" "$TMP/menu.txt" >/dev/null; then
   echo "same: the game continued after the in-process exit matches the fresh one after $DAYS days"
 else

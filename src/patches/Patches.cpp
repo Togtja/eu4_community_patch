@@ -99,13 +99,14 @@ constexpr GameField kSubjectLeakFields[] = {GameField::CCountryModifiers_Subject
 constexpr GameFn kMenuNoRestartNeeds[] = {GameFn::CApplication_CanRestart, GameFn::CEU3Idler_UpdateTI,
                                           GameFn::CInGameIdler_Idle, GameFn::CApplication_AccessInstance,
                                           GameFn::CEU4Application_ResetGame, GameFn::CConsoleCmdManager_Execute,
-                                          GameFn::CStrengthFactorCacheManager_ClearCaches};
+                                          GameFn::CStrengthFactorCacheManager_ClearCaches, GameFn::PdxLocalizeAndReplace, GameFn::CFrontEndView_GetMultiplayerAvailability, GameFn::CFrontEndState_MultiPlayer, GameFn::CFrontEndState_UpdateMultiplayerButton, GameFn::NDialog_ShowConfirm, GameFn::CApplication_Restart};
 constexpr GameVar kMenuNoRestartVars[] = {GameVar::CCurrentGameState_pInstance, GameVar::g_bBlockMultiplayer,
                                           GameVar::g_bInfiniteCombat,            GameVar::g_bInstantBuild,
                                           GameVar::g_bInstantColonyBuild,        GameVar::g_nRunYear,
                                           GameVar::nFixedDice,                   GameVar::s_bDisableDLC};
 constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwner,
                                               GameField::CInGameIdler_Idle_UpdateTIReturn,
+                                              GameField::UpdateMultiplayerButton_AvailabilityReturn,
                                               GameField::CEU4Application_Session,
                                               GameField::CSession_Server,
                                               GameField::CSession_Pending,

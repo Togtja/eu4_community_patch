@@ -144,3 +144,4 @@ EU4CP_GAME_FIELD(CUnit_GetTotalNumOfCannons_AllModifiersReturn, "code offset in 
 EU4CP_GAME_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, "code offset in CSubUnit::GetAllModifiers just after the += of the country's cached modifiers")
 EU4CP_GAME_FIELD(ModifierDefinition_Size, "bytes per entry of CModifier::_Definitions")
 EU4CP_GAME_FIELD(ModifierDefinition_Transformer, "offset in a CModifier::_Definitions entry of its CModifierDLCTransformer (a pointer; null = plain value)")
+EU4CP_GAME_FIELD(UpdateMultiplayerButton_AvailabilityReturn, "code offset in CFrontEndState::UpdateMultiplayerButton just after its call of CFrontEndView::GetMultiplayerAvailability")
