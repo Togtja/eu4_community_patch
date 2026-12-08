@@ -78,12 +78,20 @@
 // +0x48, says so) once CEU3GraphicalMap::ReSetupPorts has run, after ResetGame cleared the map's trade routes and set
 // up the new world - or at the next such initialisation, if that did not run. Same idea as Hamweard's.
 //
+// Centre-of-trade modifiers (0.06 MB per exit). UpdateCenterOfTradeGlobalModifier makes a new CGraphicalModifier for
+// each centre of trade and adds it with CCountry::AddTemporaryModifier; CCountry::DeleteTemporaryModifier later deletes
+// the CTimedModifier holding it but never the modifier, at each recalculation and with the world. A view or tooltip
+// may still point at one between frames, so they are not deleted as their entry goes: the patch notes each one that
+// call site adds (by return address), with the number of the world it was made in (raised after each
+// RecreateInstance), and after DestroyDatabase deletes those of the worlds before. Same idea as Hamweard's.
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
 #include <cstdint>
 #include <new>
 #include <cstring>
+#include <mutex>
 #include <unordered_set>
 #include <vector>
 
@@ -234,6 +242,41 @@ void ReSetupPortsDetour(void* map) {
   DeleteOldTradeNodes();
 }
 
+// Centre-of-trade modifiers.
+using AddTemporaryModifierFn = void* (*)(void* country, const void* modifier, int days, bool b1, bool b2,
+                                         const void* disaster, bool b3, bool b4);
+AddTemporaryModifierFn g_addTemporaryModifier = nullptr;
+DestructorFn g_graphicalModifierDelete = nullptr;
+uintptr_t g_cotBegin = 0, g_cotEnd = 0;  // UpdateCenterOfTradeGlobalModifier
+std::mutex g_cotMutex;
+std::vector<std::pair<void*, uint32_t>> g_cotModifiers;  // modifier, world
+uint32_t g_world = 0;
+uint64_t g_cotFreed = 0;
+
+void* AddTemporaryModifierDetour(void* country, const void* modifier, int days, bool b1, bool b2, const void* disaster,
+                                 bool b3, bool b4) {
+  const auto caller = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
+  if (modifier && caller >= g_cotBegin && caller < g_cotEnd) {
+    std::lock_guard lock(g_cotMutex);
+    g_cotModifiers.emplace_back(const_cast<void*>(modifier), g_world);
+  }
+  return g_addTemporaryModifier(country, modifier, days, b1, b2, disaster, b3, b4);
+}
+
+void DeleteOldCotModifiers() {
+  std::lock_guard lock(g_cotMutex);
+  std::vector<std::pair<void*, uint32_t>> keep;
+  for (auto [modifier, world] : g_cotModifiers) {
+    if (world == g_world) {
+      keep.emplace_back(modifier, world);
+      continue;
+    }
+    g_graphicalModifierDelete(modifier);
+    ++g_cotFreed;
+  }
+  g_cotModifiers.swap(keep);
+}
+
 void DeleteNotedCharacters();
 void DeleteOldLeaders();
 void DeleteOldFactions();
@@ -248,6 +291,10 @@ void RecreateGameStateDetour() {
     g_recreateGameState();
     g_inRecreate = false;
   }
+  {
+    std::lock_guard lock(g_cotMutex);
+    ++g_world;
+  }
   g_gameStateGone = true;
 }
 
@@ -260,6 +307,7 @@ void DestroyHistoryDetour(void* database) {
     DeleteNotedCharacters();
     DeleteOldFactions();
     DeleteOldLeaders();
+    DeleteOldCotModifiers();
   }
   g_gameStateGone = false;
 }
@@ -475,6 +523,11 @@ bool Install(PatchContext& ctx) {
                 "CEU4Application::LoadDatabasesAfterReset");
   ctx.hooks.Add(g.Get(GameFn::CEU3GraphicalMap_ReSetupPorts), &ReSetupPortsDetour, &g_reSetupPorts,
                 "CEU3GraphicalMap::ReSetupPorts");
+  g_cotBegin = reinterpret_cast<uintptr_t>(g.Get(GameFn::UpdateCenterOfTradeGlobalModifier));
+  g_cotEnd = g_cotBegin + static_cast<uintptr_t>(g.Offset(GameField::UpdateCenterOfTradeGlobalModifier_Size));
+  g_graphicalModifierDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CGraphicalModifier_DeletingDestructor));
+  ctx.hooks.Add(g.Get(GameFn::CCountry_AddTemporaryModifier), &AddTemporaryModifierDetour, &g_addTemporaryModifier,
+                "CCountry::AddTemporaryModifier");
   ctx.hooks.Add(g.Get(GameFn::CAIKing_DeletingDestructor), &KingDeleteDetour, &g_kingDelete,
                 "CAIKing::~CAIKing");
   ctx.hooks.Add(g.Get(GameFn::CRebelFaction_Destructor), &FactionDestructorDetour, &g_factionDestructor,
@@ -499,10 +552,10 @@ bool Install(PatchContext& ctx) {
 void Report() {
   log::Info(
       "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} rebel factions, "
-      "{} leaders, {} AI army agents, {} texture masks, {} trade node definitions freed ({} factions with a live ID, {} "
-      "other objects of the leader type, {} other agents kept)",
+      "{} leaders, {} AI army agents, {} texture masks, {} trade node definitions, {} centre-of-trade modifiers freed "
+      "({} factions with a live ID, {} other objects of the leader type, {} other agents kept)",
       g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_factionsFreed, g_leadersFreed,
-      g_agentsFreed, g_masksFreed.load(), g_tradeNodesFreed, g_factionsKept, g_leadersOther, g_agentsKept);
+      g_agentsFreed, g_masksFreed.load(), g_tradeNodesFreed, g_cotFreed, g_factionsKept, g_leadersOther, g_agentsKept);
 }
 
 }  // namespace eu4cp::fix_reset_leaks

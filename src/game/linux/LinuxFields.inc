@@ -176,3 +176,5 @@ EU4CP_LINUX_FIELD(CAIAgent_Children, 0x30)
 // CTextureHandler::GetTransparentAt: cmp %esi,0x7c(%rdi); mov 0x70(%rdi) + slot*40
 EU4CP_LINUX_FIELD(CTextureHandler_MaskData, 0x70)
 EU4CP_LINUX_FIELD(CTextureHandler_MaskCount, 0x7c)
+// nm -S: _Z33UpdateCenterOfTradeGlobalModifierR8CCountry is 0x232 bytes
+EU4CP_LINUX_FIELD(UpdateCenterOfTradeGlobalModifier_Size, 0x232)

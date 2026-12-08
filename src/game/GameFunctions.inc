@@ -171,3 +171,6 @@ EU4CP_GAME_FN(CTradeNodeDatabase_InitializeInstance, "static void CTradeNodeData
 EU4CP_GAME_FN(CTradeNodeDatabase_AccessInstance, "static CTradeNodeDatabase* CTradeNodeDatabase::AccessInstance()")
 EU4CP_GAME_FN(CEU4Application_LoadDatabasesAfterReset, "void CEU4Application::LoadDatabasesAfterReset()")
 EU4CP_GAME_FN(CEU3GraphicalMap_ReSetupPorts, "void CEU3GraphicalMap::ReSetupPorts()")
+EU4CP_GAME_FN(CCountry_AddTemporaryModifier, "void CCountry::AddTemporaryModifier(CStaticModifier const*, int, bool, bool, CDisaster const*, bool, bool)")
+EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier, "void UpdateCenterOfTradeGlobalModifier(CCountry&) (only its address range is used)")
+EU4CP_GAME_FN(CGraphicalModifier_DeletingDestructor, "CGraphicalModifier::~CGraphicalModifier() [deleting]")
