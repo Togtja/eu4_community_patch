@@ -116,6 +116,9 @@ bool Install(PatchContext& ctx);
 void Report();
 }  // namespace settings_menu
 
+namespace menu_no_restart {
+bool Install(PatchContext& ctx);
+}  // namespace menu_no_restart
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

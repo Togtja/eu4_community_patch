@@ -116,3 +116,19 @@ EU4CP_LINUX_FIELD(CGuiObject_vGetName, 0xa8)
 // TWindow vtable +0xd0: TryGetInstantTextBox(char const*, CInstantTextBox**); CGuiObject::SetTooltipHandler writes +0x58
 EU4CP_LINUX_FIELD(TWindow_vTryGetInstantTextBox, 0xd0)
 EU4CP_LINUX_FIELD(CGuiObject_TooltipHandler, 0x58)
+// CGameState::SetGraphicsOwner: mov %rsi,0x1dd0(%rdi). CInGameIdler::Idle+0x2748: call CEU3Idler::UpdateTI with
+// (old game state)->0x1dd0, returning to Idle+0x274d (0x147dd91).
+EU4CP_LINUX_FIELD(CGameState_GraphicsOwner, 0x1dd0)
+EU4CP_LINUX_FIELD(CInGameIdler_Idle_UpdateTIReturn, 0x274d)
+// CEU4Application::Update: CSession::Update(*(this+0x318)). CSession::Update: (this+0x58)->vtable[0x40](false), then
+// ProcessCommands: (this+0x58)->vtable[0x50]() and [0x90]() lists (node: command +0, next +0x10; list: head, tail,
+// count) appended to the vector at +0x140; a command waits while cmd->vtable[0x60]() (MustSynch) && !cmd+0x42 &&
+// !this+0x7be (set by CLoadFileCommand::Execute and CGameSetup::LoadFile).
+EU4CP_LINUX_FIELD(CEU4Application_Session, 0x318)
+EU4CP_LINUX_FIELD(CSession_Server, 0x58)
+EU4CP_LINUX_FIELD(CSession_Pending, 0x140)
+EU4CP_LINUX_FIELD(CServer_vUpdate, 0x40)
+EU4CP_LINUX_FIELD(CServer_vCollect, 0x50)
+EU4CP_LINUX_FIELD(CServer_vAsyncCommands, 0x90)
+// CFrontEndView::GetMultiplayerAvailability / CFrontEnd::GetCurrentTooltip (MUST_RESTART_TO_PLAY_MP): gamestate+0x235c
+EU4CP_LINUX_FIELD(CGameState_MultiplayerLock, 0x235c)

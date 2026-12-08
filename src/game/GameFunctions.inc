@@ -132,3 +132,8 @@ EU4CP_GAME_FN(CCheckBox_SetCheckedWithoutNotify, "void CCheckBox::SetCheckedWith
 EU4CP_GAME_FN(CCheckBox_IsDown, "bool CCheckBox::IsDown() const")
 EU4CP_GAME_FN(CEU3Dialog_Ctor, "CEU3Dialog::CEU3Dialog(CEU3Idler*, const CString&, const std::function<void()>&, const std::function<void()>&)")
 EU4CP_GAME_FN(CEU3Idler_AddUpdateable, "void CEU3Idler::AddUpdateable(CUpdateable*)")
+EU4CP_GAME_FN(CApplication_CanRestart, "bool CApplication::CanRestart() const - true: exit to menu restarts the process")
+EU4CP_GAME_FN(CInGameIdler_EndGame, "void CInGameIdler::EndGame() - asks for exit to the main menu")
+EU4CP_GAME_FN(EU4SaveGameHelper_HandleLocalSave, "int EU4SaveGameHelper::HandleLocalSave(CString name, bool, bool, bool, bool, const std::vector<CString>& folder)")
+EU4CP_GAME_FN(CEU3Idler_UpdateTI, "void CEU3Idler::UpdateTI() - marks the map's text for an update")
+EU4CP_GAME_FN(CEU4Application_ResetGame, "void CEU4Application::ResetGame(bool) - replaces the game state with a new one")

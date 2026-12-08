@@ -1,7 +1,14 @@
 #!/bin/bash
 # Runs one automated benchmark in the real game through Steam, then prints the result.
 #
-#   tools/autotest.sh [--set key=value]... [--scenario "..."] <save file in "save games"> [days] [timeout seconds]
+#   tools/autotest.sh [--set key=value]... [--scenario "..."] [--menu-after D] [--save-as NAME]
+#                     <save file in "save games"> [days] [timeout seconds]
+#
+# --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
+# --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
+# --save-as NAME: at the end, save as "save games/NAME.eu4" and quit once it is written.
+# --args "...": extra arguments for the game, e.g. "-seed=12345" (the game's own fixed random seed, used whenever a
+# game starts; with it two runs of the same save give the same game).
 #
 # --scenario runs a test scenario when the run starts (src/patches/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
@@ -16,10 +23,18 @@
 set -euo pipefail
 SETS=()
 SCENARIO=""
+MENU_AFTER=""
+MENU_CYCLES=""
+SAVE_AS=""
+GAME_ARGS=()
 while true; do
   case "${1:-}" in
     --set) SETS+=("$2"); shift 2 ;;
     --scenario) SCENARIO="$2"; shift 2 ;;
+    --menu-after) MENU_AFTER="$2"; shift 2 ;;
+    --menu-cycles) MENU_CYCLES="$2"; shift 2 ;;
+    --save-as) SAVE_AS="$2"; shift 2 ;;
+    --args) read -r -a GAME_ARGS <<< "$2"; shift 2 ;;
     *) break ;;
   esac
 done
@@ -63,11 +78,15 @@ for kv in "${SETS[@]}"; do
   echo "for this run: $k = $v"
 done
 printf 'days = %s\ntimeout = %s\n' "$DAYS" "$TIMEOUT" > "$D/autotest.ini"
+printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$SCENARIO" ] && printf 'scenario = %s\n' "$SCENARIO" >> "$D/autotest.ini"
+[ -n "$MENU_AFTER" ] && printf 'menu_after = %s\n' "$MENU_AFTER" >> "$D/autotest.ini"
+[ -n "$MENU_CYCLES" ] && printf 'menu_cycles = %s\n' "$MENU_CYCLES" >> "$D/autotest.ini"
+[ -n "$SAVE_AS" ] && printf 'save_as = %s\n' "$SAVE_AS" >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
-(cd "$GAME" && SteamAppId=236850 SteamGameId=236850 LD_PRELOAD="$LIB" exec ./eu4 -continuelastsave) \
+(cd "$GAME" && SteamAppId=236850 SteamGameId=236850 LD_PRELOAD="$LIB" exec ./eu4 -continuelastsave "${GAME_ARGS[@]}") \
   >/dev/null 2>&1 &
 GAME_PID=$!
 END=$((SECONDS + TIMEOUT + 120))
@@ -80,6 +99,6 @@ wait "$GAME_PID" || STATUS=$?
 echo "== EU4 exit status: $STATUS$([ $STATUS -gt 128 ] && echo " (signal $((STATUS - 128)))")"
 
 echo "== eu4cp.log of this run:"
-tail -n +"$((LOGLINE + 1))" "$D/eu4cp.log" | grep -E 'session:|autotest:|== months|measure: save|ERROR|WARN| skipped|startup: main menu' || true
+tail -n +"$((LOGLINE + 1))" "$D/eu4cp.log" | grep -E 'session:|menu_no_restart|starting, pid|autotest:|== months|measure: save|ERROR|WARN| skipped|startup: main menu' || true
 echo "== result:"
 cat "$D/autotest_result.txt" 2>/dev/null || { echo "no result (the game did not reach the end of the test)"; exit 1; }

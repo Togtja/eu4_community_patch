@@ -1,6 +1,7 @@
 #pragma once
 // The OS-specific services the shared code needs. Each platform folder (linux/, windows/) implements these.
 
+#include <cstddef>
 #include <filesystem>
 #include <string_view>
 
@@ -22,5 +23,9 @@ std::filesystem::path ModuleDirectory();
 // go), which the game can always write to - unlike the library's folder, which Steam's runtime container may mount
 // read-only. Created if missing; falls back to ModuleDirectory() if it cannot be created.
 std::filesystem::path DataDirectory();
+
+// Overwrites `size` bytes of the game's code at `address` (made writable for the write, then read-only and
+// executable again). False if the protection cannot be changed.
+bool PatchCode(void* address, const void* bytes, size_t size);
 
 }  // namespace eu4cp::platform

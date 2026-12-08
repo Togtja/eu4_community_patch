@@ -1,7 +1,10 @@
 #include <dlfcn.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <system_error>
 
 #include "platform/Platform.h"
@@ -40,6 +43,17 @@ std::filesystem::path DataDirectory() {
     if (std::filesystem::is_directory(dir, ec)) return dir;
   }
   return ModuleDirectory();
+}
+
+bool PatchCode(void* address, const void* bytes, size_t size) {
+  const long page = sysconf(_SC_PAGESIZE);
+  const auto begin = reinterpret_cast<uintptr_t>(address) & ~uintptr_t(page - 1);
+  const auto end = (reinterpret_cast<uintptr_t>(address) + size + page - 1) & ~uintptr_t(page - 1);
+  void* first = reinterpret_cast<void*>(begin);
+  if (mprotect(first, end - begin, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) return false;
+  std::memcpy(address, bytes, size);
+  __builtin___clear_cache(static_cast<char*>(address), static_cast<char*>(address) + size);
+  return mprotect(first, end - begin, PROT_READ | PROT_EXEC) == 0;
 }
 
 }  // namespace eu4cp::platform

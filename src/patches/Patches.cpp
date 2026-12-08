@@ -85,6 +85,19 @@ constexpr GameField kSettingsMenuFields[] = {
     GameField::CEU3Dialog_Size,          GameField::TWindow_vTryGetButton,  GameField::CGuiObject_vGetName,
     GameField::TWindow_vTryGetInstantTextBox, GameField::CGuiObject_TooltipHandler};
 constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
+constexpr GameFn kMenuNoRestartNeeds[] = {GameFn::CApplication_CanRestart, GameFn::CEU3Idler_UpdateTI,
+                                          GameFn::CInGameIdler_Idle, GameFn::CApplication_AccessInstance,
+                                          GameFn::CEU4Application_ResetGame};
+constexpr GameVar kMenuNoRestartVars[] = {GameVar::CCurrentGameState_pInstance, GameVar::g_bBlockMultiplayer};
+constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwner,
+                                              GameField::CInGameIdler_Idle_UpdateTIReturn,
+                                              GameField::CEU4Application_Session,
+                                              GameField::CSession_Server,
+                                              GameField::CSession_Pending,
+                                              GameField::CServer_vUpdate,
+                                              GameField::CServer_vCollect,
+                                              GameField::CServer_vAsyncCommands,
+                                              GameField::CGameState_MultiplayerLock};
 constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN, GameVar::NFrontend_GUI_START_MOVE_TIME,
                                       GameVar::NFrontend_FADE_IN_DONE_TIME};
 
@@ -286,6 +299,18 @@ const PatchDef kPatches[] = {
         .needsVars = kMenuIntroVars,
         .declareOptions = menu_intro::DeclareOptions,
         .install = menu_intro::Install,
+    },
+    {
+        .key = "menu_no_restart",
+        .topic = "interface",
+        .description = "Exit to menu goes back to the main menu in the same game process, through the game's own "
+                       "in-process path, instead of restarting the game",
+        // No rule changes: which path the game takes to its main menu. Off until checked in more games.
+        .cls = PatchClass::Local,
+        .needs = kMenuNoRestartNeeds,
+        .needsVars = kMenuNoRestartVars,
+        .needsFields = kMenuNoRestartFields,
+        .install = menu_no_restart::Install,
     },
     {
         .key = "settings_menu",

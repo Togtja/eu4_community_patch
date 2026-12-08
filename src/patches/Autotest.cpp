@@ -12,6 +12,11 @@
 //   timeout = 900     seconds from process start to give up
 //   settle = 3        seconds to wait after the game is shown before unpausing (loading finishes drawing)
 //   scenario = ...    a test scenario run when the run starts (AutotestScenario.cpp)
+//   menu_after = 10   first run this many days, then exit to the main menu (CInGameIdler::EndGame) and have the menu
+//                     continue the same save (g_bContinue, as -continuelastsave); `days` then run in that second game
+//   menu_cycles = 1   how many times to do that (each game runs menu_after days, the last one `days`)
+//   save = <file>     the save in "save games" (for menu_after: continue_game.json is pointed at it again)
+//   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
 
 #include <atomic>
 #include <chrono>
@@ -19,6 +24,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "core/Log.h"
 #include "patches/Patches.h"
@@ -52,10 +58,25 @@ size_t g_dateOffset = 0, g_gameSpeedOffset = 0;
 // file's dynamic initialisers.
 std::filesystem::path* g_dir = nullptr;
 std::string* g_scenario = nullptr;
+std::string* g_save = nullptr;    // save = (file name in "save games")
+std::string* g_saveAs = nullptr;  // save_as =
+long g_menuAfter = 0;             // menu_after =
+long g_menuCycles = 1;            // menu_cycles =
+long g_menuDone = 0;
+const void* g_oldIdler = nullptr;  // the game's idler before the exit to menu (it runs Idle once more)
+
+using EndGameFn = void (*)(void* idler);
+using LocalSaveFn = int (*)(std::string* name, bool, bool, bool, bool, const std::vector<std::string>* folder);
+EndGameFn g_endGame = nullptr;
+LocalSaveFn g_localSave = nullptr;
+bool* g_continue = nullptr;
+std::filesystem::path* g_saveFile = nullptr;  // being written (save_as)
+uintmax_t g_saveSize = 0;
+Clock::time_point g_saveStable{};
 long g_days = 1095, g_timeout = 900, g_settle = 3;
 Clock::time_point g_processStart{};
 
-enum class Phase { Waiting, Running, Done };
+enum class Phase { Waiting, Running, Saving, Done };
 Phase g_phase = Phase::Waiting;
 Clock::time_point g_firstIdle{}, g_runStart{}, g_lastUnpause{};
 int g_startDay = 0;
@@ -82,6 +103,7 @@ void IdleDetour(void* idler, bool arg) {
   void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
 
   if (g_phase == Phase::Waiting) {
+    if (idler == g_oldIdler) return;
     if (!g_seenIdle) {
       g_seenIdle = true;
       g_firstIdle = Clock::now();
@@ -98,8 +120,59 @@ void IdleDetour(void* idler, bool arg) {
     return;
   }
 
+  if (g_phase == Phase::Saving) {
+    std::error_code ec;
+    const uintmax_t size = std::filesystem::file_size(*g_saveFile, ec);
+    if (ec || size == 0) {
+      if (Since(g_saveStable) > 60) return Finish("error", "the save " + g_saveFile->string() + " was not written");
+      return;
+    }
+    if (size != g_saveSize) {
+      g_saveSize = size;
+      g_saveStable = Clock::now();
+      return;
+    }
+    if (Since(g_saveStable) < 3.0) return;
+    return Finish("ok", "saved " + g_saveFile->filename().string() + " (" + std::to_string(size) +
+                            " bytes) at day " + std::to_string(today - g_startDay));
+  }
+
   // Running.
   const int done = today - g_startDay;
+  if (g_menuAfter > 0 && g_menuDone < g_menuCycles && done >= g_menuAfter) {
+    ++g_menuDone;
+    long rssPages = 0;
+    if (std::ifstream statm("/proc/self/statm"); statm) statm >> rssPages >> rssPages;
+    log::Info("autotest: exit to menu {} of {}; resident memory {} MB", g_menuDone, g_menuCycles,
+              rssPages * 4096 / (1024 * 1024));
+    if (g_save) {
+      const auto dir = g_dir->parent_path();
+      if (std::ofstream out(dir / "continue_game.json", std::ios::trunc); out)
+        out << "{\n\t\"title\":\t\"eu4cp autotest\",\n\t\"desc\":\t\"\",\n\t\"date\":\t\"\",\n\t\"filename\":\t\"save "
+               "games/"
+            << *g_save << "\"\n}\n";
+    }
+    log::Info("autotest: {} days done; exit to menu, then continue {}", done, g_save ? *g_save : "the last save");
+    g_endGame(idler);
+    g_oldIdler = idler;
+    *g_continue = true;
+    g_phase = Phase::Waiting;
+    g_seenIdle = false;
+    return;
+  }
+  if (done >= g_days && g_saveAs) {
+    if (gameSpeed && !g_isPaused(gameSpeed)) g_togglePause(idler);
+    g_saveFile = new std::filesystem::path(g_dir->parent_path() / "save games" / (*g_saveAs + ".eu4"));
+    std::error_code ec;
+    std::filesystem::remove(*g_saveFile, ec);
+    std::string name = *g_saveAs;
+    const std::vector<std::string> folder;
+    const int status = g_localSave(&name, false, true, false, false, &folder);
+    log::Info("autotest: {} days done (day {}); saving as {} (status {})", done, today, *g_saveAs, status);
+    g_phase = Phase::Saving;
+    g_saveStable = Clock::now();
+    return;
+  }
   if (done >= g_days) {
     const double s = Since(g_runStart);
     std::ostringstream d;
@@ -132,6 +205,14 @@ bool ReadRequest(const std::filesystem::path& file) {
     if (key == "days" && value > 0) g_days = value;
     if (key == "timeout" && value > 0) g_timeout = value;
     if (key == "settle" && value >= 0) g_settle = value;
+    if (key == "menu_after" && value > 0) g_menuAfter = value;
+    if (key == "menu_cycles" && value > 0) g_menuCycles = value;
+    if (key == "save" || key == "save_as") {
+      std::string v = line.substr(eq + 1);
+      v.erase(0, v.find_first_not_of(" \t"));
+      v.erase(v.find_last_not_of(" \t\r") + 1);
+      (key == "save" ? g_save : g_saveAs) = new std::string(v);
+    }
     if (key == "scenario") {
       std::string v = line.substr(eq + 1);
       v.erase(0, v.find_first_not_of(" \t"));
@@ -170,12 +251,25 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
   g_dateOffset = size_t(g.Offset(GameField::CGameState_Date));
   g_gameSpeedOffset = size_t(g.Offset(GameField::CInGameIdler_GameSpeed));
 
+  if (g_menuAfter > 0) {
+    if (!g.Has(GameFn::CInGameIdler_EndGame) || !g.Has(GameVar::g_bContinue))
+      return log::Error("autotest: exit to menu not available; no autotest");
+    g_endGame = reinterpret_cast<EndGameFn>(g.Get(GameFn::CInGameIdler_EndGame));
+    g_continue = g.As<bool>(GameVar::g_bContinue);
+  }
+  if (g_saveAs) {
+    if (!g.Has(GameFn::EU4SaveGameHelper_HandleLocalSave)) return log::Error("autotest: cannot save; no autotest");
+    g_localSave = reinterpret_cast<LocalSaveFn>(g.Get(GameFn::EU4SaveGameHelper_HandleLocalSave));
+  }
+
   if (g_scenario) SetScenario(*g_scenario, g);
 
   auto* hooks = new HookSet();  // kept for the life of the process
   hooks->Add(g.Get(GameFn::CInGameIdler_Idle), &IdleDetour, &g_idle, "CInGameIdler::Idle");
   if (!hooks->Ok() || !hooks->Install()) return log::Error("autotest: hook not installed; no autotest");
-  log::Info("autotest: requested: {} days at speed 5, timeout {} s", g_days, g_timeout);
+  log::Info("autotest: requested: {} days at speed 5, timeout {} s{}{}", g_days, g_timeout,
+            g_menuAfter > 0 ? ", exit to menu and continue after " + std::to_string(g_menuAfter) + " days" : "",
+            g_saveAs ? ", then save as " + *g_saveAs : "");
 }
 
 }  // namespace eu4cp::autotest

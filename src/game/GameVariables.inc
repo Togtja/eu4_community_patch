@@ -9,3 +9,5 @@ EU4CP_GAME_VAR(NFrontend_FADE_IN_DONE_TIME, 4, "float NDefines::NFrontend::FADE_
 EU4CP_GAME_VAR(CCountryDataBase_pInstance, 8, "CCountryDataBase* CCountryDataBase::_pInstance")
 EU4CP_GAME_VAR(CCurrentGameState_pInstance, 8, "CCurrentGameState* CCurrentGameState::_pInstance (the game state; null outside a game)")
 EU4CP_GAME_VAR(CGui_pGui, 8, "CGui* CGui::_pGui")
+EU4CP_GAME_VAR(g_bContinue, 1, "bool g_bContinue: -continuelastsave; the main menu continues the last save while it is set (CFrontEndState::CheckContinueGame clears it)")
+EU4CP_GAME_VAR(g_bBlockMultiplayer, 1, "bool g_bBlockMultiplayer: multiplayer blocked until a restart (CEU4Application::ResetGame sets it after a Random New World or custom nation game)")

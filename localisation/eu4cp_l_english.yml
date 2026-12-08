@@ -42,6 +42,8 @@
  EU4CP_TIP_trigger_ranks:0 "Sorts the game's trigger checks faster while loading.\n§GSame order as the unpatched game.§!"
  EU4CP_NAME_menu_intro:0 "Skip the menu intro"
  EU4CP_TIP_menu_intro:0 "Skips the main menu's intro animation (camera hold, panels sliding in, fade-in). The game files are not changed."
+ EU4CP_NAME_menu_no_restart:0 "Exit to menu without restart"
+ EU4CP_TIP_menu_no_restart:0 "§YExit to menu§! goes straight back to the main menu, using the game's own in-process path, instead of closing and restarting the whole game. Multiplayer stays available afterwards, except after a Random New World or custom nation game, where the game still asks for a restart."
  EU4CP_NAME_save_compress:0 "Faster save compression"
  EU4CP_TIP_save_compress:0 "Compresses saves on several threads, so autosaves stutter less.\nThe compressed bytes differ from the game's, but the save unpacks to the same data and loads in the unpatched game."
  EU4CP_NAME_save_numbers:0 "Faster save writing"
