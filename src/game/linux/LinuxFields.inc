@@ -155,3 +155,6 @@ EU4CP_LINUX_FIELD(CCountry_Estates, 0x2198)
 EU4CP_LINUX_FIELD(CEstate_Size, 0xc8)
 EU4CP_LINUX_FIELD(CEstate_TemporaryValues1, 0x58)
 EU4CP_LINUX_FIELD(CEstate_TemporaryValues2, 0x70)
+// CLeader::GetUnit: mov 0x50(%rdi); ~CLeader: tag at +0x68, used if its top byte (shr $0x38) is set
+EU4CP_LINUX_FIELD(CLeader_Unit, 0x50)
+EU4CP_LINUX_FIELD(CLeader_TagValid, 0x6f)

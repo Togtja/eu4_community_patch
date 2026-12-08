@@ -38,3 +38,4 @@ EU4CP_GAME_VAR(CMonarch_vtable, 0xb0, "vtable for CMonarch (objects point at +0x
 EU4CP_GAME_VAR(CHeir_vtable, 0xd0, "vtable for CHeir")
 EU4CP_GAME_VAR(CForeignHeir_vtable, 0xd0, "vtable for CForeignHeir")
 EU4CP_GAME_VAR(CQueen_vtable, 0xc8, "vtable for CQueen")
+EU4CP_GAME_VAR(CLeader_vtable, 0x78, "vtable for CLeader")

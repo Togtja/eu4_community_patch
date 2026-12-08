@@ -36,6 +36,17 @@
 // countries are gone (RecreateInstance ran before it) and DeleteReferenceObjects has not yet replaced the tables of
 // object IDs - deletes those left through their own deleting destructor. Only the four plain types, by vtable.
 //
+// Leaders, mostly mercenary captains (0.71 MB per exit from the 1720 save). Nothing deletes a leader at the reset: a
+// country frees only its list, a unit lets go of its leader, a mercenary company keeps its own (+0x40) and its
+// destructor frees nothing, and CEU4Application::DeleteReferenceObjects then takes every leader (object type 0x31) out
+// of the ID tables with CReferenceObject::Destroy, without deleting it. A history entry's leader change deletes its
+// leader, by ID, as the history goes. So right after CHistoryDataBase::DestroyDatabase (with the characters), with the
+// world gone and the old tables still in place, the patch lists type 0x31 with the game's CReferenceObject::GetAllOfType
+// and deletes each plain CLeader (exact vtable; the null leader and anything else are left) through its own deleting
+// destructor, after clearing the two links that destructor would follow into the gone world: its unit (+0x50) and the
+// valid flag of its country tag (+0x6f), so it only frees its strings and its ID. Same idea as Hamweard's.
+// (Rebel factions are not freed: a faction's destructor would delete its leaders, so those must go first if they are.)
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
@@ -95,6 +106,7 @@ struct ResetWindow {
 };
 
 void DeleteNotedCharacters();
+void DeleteOldLeaders();
 
 void RecreateGameStateDetour() {
   {
@@ -109,7 +121,10 @@ void DestroyHistoryDetour(void* database) {
     ResetWindow window;
     g_destroyHistory(database);
   }
-  if (g_gameStateGone) DeleteNotedCharacters();
+  if (g_gameStateGone) {
+    DeleteNotedCharacters();
+    DeleteOldLeaders();
+  }
   g_gameStateGone = false;
 }
 
@@ -149,6 +164,34 @@ void QueenChangeDeleteDetour(void* entry) {
 void MonarchDestructorDetour(void* character) {
   if (!g_characters.empty()) g_characters.erase(character);
   g_monarchDestructor(character);
+}
+
+const void* g_leaderVtable = nullptr;
+int32_t g_leaderUnit = 0, g_leaderTagValid = 0;
+using GetAllOfTypeFn = void (*)(unsigned type, void* array);
+GetAllOfTypeFn g_getAllOfType = nullptr;
+uint64_t g_leadersFreed = 0, g_leadersOther = 0;
+
+void DeleteOldLeaders() {
+  struct Array {  // CArray<CReferenceObject*>: begin, end, capacity
+    void** begin = nullptr;
+    void** end = nullptr;
+    void** capacity = nullptr;
+  } array;
+  g_getAllOfType(0x31, &array);
+  std::vector<void*> leaders(array.begin, array.end);
+  if (array.begin) ::operator delete(array.begin);
+  for (void* leader : leaders) {
+    if (*static_cast<const void* const*>(leader) != g_leaderVtable) {
+      ++g_leadersOther;
+      continue;
+    }
+    *reinterpret_cast<void**>(static_cast<char*>(leader) + g_leaderUnit) = nullptr;
+    *reinterpret_cast<uint8_t*>(static_cast<char*>(leader) + g_leaderTagValid) = 0;
+    using DeleteFn = void (*)(void*);
+    (*static_cast<DeleteFn* const*>(leader))[1](leader);
+    ++g_leadersFreed;
+  }
 }
 
 void DeleteNotedCharacters() {
@@ -218,6 +261,10 @@ bool Install(PatchContext& ctx) {
   ctx.hooks.Add(g.Get(GameFn::CHistoryDataBase_DestroyDatabase), &DestroyHistoryDetour, &g_destroyHistory,
                 "CHistoryDataBase::DestroyDatabase");
   g_characterOffset = g.Offset(GameField::CMonarchChange_Character);
+  g_leaderVtable = static_cast<const char*>(g.Get(GameVar::CLeader_vtable)) + 0x10;
+  g_leaderUnit = g.Offset(GameField::CLeader_Unit);
+  g_leaderTagValid = g.Offset(GameField::CLeader_TagValid);
+  g_getAllOfType = reinterpret_cast<GetAllOfTypeFn>(g.Get(GameFn::CReferenceObject_GetAllOfType));
   g_characterVtables[0] = static_cast<const char*>(g.Get(GameVar::CMonarch_vtable)) + 0x10;
   g_characterVtables[1] = static_cast<const char*>(g.Get(GameVar::CHeir_vtable)) + 0x10;
   g_characterVtables[2] = static_cast<const char*>(g.Get(GameVar::CForeignHeir_vtable)) + 0x10;
@@ -236,8 +283,10 @@ bool Install(PatchContext& ctx) {
 }
 
 void Report() {
-  log::Info("fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters freed",
-            g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed);
+  log::Info(
+      "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} leaders freed "
+      "({} other objects of the leader type kept)",
+      g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_leadersFreed, g_leadersOther);
 }
 
 }  // namespace eu4cp::fix_reset_leaks

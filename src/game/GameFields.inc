@@ -152,3 +152,5 @@ EU4CP_GAME_FIELD(CCountry_Estates, "std::vector<CEstate> CCountry (CCountry::Acc
 EU4CP_GAME_FIELD(CEstate_Size, "sizeof(CEstate)")
 EU4CP_GAME_FIELD(CEstate_TemporaryValues1, "std::vector<CEstateValue*> CEstate: one of the two lists of running influence and loyalty changes")
 EU4CP_GAME_FIELD(CEstate_TemporaryValues2, "std::vector<CEstateValue*> CEstate: the other list of running influence and loyalty changes")
+EU4CP_GAME_FIELD(CLeader_Unit, "CUnit* CLeader (CLeader::GetUnit)")
+EU4CP_GAME_FIELD(CLeader_TagValid, "byte CLeader: valid flag of its country tag (~CLeader removes it from that country if set)")
