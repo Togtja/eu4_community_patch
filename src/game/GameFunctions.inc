@@ -166,3 +166,4 @@ EU4CP_GAME_FN(CCountry_Clear, "void CCountry::Clear() - empties a country (each 
 EU4CP_GAME_FN(CReferenceObject_GetAllOfType, "static void CReferenceObject::GetAllOfType(unsigned type, CArray<CReferenceObject*>&)")
 EU4CP_GAME_FN(CRebelFaction_Destructor, "CRebelFaction::~CRebelFaction() (base object)")
 EU4CP_GAME_FN(CAIKing_DeletingDestructor, "CAIKing::~CAIKing() [deleting]")
+EU4CP_GAME_FN(CTextureHandler_UnloadTexture, "void CTextureHandler::UnloadTexture(int slot, std::_Rb_tree_iterator<std::pair<CString const, int>>*)")

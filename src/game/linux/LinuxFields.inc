@@ -173,3 +173,6 @@ EU4CP_LINUX_FIELD(CAIKing_ArmyAgents, 0xc48)
 EU4CP_LINUX_FIELD(CAIKing_KillList, 0xac0)
 EU4CP_LINUX_FIELD(CAIAgent_Owner, 0x28)
 EU4CP_LINUX_FIELD(CAIAgent_Children, 0x30)
+// CTextureHandler::GetTransparentAt: cmp %esi,0x7c(%rdi); mov 0x70(%rdi) + slot*40
+EU4CP_LINUX_FIELD(CTextureHandler_MaskData, 0x70)
+EU4CP_LINUX_FIELD(CTextureHandler_MaskCount, 0x7c)

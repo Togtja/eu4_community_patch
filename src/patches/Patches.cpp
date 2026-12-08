@@ -102,7 +102,7 @@ constexpr GameFn kResetLeakNeeds[] = {GameFn::CCountry_Destructor, GameFn::CCoun
                                       GameFn::CQueenChange_DeletingDestructor, GameFn::CMonarch_Destructor,
                                       GameFn::CEstateValue_DeletingDestructor,
                                       GameFn::CReferenceObject_GetAllOfType, GameFn::CRebelFaction_Destructor,
-                                      GameFn::CAIKing_DeletingDestructor};
+                                      GameFn::CAIKing_DeletingDestructor, GameFn::CTextureHandler_UnloadTexture};
 constexpr GameVar kResetLeakVars[] = {GameVar::CMonarch_vtable, GameVar::CHeir_vtable, GameVar::CForeignHeir_vtable,
                                       GameVar::CQueen_vtable, GameVar::CLeader_vtable,
                                       GameVar::CRebelFaction_vtable, GameVar::CAIArmy_vtable};
@@ -115,7 +115,8 @@ constexpr GameField kResetLeakFields[] = {GameField::CCountry_IdeaGroupTable, Ga
                                           GameField::CRebelFaction_Occupied,     GameField::CRebelFaction_InDelete,
                                           GameField::CReferenceObject_IdType,    GameField::CReferenceObject_Registered,
                                           GameField::CAIKing_ArmyAgents,         GameField::CAIKing_KillList,
-                                          GameField::CAIAgent_Owner,             GameField::CAIAgent_Children};
+                                          GameField::CAIAgent_Owner,             GameField::CAIAgent_Children,
+                                          GameField::CTextureHandler_MaskData,   GameField::CTextureHandler_MaskCount};
 constexpr GameFn kSubjectLeakNeeds[] = {GameFn::CCountryModifiers_Destructor};
 constexpr GameVar kSubjectLeakVars[] = {GameVar::CStaticModifier_vtable};
 constexpr GameField kSubjectLeakFields[] = {GameField::CCountryModifiers_SubjectModifiers};

@@ -64,6 +64,13 @@
 // owner (+0x28) is that king, and that is not one of the king's child agents (+0x30), which the agent base destructor
 // deletes itself. Same idea as Hamweard's.
 //
+// Texture transparency masks (0.97 MB per exit, from the in-game views that load their sprites again). For some
+// textures CTextureHandler::LoadTexture fills a per-slot click mask, a std::vector<bool> in a CPdxArray (handler +0x68:
+// data +0x70, size +0x7c, 40 bytes each), but CTextureHandler::UnloadTexture only frees the texture and puts the slot
+// on its free list; the mask stays until a later load into that slot resizes it. So after UnloadTexture the patch
+// frees that slot's mask and leaves it empty; GetTransparentAt bounds-checks it (an empty mask reads as not
+// transparent, for a slot that holds no texture). This also happens in normal play, whenever a texture is unloaded.
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
@@ -157,6 +164,24 @@ void KingDeleteDetour(void* kingObject) {
   using DeleteFn = void (*)(void*);
   for (void* agent : agents) (*static_cast<DeleteFn* const*>(agent))[1](agent);
   g_agentsFreed += agents.size();
+}
+
+// Texture masks.
+using UnloadTextureFn = void (*)(void* handler, int slot, void* iterator);
+UnloadTextureFn g_unloadTexture = nullptr;
+int32_t g_maskData = 0, g_maskSize = 0;
+std::atomic<uint64_t> g_masksFreed{0};
+
+void UnloadTextureDetour(void* handler, int slot, void* iterator) {
+  g_unloadTexture(handler, slot, iterator);
+  auto* h = static_cast<char*>(handler);
+  if (slot < 0 || slot >= *reinterpret_cast<int32_t*>(h + g_maskSize)) return;
+  char* mask = *reinterpret_cast<char**>(h + g_maskData) + static_cast<size_t>(slot) * 40;
+  void*& words = *reinterpret_cast<void**>(mask);  // std::vector<bool>: start {word*, offset}, finish {...}, end
+  if (!words) return;
+  ::operator delete(words);
+  std::memset(mask, 0, 40);
+  g_masksFreed.fetch_add(1, std::memory_order_relaxed);
 }
 
 void DeleteNotedCharacters();
@@ -389,6 +414,10 @@ bool Install(PatchContext& ctx) {
   g_kingKillList = g.Offset(GameField::CAIKing_KillList);
   g_agentOwner = g.Offset(GameField::CAIAgent_Owner);
   g_agentChildren = g.Offset(GameField::CAIAgent_Children);
+  g_maskData = g.Offset(GameField::CTextureHandler_MaskData);
+  g_maskSize = g.Offset(GameField::CTextureHandler_MaskCount);
+  ctx.hooks.Add(g.Get(GameFn::CTextureHandler_UnloadTexture), &UnloadTextureDetour, &g_unloadTexture,
+                "CTextureHandler::UnloadTexture");
   ctx.hooks.Add(g.Get(GameFn::CAIKing_DeletingDestructor), &KingDeleteDetour, &g_kingDelete,
                 "CAIKing::~CAIKing");
   ctx.hooks.Add(g.Get(GameFn::CRebelFaction_Destructor), &FactionDestructorDetour, &g_factionDestructor,
@@ -413,10 +442,10 @@ bool Install(PatchContext& ctx) {
 void Report() {
   log::Info(
       "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} rebel factions, "
-      "{} leaders, {} AI army agents freed ({} factions with a live ID, {} other objects of the leader type, {} other "
-      "agents kept)",
+      "{} leaders, {} AI army agents, {} texture masks freed ({} factions with a live ID, {} other objects of the leader "
+      "type, {} other agents kept)",
       g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_factionsFreed, g_leadersFreed,
-      g_agentsFreed, g_factionsKept, g_leadersOther, g_agentsKept);
+      g_agentsFreed, g_masksFreed.load(), g_factionsKept, g_leadersOther, g_agentsKept);
 }
 
 }  // namespace eu4cp::fix_reset_leaks
