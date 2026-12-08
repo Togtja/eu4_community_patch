@@ -102,7 +102,11 @@ constexpr GameFn kResetLeakNeeds[] = {GameFn::CCountry_Destructor, GameFn::CCoun
                                       GameFn::CQueenChange_DeletingDestructor, GameFn::CMonarch_Destructor,
                                       GameFn::CEstateValue_DeletingDestructor,
                                       GameFn::CReferenceObject_GetAllOfType, GameFn::CRebelFaction_Destructor,
-                                      GameFn::CAIKing_DeletingDestructor, GameFn::CTextureHandler_UnloadTexture};
+                                      GameFn::CAIKing_DeletingDestructor, GameFn::CTextureHandler_UnloadTexture,
+                                      GameFn::CTradeNodeDatabase_InitializeInstance,
+                                      GameFn::CTradeNodeDatabase_AccessInstance,
+                                      GameFn::CEU4Application_LoadDatabasesAfterReset,
+                                      GameFn::CEU3GraphicalMap_ReSetupPorts};
 constexpr GameVar kResetLeakVars[] = {GameVar::CMonarch_vtable, GameVar::CHeir_vtable, GameVar::CForeignHeir_vtable,
                                       GameVar::CQueen_vtable, GameVar::CLeader_vtable,
                                       GameVar::CRebelFaction_vtable, GameVar::CAIArmy_vtable};

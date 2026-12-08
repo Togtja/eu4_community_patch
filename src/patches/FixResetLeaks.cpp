@@ -71,6 +71,13 @@
 // frees that slot's mask and leaves it empty; GetTransparentAt bounds-checks it (an empty mask reads as not
 // transparent, for a slot that holds no texture). This also happens in normal play, whenever a texture is unloaded.
 //
+// Trade node definitions (common/tradenodes, about 0.09 MB per exit). CEU4Application::LoadDatabasesAfterReset runs
+// CTradeNodeDatabase::InitializeInstance, which gives a new, empty database to the global unique_ptr; that frees the
+// old database's arrays but none of its definitions (the game's Clear then runs over the new one). So the patch notes
+// the old database's definitions there, and deletes them as CTradeNodeDatabase::Clear would (each whose IsValid, vtable
+// +0x48, says so) once CEU3GraphicalMap::ReSetupPorts has run, after ResetGame cleared the map's trade routes and set
+// up the new world - or at the next such initialisation, if that did not run. Same idea as Hamweard's.
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
@@ -182,6 +189,49 @@ void UnloadTextureDetour(void* handler, int slot, void* iterator) {
   ::operator delete(words);
   std::memset(mask, 0, 40);
   g_masksFreed.fetch_add(1, std::memory_order_relaxed);
+}
+
+// Trade node definitions.
+using SelfFn = void (*)(void* self);
+using NoArgFn = void (*)();
+using AccessFn = void* (*)();
+SelfFn g_loadAfterReset = nullptr, g_reSetupPorts = nullptr;
+NoArgFn g_initTradeNodes = nullptr;
+AccessFn g_tradeNodeDatabase = nullptr;
+bool g_inLoadAfterReset = false;
+std::vector<void*> g_oldTradeNodes;
+uint64_t g_tradeNodesFreed = 0;
+
+void DeleteOldTradeNodes() {
+  using IsValidFn = bool (*)(void*);
+  using DeleteFn = void (*)(void*);
+  for (void* definition : g_oldTradeNodes) {
+    if (!definition) continue;
+    auto* vtable = *static_cast<void* const* const*>(definition);
+    if (!reinterpret_cast<IsValidFn>(vtable[0x48 / 8])(definition)) continue;
+    reinterpret_cast<DeleteFn>(vtable[1])(definition);
+    ++g_tradeNodesFreed;
+  }
+  g_oldTradeNodes.clear();
+}
+
+void InitTradeNodesDetour() {
+  if (g_inLoadAfterReset) {
+    DeleteOldTradeNodes();  // from an earlier reset whose ReSetupPorts did not run
+    if (auto* old = static_cast<void***>(g_tradeNodeDatabase())) g_oldTradeNodes.assign(old[0], old[1]);
+  }
+  g_initTradeNodes();
+}
+
+void LoadAfterResetDetour(void* application) {
+  g_inLoadAfterReset = true;
+  g_loadAfterReset(application);
+  g_inLoadAfterReset = false;
+}
+
+void ReSetupPortsDetour(void* map) {
+  g_reSetupPorts(map);
+  DeleteOldTradeNodes();
 }
 
 void DeleteNotedCharacters();
@@ -418,6 +468,13 @@ bool Install(PatchContext& ctx) {
   g_maskSize = g.Offset(GameField::CTextureHandler_MaskCount);
   ctx.hooks.Add(g.Get(GameFn::CTextureHandler_UnloadTexture), &UnloadTextureDetour, &g_unloadTexture,
                 "CTextureHandler::UnloadTexture");
+  g_tradeNodeDatabase = reinterpret_cast<AccessFn>(g.Get(GameFn::CTradeNodeDatabase_AccessInstance));
+  ctx.hooks.Add(g.Get(GameFn::CTradeNodeDatabase_InitializeInstance), &InitTradeNodesDetour, &g_initTradeNodes,
+                "CTradeNodeDatabase::InitializeInstance");
+  ctx.hooks.Add(g.Get(GameFn::CEU4Application_LoadDatabasesAfterReset), &LoadAfterResetDetour, &g_loadAfterReset,
+                "CEU4Application::LoadDatabasesAfterReset");
+  ctx.hooks.Add(g.Get(GameFn::CEU3GraphicalMap_ReSetupPorts), &ReSetupPortsDetour, &g_reSetupPorts,
+                "CEU3GraphicalMap::ReSetupPorts");
   ctx.hooks.Add(g.Get(GameFn::CAIKing_DeletingDestructor), &KingDeleteDetour, &g_kingDelete,
                 "CAIKing::~CAIKing");
   ctx.hooks.Add(g.Get(GameFn::CRebelFaction_Destructor), &FactionDestructorDetour, &g_factionDestructor,
@@ -442,10 +499,10 @@ bool Install(PatchContext& ctx) {
 void Report() {
   log::Info(
       "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} rebel factions, "
-      "{} leaders, {} AI army agents, {} texture masks freed ({} factions with a live ID, {} other objects of the leader "
-      "type, {} other agents kept)",
+      "{} leaders, {} AI army agents, {} texture masks, {} trade node definitions freed ({} factions with a live ID, {} "
+      "other objects of the leader type, {} other agents kept)",
       g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_factionsFreed, g_leadersFreed,
-      g_agentsFreed, g_masksFreed.load(), g_factionsKept, g_leadersOther, g_agentsKept);
+      g_agentsFreed, g_masksFreed.load(), g_tradeNodesFreed, g_factionsKept, g_leadersOther, g_agentsKept);
 }
 
 }  // namespace eu4cp::fix_reset_leaks

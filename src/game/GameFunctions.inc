@@ -167,3 +167,7 @@ EU4CP_GAME_FN(CReferenceObject_GetAllOfType, "static void CReferenceObject::GetA
 EU4CP_GAME_FN(CRebelFaction_Destructor, "CRebelFaction::~CRebelFaction() (base object)")
 EU4CP_GAME_FN(CAIKing_DeletingDestructor, "CAIKing::~CAIKing() [deleting]")
 EU4CP_GAME_FN(CTextureHandler_UnloadTexture, "void CTextureHandler::UnloadTexture(int slot, std::_Rb_tree_iterator<std::pair<CString const, int>>*)")
+EU4CP_GAME_FN(CTradeNodeDatabase_InitializeInstance, "static void CTradeNodeDatabase::InitializeInstance()")
+EU4CP_GAME_FN(CTradeNodeDatabase_AccessInstance, "static CTradeNodeDatabase* CTradeNodeDatabase::AccessInstance()")
+EU4CP_GAME_FN(CEU4Application_LoadDatabasesAfterReset, "void CEU4Application::LoadDatabasesAfterReset()")
+EU4CP_GAME_FN(CEU3GraphicalMap_ReSetupPorts, "void CEU3GraphicalMap::ReSetupPorts()")
