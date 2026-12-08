@@ -34,3 +34,7 @@ EU4CP_GAME_VAR(g_bCrownLandLogTag, 8, "console debug_crownland: a debug or displ
 EU4CP_GAME_VAR(g_BudgetingLogTag, 8, "console debug_budgettag: a debug or display switch")
 EU4CP_GAME_VAR(g_bLogAllBudgets, 1, "console debug_budgetall: a debug or display switch")
 EU4CP_GAME_VAR(g_bAddToHistory, 1, "console run_commands: a debug or display switch")
+EU4CP_GAME_VAR(CMonarch_vtable, 0xb0, "vtable for CMonarch (objects point at +0x10; slot 1 is the deleting destructor)")
+EU4CP_GAME_VAR(CHeir_vtable, 0xd0, "vtable for CHeir")
+EU4CP_GAME_VAR(CForeignHeir_vtable, 0xd0, "vtable for CForeignHeir")
+EU4CP_GAME_VAR(CQueen_vtable, 0xc8, "vtable for CQueen")

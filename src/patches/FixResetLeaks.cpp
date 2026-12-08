@@ -1,0 +1,197 @@
+// fix_reset_leaks: frees what the game's world reset (exit to menu, a save's load) loses of the old campaign.
+//
+// Vanilla 1.37.5 restarts the process at an exit to the menu, so there these never add up; with menu_no_restart, or
+// when a save is loaded from inside a campaign, each reset loses them. Measured with heaptrack on a 1720 save
+// (one exit to the menu against four): about 10.8 MB per exit. Hamweard found and fixed the same leaks on Windows;
+// this is the Linux port, fixed one at a time, each checked with heaptrack and tools/menu_roundtrip.sh.
+//
+// Idea group tables. CCountry::BuildIdeaGroupCache gives each country a bool[] (operator new[], one per idea group)
+// at +0x1080; every other use reads or writes it in place and the country's destructor never frees it (0.73 MB per
+// exit). The patch frees it at the start of ~CCountry (D1 and D2 are one function), with delete[] as it was made.
+//
+// Battles of a war's history. Each battle in a war's history (a save's wars and previous wars, history/wars) is a
+// CBattleResultChange entry holding a CBattleResult (operator new(0x138)) at +0x38. The entry's deleting destructor
+// (~CHistoryEntry, then delete) never deletes it, and the war's own list of battles frees only the list: 1.78 MB per
+// exit from the 1720 save. The patch deletes the battle with its entry (its own deleting destructor), but only while
+// the reset destroys the old world: CCurrentGameState::RecreateInstance (the game state, its wars and previous wars)
+// and CHistoryDataBase::DestroyDatabase (the history read from the files). Elsewhere a living war could still read
+// the battle through its list, so there the stock destructor runs alone. A battle freed once in a window is never
+// freed again (in case two entries ever share one).
+//
+// Rulers, heirs and consorts of a save's country history. A monarch/heir/queen entry (CMonarchChange, CHeirChange,
+// CQueenChange) holds the character it read (new CMonarch, CHeir, CForeignHeir or CQueen) at +0x38; the entry's
+// deleting destructor does not delete it, and the countries delete none of theirs. The reset's own character list
+// holds only characters from history/ and from play, so every exit lost the save's ones (2.96 MB per exit from the
+// 1720 save). The patch notes each such character as its entry goes in the reset's windows, drops any that is
+// destroyed by anyone (all four types end in ~CMonarch), and right after CHistoryDataBase::DestroyDatabase - the
+// countries are gone (RecreateInstance ran before it) and DeleteReferenceObjects has not yet replaced the tables of
+// object IDs - deletes those left through their own deleting destructor. Only the four plain types, by vtable.
+//
+// Memory only: the game computes exactly what it did.
+
+#include <atomic>
+#include <cstdint>
+#include <new>
+#include <unordered_set>
+#include <vector>
+
+#include "core/Log.h"
+#include "patches/Patches.h"
+
+namespace eu4cp::fix_reset_leaks {
+namespace {
+
+using DestructorFn = void (*)(void* object);
+DestructorFn g_countryDestructor = nullptr;
+int32_t g_ideaTableOffset = 0;
+std::atomic<uint64_t> g_ideaTables{0};
+
+// The reset's windows (main thread only).
+int g_resetDepth = 0;
+bool g_gameStateGone = false;  // RecreateInstance ran in this reset
+std::unordered_set<void*> g_freedInWindow;
+
+using VoidFn = void (*)();
+VoidFn g_recreateGameState = nullptr;
+using DestroyDatabaseFn = void (*)(void* database);
+DestroyDatabaseFn g_destroyHistory = nullptr;
+
+struct ResetWindow {
+  ResetWindow() { ++g_resetDepth; }
+  ~ResetWindow() {
+    if (--g_resetDepth == 0) g_freedInWindow.clear();
+  }
+};
+
+void DeleteNotedCharacters();
+
+void RecreateGameStateDetour() {
+  {
+    ResetWindow window;
+    g_recreateGameState();
+  }
+  g_gameStateGone = true;
+}
+
+void DestroyHistoryDetour(void* database) {
+  {
+    ResetWindow window;
+    g_destroyHistory(database);
+  }
+  if (g_gameStateGone) DeleteNotedCharacters();
+  g_gameStateGone = false;
+}
+
+// Characters of ruler, heir and consort entries.
+DestructorFn g_monarchChangeDelete = nullptr, g_heirChangeDelete = nullptr, g_queenChangeDelete = nullptr;
+DestructorFn g_monarchDestructor = nullptr;  // CMonarch::~CMonarch (base object): every character type ends here
+int32_t g_characterOffset = 0;
+const void* g_characterVtables[4] = {};
+std::unordered_set<void*> g_characters;  // noted, not yet destroyed
+uint64_t g_charactersFreed = 0;
+
+void NoteCharacter(void* entry) {
+  if (g_resetDepth == 0) return;
+  void* character = *reinterpret_cast<void**>(static_cast<char*>(entry) + g_characterOffset);
+  if (!character) return;
+  const void* vtable = *static_cast<const void* const*>(character);
+  for (const void* v : g_characterVtables)
+    if (v == vtable) {
+      g_characters.insert(character);
+      return;
+    }
+}
+
+void MonarchChangeDeleteDetour(void* entry) {
+  NoteCharacter(entry);
+  g_monarchChangeDelete(entry);
+}
+void HeirChangeDeleteDetour(void* entry) {
+  NoteCharacter(entry);
+  g_heirChangeDelete(entry);
+}
+void QueenChangeDeleteDetour(void* entry) {
+  NoteCharacter(entry);
+  g_queenChangeDelete(entry);
+}
+
+void MonarchDestructorDetour(void* character) {
+  if (!g_characters.empty()) g_characters.erase(character);
+  g_monarchDestructor(character);
+}
+
+void DeleteNotedCharacters() {
+  std::vector<void*> left(g_characters.begin(), g_characters.end());
+  for (void* character : left) {
+    if (!g_characters.count(character)) continue;  // a destructor of an earlier one took it
+    using DeleteFn = void (*)(void*);
+    (*static_cast<DeleteFn* const*>(character))[1](character);  // deleting destructor
+    ++g_charactersFreed;
+  }
+  g_characters.clear();
+}
+
+DestructorFn g_battleChangeDelete = nullptr;  // CBattleResultChange's deleting destructor
+DestructorFn g_battleDelete = nullptr;        // CBattleResult's deleting destructor
+int32_t g_battleOffset = 0;
+uint64_t g_battles = 0;
+
+void BattleChangeDeleteDetour(void* entry) {
+  if (g_resetDepth > 0) {
+    auto*& battle = *reinterpret_cast<void**>(static_cast<char*>(entry) + g_battleOffset);
+    if (battle && g_freedInWindow.insert(battle).second) {
+      g_battleDelete(battle);
+      ++g_battles;
+    }
+    battle = nullptr;
+  }
+  g_battleChangeDelete(entry);
+}
+
+void CountryDestructorDetour(void* country) {
+  auto*& table = *reinterpret_cast<bool**>(static_cast<char*>(country) + g_ideaTableOffset);
+  if (table) {
+    delete[] table;
+    table = nullptr;
+    g_ideaTables.fetch_add(1, std::memory_order_relaxed);
+  }
+  g_countryDestructor(country);
+}
+
+}  // namespace
+
+bool Install(PatchContext& ctx) {
+  const auto& g = ctx.game;
+  g_ideaTableOffset = g.Offset(GameField::CCountry_IdeaGroupTable);
+  ctx.hooks.Add(g.Get(GameFn::CCountry_Destructor), &CountryDestructorDetour, &g_countryDestructor,
+                "CCountry::~CCountry");
+  g_battleOffset = g.Offset(GameField::CBattleResultChange_Battle);
+  g_battleDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CBattleResult_DeletingDestructor));
+  ctx.hooks.Add(g.Get(GameFn::CCurrentGameState_RecreateInstance), &RecreateGameStateDetour, &g_recreateGameState,
+                "CCurrentGameState::RecreateInstance");
+  ctx.hooks.Add(g.Get(GameFn::CHistoryDataBase_DestroyDatabase), &DestroyHistoryDetour, &g_destroyHistory,
+                "CHistoryDataBase::DestroyDatabase");
+  g_characterOffset = g.Offset(GameField::CMonarchChange_Character);
+  g_characterVtables[0] = static_cast<const char*>(g.Get(GameVar::CMonarch_vtable)) + 0x10;
+  g_characterVtables[1] = static_cast<const char*>(g.Get(GameVar::CHeir_vtable)) + 0x10;
+  g_characterVtables[2] = static_cast<const char*>(g.Get(GameVar::CForeignHeir_vtable)) + 0x10;
+  g_characterVtables[3] = static_cast<const char*>(g.Get(GameVar::CQueen_vtable)) + 0x10;
+  ctx.hooks.Add(g.Get(GameFn::CMonarchChange_DeletingDestructor), &MonarchChangeDeleteDetour, &g_monarchChangeDelete,
+                "CMonarchChange::~CMonarchChange");
+  ctx.hooks.Add(g.Get(GameFn::CHeirChange_DeletingDestructor), &HeirChangeDeleteDetour, &g_heirChangeDelete,
+                "CHeirChange::~CHeirChange");
+  ctx.hooks.Add(g.Get(GameFn::CQueenChange_DeletingDestructor), &QueenChangeDeleteDetour, &g_queenChangeDelete,
+                "CQueenChange::~CQueenChange");
+  ctx.hooks.Add(g.Get(GameFn::CMonarch_Destructor), &MonarchDestructorDetour, &g_monarchDestructor,
+                "CMonarch::~CMonarch");
+  ctx.hooks.Add(g.Get(GameFn::CBattleResultChange_DeletingDestructor), &BattleChangeDeleteDetour,
+                &g_battleChangeDelete, "CBattleResultChange::~CBattleResultChange");
+  return ctx.hooks.Ok();
+}
+
+void Report() {
+  log::Info("fix_reset_leaks: {} idea group tables, {} battles, {} history characters freed", g_ideaTables.load(),
+            g_battles, g_charactersFreed);
+}
+
+}  // namespace eu4cp::fix_reset_leaks

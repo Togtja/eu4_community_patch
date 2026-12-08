@@ -145,3 +145,8 @@ EU4CP_LINUX_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, 0x56)
 EU4CP_LINUX_FIELD(ModifierDefinition_Size, 0x60)
 EU4CP_LINUX_FIELD(ModifierDefinition_Transformer, 0x40)
 EU4CP_LINUX_FIELD(UpdateMultiplayerButton_AvailabilityReturn, 0x28)
+EU4CP_LINUX_FIELD(CCountry_IdeaGroupTable, 0x1080)
+// CWarHistoryEntry::ReadMember: new CBattleResult (0x138), then the CBattleResultChange (0x40) gets it at +0x38
+EU4CP_LINUX_FIELD(CBattleResultChange_Battle, 0x38)
+// CCountryHistoryEntry::ReadMember: the new character goes to +0x38 of the CMonarchChange/CHeirChange/CQueenChange
+EU4CP_LINUX_FIELD(CMonarchChange_Character, 0x38)

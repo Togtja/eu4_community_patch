@@ -4,6 +4,7 @@
 #   tools/autotest.sh [--set key=value]... [--scenario "..."] [--menu-after D] [--save-as NAME]
 #                     <save file in "save games"> [days] [timeout seconds]
 #
+# WRAP="heaptrack -o /path/out" (environment): run the game under a wrapper such as heaptrack.
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
 # --save-as NAME: at the end, save as "save games/NAME.eu4" and quit once it is written.
@@ -94,7 +95,7 @@ printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
-(cd "$GAME" && SteamAppId=236850 SteamGameId=236850 LD_PRELOAD="$LIB" exec ./eu4 -continuelastsave "${GAME_ARGS[@]}") \
+(cd "$GAME" && SteamAppId=236850 SteamGameId=236850 LD_PRELOAD="$LIB" exec ${WRAP:-} ./eu4 -continuelastsave "${GAME_ARGS[@]}") \
   >/dev/null 2>&1 &
 GAME_PID=$!
 END=$((SECONDS + TIMEOUT + 120))

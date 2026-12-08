@@ -93,6 +93,17 @@ constexpr GameField kSettingsMenuFields[] = {
     GameField::CEU3Dialog_Size,          GameField::TWindow_vTryGetButton,  GameField::CGuiObject_vGetName,
     GameField::TWindow_vTryGetInstantTextBox, GameField::CGuiObject_TooltipHandler};
 constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
+constexpr GameFn kResetLeakNeeds[] = {GameFn::CCountry_Destructor, GameFn::CCurrentGameState_RecreateInstance,
+                                      GameFn::CHistoryDataBase_DestroyDatabase,
+                                      GameFn::CBattleResultChange_DeletingDestructor,
+                                      GameFn::CBattleResult_DeletingDestructor,
+                                      GameFn::CMonarchChange_DeletingDestructor,
+                                      GameFn::CHeirChange_DeletingDestructor,
+                                      GameFn::CQueenChange_DeletingDestructor, GameFn::CMonarch_Destructor};
+constexpr GameVar kResetLeakVars[] = {GameVar::CMonarch_vtable, GameVar::CHeir_vtable, GameVar::CForeignHeir_vtable,
+                                      GameVar::CQueen_vtable};
+constexpr GameField kResetLeakFields[] = {GameField::CCountry_IdeaGroupTable, GameField::CBattleResultChange_Battle,
+                                          GameField::CMonarchChange_Character};
 constexpr GameFn kSubjectLeakNeeds[] = {GameFn::CCountryModifiers_Destructor};
 constexpr GameVar kSubjectLeakVars[] = {GameVar::CStaticModifier_vtable};
 constexpr GameField kSubjectLeakFields[] = {GameField::CCountryModifiers_SubjectModifiers};
@@ -277,6 +288,21 @@ const PatchDef kPatches[] = {
         .needsFields = kEstatesFields,
         .install = estates_monthly_validity::Install,
         .report = estates_monthly_validity::Report,
+    },
+    {
+        .key = "fix_reset_leaks",
+        .topic = "memory",
+        .description = "The game's world reset (an exit to the menu without a restart, or loading a save from inside a "
+                       "campaign) loses part of the old campaign's memory, about 11 MB per exit from a 1720 save (found "
+                       "by Hamweard). The fix frees it as the game drops it. Memory only: the game computes the same "
+                       "results",
+        .cls = PatchClass::Local,
+        .defaultOn = true,
+        .needs = kResetLeakNeeds,
+        .needsVars = kResetLeakVars,
+        .needsFields = kResetLeakFields,
+        .install = fix_reset_leaks::Install,
+        .report = fix_reset_leaks::Report,
     },
     {
         .key = "fix_subject_modifier_leak",

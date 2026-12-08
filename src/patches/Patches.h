@@ -110,6 +110,10 @@ namespace fix_support_independence_crash {
 bool Install(PatchContext& ctx);
 void Report();
 }  // namespace fix_support_independence_crash
+namespace fix_reset_leaks {
+bool Install(PatchContext& ctx);
+void Report();
+}  // namespace fix_reset_leaks
 namespace fix_subject_modifier_leak {
 bool Install(PatchContext& ctx);
 void Report();

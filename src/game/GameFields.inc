@@ -145,3 +145,6 @@ EU4CP_GAME_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, "code offset in CS
 EU4CP_GAME_FIELD(ModifierDefinition_Size, "bytes per entry of CModifier::_Definitions")
 EU4CP_GAME_FIELD(ModifierDefinition_Transformer, "offset in a CModifier::_Definitions entry of its CModifierDLCTransformer (a pointer; null = plain value)")
 EU4CP_GAME_FIELD(UpdateMultiplayerButton_AvailabilityReturn, "code offset in CFrontEndState::UpdateMultiplayerButton just after its call of CFrontEndView::GetMultiplayerAvailability")
+EU4CP_GAME_FIELD(CCountry_IdeaGroupTable, "bool* CCountry: the idea group table (operator new[] in BuildIdeaGroupCache), never freed by the game")
+EU4CP_GAME_FIELD(CBattleResultChange_Battle, "CBattleResult* CBattleResultChange (a war history entry): the battle it read (ReadMember)")
+EU4CP_GAME_FIELD(CMonarchChange_Character, "CMonarch* of a CMonarchChange, CHeirChange or CQueenChange history entry (the character it read)")
