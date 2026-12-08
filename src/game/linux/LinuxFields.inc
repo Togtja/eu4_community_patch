@@ -178,3 +178,10 @@ EU4CP_LINUX_FIELD(CTextureHandler_MaskData, 0x70)
 EU4CP_LINUX_FIELD(CTextureHandler_MaskCount, 0x7c)
 // nm -S: _Z33UpdateCenterOfTradeGlobalModifierR8CCountry is 0x232 bytes
 EU4CP_LINUX_FIELD(UpdateCenterOfTradeGlobalModifier_Size, 0x232)
+// CInstantTextBox ctor: mov %r15,0x200(%rbx); RegisterObserver(+0x200, box+0xc8). CGuiObject::AddGestureRecognizer: +0x90.
+// CGestureRecognizer::AccessTrackedFinger: +0x8; RegisterObserver: +0x28.
+EU4CP_LINUX_FIELD(CInstantTextBox_PanGesture, 0x200)
+EU4CP_LINUX_FIELD(CInstantTextBox_GestureObserver, 0xc8)
+EU4CP_LINUX_FIELD(CGuiObject_Gestures, 0x90)
+EU4CP_LINUX_FIELD(CGestureRecognizer_Fingers, 0x8)
+EU4CP_LINUX_FIELD(CGestureRecognizer_Observers, 0x28)

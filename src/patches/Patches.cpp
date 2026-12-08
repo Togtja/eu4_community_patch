@@ -108,7 +108,8 @@ constexpr GameFn kResetLeakNeeds[] = {GameFn::CCountry_Destructor, GameFn::CCoun
                                       GameFn::CEU4Application_LoadDatabasesAfterReset,
                                       GameFn::CEU3GraphicalMap_ReSetupPorts, GameFn::CCountry_AddTemporaryModifier,
                                       GameFn::UpdateCenterOfTradeGlobalModifier,
-                                      GameFn::CGraphicalModifier_DeletingDestructor};
+                                      GameFn::CGraphicalModifier_DeletingDestructor,
+                                      GameFn::CInstantTextBox_Destructor};
 constexpr GameVar kResetLeakVars[] = {GameVar::CMonarch_vtable, GameVar::CHeir_vtable, GameVar::CForeignHeir_vtable,
                                       GameVar::CQueen_vtable, GameVar::CLeader_vtable,
                                       GameVar::CRebelFaction_vtable, GameVar::CAIArmy_vtable};
@@ -123,7 +124,11 @@ constexpr GameField kResetLeakFields[] = {GameField::CCountry_IdeaGroupTable, Ga
                                           GameField::CAIKing_ArmyAgents,         GameField::CAIKing_KillList,
                                           GameField::CAIAgent_Owner,             GameField::CAIAgent_Children,
                                           GameField::CTextureHandler_MaskData,   GameField::CTextureHandler_MaskCount,
-                                          GameField::UpdateCenterOfTradeGlobalModifier_Size};
+                                          GameField::UpdateCenterOfTradeGlobalModifier_Size,
+                                          GameField::CInstantTextBox_PanGesture,
+                                          GameField::CInstantTextBox_GestureObserver, GameField::CGuiObject_Gestures,
+                                          GameField::CGestureRecognizer_Fingers,
+                                          GameField::CGestureRecognizer_Observers};
 constexpr GameFn kSubjectLeakNeeds[] = {GameFn::CCountryModifiers_Destructor};
 constexpr GameVar kSubjectLeakVars[] = {GameVar::CStaticModifier_vtable};
 constexpr GameField kSubjectLeakFields[] = {GameField::CCountryModifiers_SubjectModifiers};

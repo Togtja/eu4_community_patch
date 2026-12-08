@@ -85,6 +85,13 @@
 // call site adds (by return address), with the number of the world it was made in (raised after each
 // RecreateInstance), and after DestroyDatabase deletes those of the worlds before. Same idea as Hamweard's.
 //
+// Text box pan gestures (about 0.7 MB per exit, and in normal play whenever a text box goes). Each CInstantTextBox makes
+// a CPanGestureRecognizer (+0x200) and observes it; it is on the box's gesture list (CGuiObject +0x90), which
+// ~CGuiObject deletes, only while the box's scrollbar is shown (UpdatePanGestureEnabled), and ~CInstantTextBox never
+// deletes it. So before the box's destructor, a gesture off that list, tracking no finger and with the box as its only
+// observer is deleted the way ~CGuiObject deletes listed ones (its deleting destructor). Anything else is left as the
+// game leaves it. Same idea as Hamweard's.
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
@@ -275,6 +282,42 @@ void DeleteOldCotModifiers() {
     ++g_cotFreed;
   }
   g_cotModifiers.swap(keep);
+}
+
+// Text box pan gestures.
+DestructorFn g_textBoxDestructor = nullptr;
+size_t g_boxGesture = 0, g_boxObserver = 0, g_objectGestures = 0, g_gestureFingers = 0, g_gestureObservers = 0;
+std::atomic<uint64_t> g_gesturesFreed{0}, g_gesturesKept{0};
+
+template <typename T>
+T& At(void* object, size_t offset) {
+  return *reinterpret_cast<T*>(static_cast<char*>(object) + offset);
+}
+
+void TextBoxDestructorDetour(void* box) {
+  void* gesture = At<void*>(box, g_boxGesture);
+  if (gesture) {
+    bool listed = false;
+    struct Proxy {
+      void* recognizer;
+      uint64_t flags;
+    };
+    for (auto* p = At<Proxy*>(box, g_objectGestures); p < At<Proxy*>(box, g_objectGestures + 8); ++p)
+      listed |= p->recognizer == gesture;
+    const bool tracking = At<void*>(gesture, g_gestureFingers) != At<void*>(gesture, g_gestureFingers + 8);
+    void** observers = At<void**>(gesture, g_gestureObservers);
+    void** observersEnd = At<void**>(gesture, g_gestureObservers + 8);
+    const bool onlyBox = observersEnd - observers == 1 && observers[0] == static_cast<char*>(box) + g_boxObserver;
+    if (!listed && !tracking && onlyBox) {
+      At<void*>(box, g_boxGesture) = nullptr;
+      using DeleteFn = void (*)(void*);
+      reinterpret_cast<DeleteFn>((*static_cast<void* const* const*>(gesture))[1])(gesture);
+      g_gesturesFreed.fetch_add(1, std::memory_order_relaxed);
+    } else if (!listed) {
+      g_gesturesKept.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+  g_textBoxDestructor(box);
 }
 
 void DeleteNotedCharacters();
@@ -528,6 +571,13 @@ bool Install(PatchContext& ctx) {
   g_graphicalModifierDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CGraphicalModifier_DeletingDestructor));
   ctx.hooks.Add(g.Get(GameFn::CCountry_AddTemporaryModifier), &AddTemporaryModifierDetour, &g_addTemporaryModifier,
                 "CCountry::AddTemporaryModifier");
+  g_boxGesture = static_cast<size_t>(g.Offset(GameField::CInstantTextBox_PanGesture));
+  g_boxObserver = static_cast<size_t>(g.Offset(GameField::CInstantTextBox_GestureObserver));
+  g_objectGestures = static_cast<size_t>(g.Offset(GameField::CGuiObject_Gestures));
+  g_gestureFingers = static_cast<size_t>(g.Offset(GameField::CGestureRecognizer_Fingers));
+  g_gestureObservers = static_cast<size_t>(g.Offset(GameField::CGestureRecognizer_Observers));
+  ctx.hooks.Add(g.Get(GameFn::CInstantTextBox_Destructor), &TextBoxDestructorDetour, &g_textBoxDestructor,
+                "CInstantTextBox::~CInstantTextBox");
   ctx.hooks.Add(g.Get(GameFn::CAIKing_DeletingDestructor), &KingDeleteDetour, &g_kingDelete,
                 "CAIKing::~CAIKing");
   ctx.hooks.Add(g.Get(GameFn::CRebelFaction_Destructor), &FactionDestructorDetour, &g_factionDestructor,
@@ -552,10 +602,12 @@ bool Install(PatchContext& ctx) {
 void Report() {
   log::Info(
       "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} rebel factions, "
-      "{} leaders, {} AI army agents, {} texture masks, {} trade node definitions, {} centre-of-trade modifiers freed "
-      "({} factions with a live ID, {} other objects of the leader type, {} other agents kept)",
+      "{} leaders, {} AI army agents, {} texture masks, {} trade node definitions, {} centre-of-trade modifiers, {} text "
+      "box gestures freed ({} factions with a live ID, {} other objects of the leader type, {} other agents, {} gestures "
+      "in use kept)",
       g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_factionsFreed, g_leadersFreed,
-      g_agentsFreed, g_masksFreed.load(), g_tradeNodesFreed, g_cotFreed, g_factionsKept, g_leadersOther, g_agentsKept);
+      g_agentsFreed, g_masksFreed.load(), g_tradeNodesFreed, g_cotFreed, g_gesturesFreed.load(), g_factionsKept, g_leadersOther, g_agentsKept,
+      g_gesturesKept.load());
 }
 
 }  // namespace eu4cp::fix_reset_leaks

@@ -168,3 +168,8 @@ EU4CP_GAME_FIELD(CAIAgent_Children, "CList<CAIAgent*> CAIAgent: its child agents
 EU4CP_GAME_FIELD(CTextureHandler_MaskData, "std::vector<bool>* CTextureHandler: per-slot transparency masks (CPdxArray data; 40 bytes each)")
 EU4CP_GAME_FIELD(CTextureHandler_MaskCount, "int CTextureHandler: number of transparency masks (CPdxArray size)")
 EU4CP_GAME_FIELD(UpdateCenterOfTradeGlobalModifier_Size, "size in bytes of UpdateCenterOfTradeGlobalModifier (its calls come from inside it)")
+EU4CP_GAME_FIELD(CInstantTextBox_PanGesture, "CPanGestureRecognizer* the text box makes (CInstantTextBox ctor)")
+EU4CP_GAME_FIELD(CInstantTextBox_GestureObserver, "the text box's CGestureObserver base (registered on its gesture)")
+EU4CP_GAME_FIELD(CGuiObject_Gestures, "std::vector<SGestureRecognizerProxy> of the gestures a widget owns (~CGuiObject deletes them)")
+EU4CP_GAME_FIELD(CGestureRecognizer_Fingers, "std::vector of the fingers a gesture tracks")
+EU4CP_GAME_FIELD(CGestureRecognizer_Observers, "std::vector<CGestureObserver*> of a gesture's observers")

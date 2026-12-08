@@ -187,3 +187,4 @@ EU4CP_LINUX_FN(CEU3GraphicalMap_ReSetupPorts, "_ZN16CEU3GraphicalMap12ReSetupPor
 EU4CP_LINUX_FN(CCountry_AddTemporaryModifier, "_ZN8CCountry20AddTemporaryModifierEPK15CStaticModifieribbPK9CDisasterbb")
 EU4CP_LINUX_FN(UpdateCenterOfTradeGlobalModifier, "_Z33UpdateCenterOfTradeGlobalModifierR8CCountry")
 EU4CP_LINUX_FN(CGraphicalModifier_DeletingDestructor, "_ZN18CGraphicalModifierD0Ev")
+EU4CP_LINUX_FN(CInstantTextBox_Destructor, "_ZN15CInstantTextBoxD2Ev")

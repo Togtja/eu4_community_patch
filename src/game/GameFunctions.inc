@@ -174,3 +174,4 @@ EU4CP_GAME_FN(CEU3GraphicalMap_ReSetupPorts, "void CEU3GraphicalMap::ReSetupPort
 EU4CP_GAME_FN(CCountry_AddTemporaryModifier, "void CCountry::AddTemporaryModifier(CStaticModifier const*, int, bool, bool, CDisaster const*, bool, bool)")
 EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier, "void UpdateCenterOfTradeGlobalModifier(CCountry&) (only its address range is used)")
 EU4CP_GAME_FN(CGraphicalModifier_DeletingDestructor, "CGraphicalModifier::~CGraphicalModifier() [deleting]")
+EU4CP_GAME_FN(CInstantTextBox_Destructor, "CInstantTextBox::~CInstantTextBox() [base]")
