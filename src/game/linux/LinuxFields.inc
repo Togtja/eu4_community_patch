@@ -158,3 +158,18 @@ EU4CP_LINUX_FIELD(CEstate_TemporaryValues2, 0x70)
 // CLeader::GetUnit: mov 0x50(%rdi); ~CLeader: tag at +0x68, used if its top byte (shr $0x38) is set
 EU4CP_LINUX_FIELD(CLeader_Unit, 0x50)
 EU4CP_LINUX_FIELD(CLeader_TagValid, 0x6f)
+// ~CRebelFaction: lists at +0xe0 (units), +0x148 (leaders), +0x160 (revolt provinces), CArray<int> +0x110, flag +0x180
+EU4CP_LINUX_FIELD(CRebelFaction_Units, 0xe0)
+EU4CP_LINUX_FIELD(CRebelFaction_Leaders, 0x148)
+EU4CP_LINUX_FIELD(CRebelFaction_RevoltProvinces, 0x160)
+EU4CP_LINUX_FIELD(CRebelFaction_Occupied, 0x110)
+EU4CP_LINUX_FIELD(CRebelFaction_InDelete, 0x180)
+// CReferenceObject::Destroy: cmpb $0,0x14(%rdi); the ID's type at +0xc, set to 0xfffe
+EU4CP_LINUX_FIELD(CReferenceObject_IdType, 0xc)
+EU4CP_LINUX_FIELD(CReferenceObject_Registered, 0x14)
+// CAIKing::UpdateArmyBases appends new CAIArmy* to +0xc48; CAIKing::KillMe appends to +0xac0;
+// CAIAgent::DestroySubAgent: children list +0x30, owner compared at +0x28
+EU4CP_LINUX_FIELD(CAIKing_ArmyAgents, 0xc48)
+EU4CP_LINUX_FIELD(CAIKing_KillList, 0xac0)
+EU4CP_LINUX_FIELD(CAIAgent_Owner, 0x28)
+EU4CP_LINUX_FIELD(CAIAgent_Children, 0x30)

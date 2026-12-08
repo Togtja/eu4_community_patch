@@ -45,13 +45,31 @@
 // and deletes each plain CLeader (exact vtable; the null leader and anything else are left) through its own deleting
 // destructor, after clearing the two links that destructor would follow into the gone world: its unit (+0x50) and the
 // valid flag of its country tag (+0x6f), so it only frees its strings and its ID. Same idea as Hamweard's.
-// (Rebel factions are not freed: a faction's destructor would delete its leaders, so those must go first if they are.)
+//
+// Rebel factions (CRebelFaction, type 0x32; 0.52 MB per exit, about 1,300). The old game state's clear destroys
+// their IDs (type set to 0xFFFE, the registered byte +0x14 left set) and deletes none. Their destructor reaches into
+// the world: it deletes the units of its unit list, takes each leader of its leader list from its country and deletes
+// it, gives its occupied provinces back, recalculates revolts, and (unless its being-deleted flag is set) leaves its
+// home country and supporter. So the patch notes type 0x32 (exact vtable) as RecreateInstance starts, drops any one
+// destroyed by anyone, and after DestroyDatabase, for each whose ID the game destroyed: frees the nodes of its three
+// lists (units +0xe0, leaders +0x148, revolt provinces +0x160; the leaders themselves go with the leaders above),
+// empties its occupied provinces (+0x110: end = begin), sets being-deleted (+0x180), clears the registered byte so
+// ~CReferenceObject does not index the ID tables with 0xFFFE, and deletes it. Same idea as Hamweard's.
+//
+// The AI's army agents (CAIArmy, 0xbe0 bytes; 1.21 MB per exit, about 400). A king (CAIKing) holds them only in its
+// army agent list (+0xc48) and, once cancelled, its kill list (+0xac0); ~CAIKing frees both lists' nodes and never
+// the agents. Kings die in the old game state's teardown (inside RecreateInstance), after the units are deleted (a
+// unit's deletion detaches it from its agent). So there, as a king is deleted, the patch copies those agents, lets the
+// king die, and deletes each one through its own destructor - only an agent whose vtable is exactly CAIArmy's, whose
+// owner (+0x28) is that king, and that is not one of the king's child agents (+0x30), which the agent base destructor
+// deletes itself. Same idea as Hamweard's.
 //
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
 #include <cstdint>
 #include <new>
+#include <cstring>
 #include <unordered_set>
 #include <vector>
 
@@ -105,13 +123,55 @@ struct ResetWindow {
   }
 };
 
+// AI army agents.
+DestructorFn g_kingDelete = nullptr;
+const void* g_aiArmyVtable = nullptr;
+int32_t g_kingArmyAgents = 0, g_kingKillList = 0, g_agentOwner = 0, g_agentChildren = 0;
+bool g_inRecreate = false;
+uint64_t g_agentsFreed = 0, g_agentsKept = 0;
+
+template <class F>
+void ForEachInList(char* list, F&& f) {  // CList: head at +0; a node's element at +0, next at +0x10
+  for (char* node = *reinterpret_cast<char**>(list); node; node = *reinterpret_cast<char**>(node + 0x10))
+    f(*reinterpret_cast<void**>(node));
+}
+
+void KingDeleteDetour(void* kingObject) {
+  if (!g_inRecreate) return g_kingDelete(kingObject);
+  auto* king = static_cast<char*>(kingObject);
+  std::unordered_set<void*> children, seen;
+  ForEachInList(king + g_agentChildren, [&](void* a) { children.insert(a); });
+  std::vector<void*> agents;
+  auto take = [&](void* agent) {
+    if (!agent || !seen.insert(agent).second) return;
+    if (children.count(agent) || *static_cast<const void* const*>(agent) != g_aiArmyVtable ||
+        *reinterpret_cast<void**>(static_cast<char*>(agent) + g_agentOwner) != kingObject) {
+      ++g_agentsKept;
+      return;
+    }
+    agents.push_back(agent);
+  };
+  ForEachInList(king + g_kingArmyAgents, take);
+  ForEachInList(king + g_kingKillList, take);
+  g_kingDelete(kingObject);
+  using DeleteFn = void (*)(void*);
+  for (void* agent : agents) (*static_cast<DeleteFn* const*>(agent))[1](agent);
+  g_agentsFreed += agents.size();
+}
+
 void DeleteNotedCharacters();
 void DeleteOldLeaders();
+void DeleteOldFactions();
+
+void NoteOldFactions();
 
 void RecreateGameStateDetour() {
+  NoteOldFactions();
   {
     ResetWindow window;
+    g_inRecreate = true;
     g_recreateGameState();
+    g_inRecreate = false;
   }
   g_gameStateGone = true;
 }
@@ -123,6 +183,7 @@ void DestroyHistoryDetour(void* database) {
   }
   if (g_gameStateGone) {
     DeleteNotedCharacters();
+    DeleteOldFactions();
     DeleteOldLeaders();
   }
   g_gameStateGone = false;
@@ -172,16 +233,66 @@ using GetAllOfTypeFn = void (*)(unsigned type, void* array);
 GetAllOfTypeFn g_getAllOfType = nullptr;
 uint64_t g_leadersFreed = 0, g_leadersOther = 0;
 
-void DeleteOldLeaders() {
+std::vector<void*> AllOfType(unsigned type) {
   struct Array {  // CArray<CReferenceObject*>: begin, end, capacity
     void** begin = nullptr;
     void** end = nullptr;
     void** capacity = nullptr;
   } array;
-  g_getAllOfType(0x31, &array);
-  std::vector<void*> leaders(array.begin, array.end);
+  g_getAllOfType(type, &array);
+  std::vector<void*> objects(array.begin, array.end);
   if (array.begin) ::operator delete(array.begin);
-  for (void* leader : leaders) {
+  return objects;
+}
+
+// Rebel factions.
+const void* g_factionVtable = nullptr;
+int32_t g_factionLists[3] = {}, g_factionOccupied = 0, g_factionInDelete = 0, g_idType = 0, g_idRegistered = 0;
+DestructorFn g_factionDestructor = nullptr;
+std::unordered_set<void*> g_factions;  // noted as RecreateInstance starts, not yet destroyed
+uint64_t g_factionsFreed = 0, g_factionsKept = 0;
+
+void FactionDestructorDetour(void* faction) {
+  if (!g_factions.empty()) g_factions.erase(faction);
+  g_factionDestructor(faction);
+}
+
+void NoteOldFactions() {
+  g_factions.clear();
+  for (void* faction : AllOfType(0x32))
+    if (*static_cast<const void* const*>(faction) == g_factionVtable) g_factions.insert(faction);
+}
+
+void DeleteOldFactions() {
+  std::vector<void*> noted(g_factions.begin(), g_factions.end());
+  for (void* object : noted) {
+    if (!g_factions.count(object)) continue;
+    auto* faction = static_cast<char*>(object);
+    if (*reinterpret_cast<uint32_t*>(faction + g_idType) != 0xfffe) {  // the game did not destroy its ID: keep it
+      ++g_factionsKept;
+      continue;
+    }
+    for (int32_t list : g_factionLists) {  // CList: head, tail, count; a node's next at +0x10
+      char* node = *reinterpret_cast<char**>(faction + list);
+      while (node) {
+        char* next = *reinterpret_cast<char**>(node + 0x10);
+        ::operator delete(node);
+        node = next;
+      }
+      std::memset(faction + list, 0, 0x14);
+    }
+    std::memcpy(faction + g_factionOccupied + 8, faction + g_factionOccupied, 8);
+    faction[g_factionInDelete] = 1;
+    faction[g_idRegistered] = 0;
+    using DeleteFn = void (*)(void*);
+    (*reinterpret_cast<DeleteFn* const*>(faction))[1](faction);
+    ++g_factionsFreed;
+  }
+  g_factions.clear();
+}
+
+void DeleteOldLeaders() {
+  for (void* leader : AllOfType(0x31)) {
     if (*static_cast<const void* const*>(leader) != g_leaderVtable) {
       ++g_leadersOther;
       continue;
@@ -265,6 +376,23 @@ bool Install(PatchContext& ctx) {
   g_leaderUnit = g.Offset(GameField::CLeader_Unit);
   g_leaderTagValid = g.Offset(GameField::CLeader_TagValid);
   g_getAllOfType = reinterpret_cast<GetAllOfTypeFn>(g.Get(GameFn::CReferenceObject_GetAllOfType));
+  g_factionVtable = static_cast<const char*>(g.Get(GameVar::CRebelFaction_vtable)) + 0x10;
+  g_factionLists[0] = g.Offset(GameField::CRebelFaction_Units);
+  g_factionLists[1] = g.Offset(GameField::CRebelFaction_Leaders);
+  g_factionLists[2] = g.Offset(GameField::CRebelFaction_RevoltProvinces);
+  g_factionOccupied = g.Offset(GameField::CRebelFaction_Occupied);
+  g_factionInDelete = g.Offset(GameField::CRebelFaction_InDelete);
+  g_idType = g.Offset(GameField::CReferenceObject_IdType);
+  g_idRegistered = g.Offset(GameField::CReferenceObject_Registered);
+  g_aiArmyVtable = static_cast<const char*>(g.Get(GameVar::CAIArmy_vtable)) + 0x10;
+  g_kingArmyAgents = g.Offset(GameField::CAIKing_ArmyAgents);
+  g_kingKillList = g.Offset(GameField::CAIKing_KillList);
+  g_agentOwner = g.Offset(GameField::CAIAgent_Owner);
+  g_agentChildren = g.Offset(GameField::CAIAgent_Children);
+  ctx.hooks.Add(g.Get(GameFn::CAIKing_DeletingDestructor), &KingDeleteDetour, &g_kingDelete,
+                "CAIKing::~CAIKing");
+  ctx.hooks.Add(g.Get(GameFn::CRebelFaction_Destructor), &FactionDestructorDetour, &g_factionDestructor,
+                "CRebelFaction::~CRebelFaction");
   g_characterVtables[0] = static_cast<const char*>(g.Get(GameVar::CMonarch_vtable)) + 0x10;
   g_characterVtables[1] = static_cast<const char*>(g.Get(GameVar::CHeir_vtable)) + 0x10;
   g_characterVtables[2] = static_cast<const char*>(g.Get(GameVar::CForeignHeir_vtable)) + 0x10;
@@ -284,9 +412,11 @@ bool Install(PatchContext& ctx) {
 
 void Report() {
   log::Info(
-      "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} leaders freed "
-      "({} other objects of the leader type kept)",
-      g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_leadersFreed, g_leadersOther);
+      "fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters, {} rebel factions, "
+      "{} leaders, {} AI army agents freed ({} factions with a live ID, {} other objects of the leader type, {} other "
+      "agents kept)",
+      g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed, g_factionsFreed, g_leadersFreed,
+      g_agentsFreed, g_factionsKept, g_leadersOther, g_agentsKept);
 }
 
 }  // namespace eu4cp::fix_reset_leaks

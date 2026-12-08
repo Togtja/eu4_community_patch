@@ -164,3 +164,5 @@ EU4CP_GAME_FN(CMonarch_Destructor, "CMonarch::~CMonarch() (base object; CHeir, C
 EU4CP_GAME_FN(CEstateValue_DeletingDestructor, "CEstateValue::~CEstateValue() [deleting]")
 EU4CP_GAME_FN(CCountry_Clear, "void CCountry::Clear() - empties a country (each one at the world reset, and a country that dies)")
 EU4CP_GAME_FN(CReferenceObject_GetAllOfType, "static void CReferenceObject::GetAllOfType(unsigned type, CArray<CReferenceObject*>&)")
+EU4CP_GAME_FN(CRebelFaction_Destructor, "CRebelFaction::~CRebelFaction() (base object)")
+EU4CP_GAME_FN(CAIKing_DeletingDestructor, "CAIKing::~CAIKing() [deleting]")
