@@ -9,6 +9,15 @@
 // at +0x1080; every other use reads or writes it in place and the country's destructor never frees it (0.73 MB per
 // exit). The patch frees it at the start of ~CCountry (D1 and D2 are one function), with delete[] as it was made.
 //
+// Estates' running influence and loyalty changes. Each estate (CCountry +0x2198: std::vector<CEstate>, 0xc8 each)
+// keeps them as CEstateValue objects in two std::vector<CEstateValue*> (+0x58 and +0x70) and deletes one when it runs
+// out (UpdateInfluenceAndLoyaltyLevels), but ~CEstate frees only the vectors (0.20 MB per exit). CEstate's copy
+// constructor copies the pointers (std::vector<CEstate> growth, the estates view's pie chart), so ~CEstate cannot
+// delete them; the country's own estates are the owners, and a country is never copied and destroyed only by
+// ~CCountryDataBase; CCountry::Clear (each country at the reset and at a save's load, and a country that dies)
+// empties the estates first. So the patch deletes them (CEstateValue's deleting destructor) at the start of
+// CCountry::Clear and of ~CCountry, and empties the lists.
+//
 // Battles of a war's history. Each battle in a war's history (a save's wars and previous wars, history/wars) is a
 // CBattleResultChange entry holding a CBattleResult (operator new(0x138)) at +0x38. The entry's deleting destructor
 // (~CHistoryEntry, then delete) never deletes it, and the war's own list of battles frees only the list: 1.78 MB per
@@ -45,6 +54,28 @@ using DestructorFn = void (*)(void* object);
 DestructorFn g_countryDestructor = nullptr;
 int32_t g_ideaTableOffset = 0;
 std::atomic<uint64_t> g_ideaTables{0};
+int32_t g_estatesOffset = 0, g_estateSize = 0, g_estateValueLists[2] = {};
+DestructorFn g_estateValueDelete = nullptr;
+std::atomic<uint64_t> g_estateValues{0};
+
+void DeleteEstateValues(char* country) {
+  char* begin = *reinterpret_cast<char**>(country + g_estatesOffset);
+  char* end = *reinterpret_cast<char**>(country + g_estatesOffset + 8);
+  uint64_t n = 0;
+  for (char* estate = begin; estate && estate < end; estate += g_estateSize) {
+    for (int32_t list : g_estateValueLists) {
+      void**& first = *reinterpret_cast<void***>(estate + list);
+      void**& last = *reinterpret_cast<void***>(estate + list + 8);
+      for (void** p = first; p && p != last; ++p)
+        if (*p) {
+          g_estateValueDelete(*p);
+          ++n;
+        }
+      last = first;
+    }
+  }
+  if (n) g_estateValues.fetch_add(n, std::memory_order_relaxed);
+}
 
 // The reset's windows (main thread only).
 int g_resetDepth = 0;
@@ -148,7 +179,16 @@ void BattleChangeDeleteDetour(void* entry) {
   g_battleChangeDelete(entry);
 }
 
+using CountryFn = void (*)(void* country);
+CountryFn g_countryClear = nullptr;
+
+void CountryClearDetour(void* country) {
+  DeleteEstateValues(static_cast<char*>(country));
+  g_countryClear(country);
+}
+
 void CountryDestructorDetour(void* country) {
+  DeleteEstateValues(static_cast<char*>(country));
   auto*& table = *reinterpret_cast<bool**>(static_cast<char*>(country) + g_ideaTableOffset);
   if (table) {
     delete[] table;
@@ -163,6 +203,12 @@ void CountryDestructorDetour(void* country) {
 bool Install(PatchContext& ctx) {
   const auto& g = ctx.game;
   g_ideaTableOffset = g.Offset(GameField::CCountry_IdeaGroupTable);
+  g_estatesOffset = g.Offset(GameField::CCountry_Estates);
+  g_estateSize = g.Offset(GameField::CEstate_Size);
+  g_estateValueLists[0] = g.Offset(GameField::CEstate_TemporaryValues1);
+  g_estateValueLists[1] = g.Offset(GameField::CEstate_TemporaryValues2);
+  g_estateValueDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CEstateValue_DeletingDestructor));
+  ctx.hooks.Add(g.Get(GameFn::CCountry_Clear), &CountryClearDetour, &g_countryClear, "CCountry::Clear");
   ctx.hooks.Add(g.Get(GameFn::CCountry_Destructor), &CountryDestructorDetour, &g_countryDestructor,
                 "CCountry::~CCountry");
   g_battleOffset = g.Offset(GameField::CBattleResultChange_Battle);
@@ -190,8 +236,8 @@ bool Install(PatchContext& ctx) {
 }
 
 void Report() {
-  log::Info("fix_reset_leaks: {} idea group tables, {} battles, {} history characters freed", g_ideaTables.load(),
-            g_battles, g_charactersFreed);
+  log::Info("fix_reset_leaks: {} idea group tables, {} estate values, {} battles, {} history characters freed",
+            g_ideaTables.load(), g_estateValues.load(), g_battles, g_charactersFreed);
 }
 
 }  // namespace eu4cp::fix_reset_leaks

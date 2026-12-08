@@ -161,3 +161,5 @@ EU4CP_GAME_FN(CMonarchChange_DeletingDestructor, "CMonarchChange::~CMonarchChang
 EU4CP_GAME_FN(CHeirChange_DeletingDestructor, "CHeirChange::~CHeirChange() [deleting]")
 EU4CP_GAME_FN(CQueenChange_DeletingDestructor, "CQueenChange::~CQueenChange() [deleting]")
 EU4CP_GAME_FN(CMonarch_Destructor, "CMonarch::~CMonarch() (base object; CHeir, CForeignHeir and CQueen end here)")
+EU4CP_GAME_FN(CEstateValue_DeletingDestructor, "CEstateValue::~CEstateValue() [deleting]")
+EU4CP_GAME_FN(CCountry_Clear, "void CCountry::Clear() - empties a country (each one at the world reset, and a country that dies)")

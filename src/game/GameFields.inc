@@ -148,3 +148,7 @@ EU4CP_GAME_FIELD(UpdateMultiplayerButton_AvailabilityReturn, "code offset in CFr
 EU4CP_GAME_FIELD(CCountry_IdeaGroupTable, "bool* CCountry: the idea group table (operator new[] in BuildIdeaGroupCache), never freed by the game")
 EU4CP_GAME_FIELD(CBattleResultChange_Battle, "CBattleResult* CBattleResultChange (a war history entry): the battle it read (ReadMember)")
 EU4CP_GAME_FIELD(CMonarchChange_Character, "CMonarch* of a CMonarchChange, CHeirChange or CQueenChange history entry (the character it read)")
+EU4CP_GAME_FIELD(CCountry_Estates, "std::vector<CEstate> CCountry (CCountry::AccessEstates)")
+EU4CP_GAME_FIELD(CEstate_Size, "sizeof(CEstate)")
+EU4CP_GAME_FIELD(CEstate_TemporaryValues1, "std::vector<CEstateValue*> CEstate: one of the two lists of running influence and loyalty changes")
+EU4CP_GAME_FIELD(CEstate_TemporaryValues2, "std::vector<CEstateValue*> CEstate: the other list of running influence and loyalty changes")
