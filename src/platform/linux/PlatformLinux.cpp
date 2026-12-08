@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <regex>
+#include <fstream>
 #include <system_error>
 
 #include "platform/Platform.h"
@@ -31,18 +34,59 @@ std::filesystem::path ModuleDirectory() {
   return std::filesystem::current_path();
 }
 
-std::filesystem::path DataDirectory() {
-  // The game's user folder, as in launcher-settings.json: $LINUX_DATA_HOME/Paradox Interactive/Europa Universalis IV
-  std::filesystem::path base;
-  if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) base = xdg;
-  else if (const char* home = std::getenv("HOME"); home && *home) base = std::filesystem::path(home) / ".local/share";
-  if (!base.empty()) {
-    const auto dir = base / "Paradox Interactive" / "Europa Universalis IV" / "eu4cp";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    if (std::filesystem::is_directory(dir, ec)) return dir;
+namespace {
+
+// $LINUX_DATA_HOME as the game reads it: XDG_DATA_HOME, else ~/.local/share.
+std::filesystem::path LinuxDataHome() {
+  if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return xdg;
+  if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".local/share";
+  return {};
+}
+
+// The game's user folder: -userdir=<folder> on its command line, else "gameDataPath" in the launcher-settings.json
+// next to the executable (Steam: ".../Europa Universalis IV", GOG: ".../Europa Universalis IV GOG"), else the Steam one.
+std::filesystem::path GameUserDirectory() {
+  if (std::ifstream cmdline("/proc/self/cmdline", std::ios::binary); cmdline) {
+    std::string arg;
+    while (std::getline(cmdline, arg, '\0'))
+      if (arg.rfind("-userdir=", 0) == 0 && arg.size() > 9) return arg.substr(9);
   }
-  return ModuleDirectory();
+  const auto home = LinuxDataHome();
+  std::error_code ec;
+  const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+  if (!ec) {
+    if (std::ifstream settings(exe.parent_path() / "launcher-settings.json"); settings) {
+      const std::string text((std::istreambuf_iterator<char>(settings)), std::istreambuf_iterator<char>());
+      const std::regex key(R"re("gameDataPath"\s*:\s*"([^"]+)")re");
+      if (std::smatch m; std::regex_search(text, m, key)) {
+        std::string path = m[1];
+        if (const auto at = path.find("$LINUX_DATA_HOME"); at != std::string::npos) {
+          if (home.empty()) return {};
+          path.replace(at, 16, home.string());
+        }
+        if (!path.empty() && path[0] == '/') return path;
+      }
+    }
+  }
+  if (home.empty()) return {};
+  return home / "Paradox Interactive" / "Europa Universalis IV";
+}
+
+}  // namespace
+
+std::filesystem::path DataDirectory() {
+  // <the game's user folder>/eu4cp, so two games with their own folders (Steam and GOG, or -userdir) keep their own
+  // settings, log and test files.
+  static const std::filesystem::path cached = [] {
+    if (const auto user = GameUserDirectory(); !user.empty()) {
+      const auto dir = user / "eu4cp";
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      if (std::filesystem::is_directory(dir, ec)) return dir;
+    }
+    return ModuleDirectory();
+  }();
+  return cached;
 }
 
 bool PatchCode(void* address, const void* bytes, size_t size) {
