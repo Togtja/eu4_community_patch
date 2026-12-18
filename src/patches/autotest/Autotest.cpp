@@ -15,6 +15,8 @@
 //   console = ...     a console command run when the run starts, through the game's CConsoleCmdManager::Execute
 //   menu_after = 10   first run this many days, then exit to the main menu (CInGameIdler::EndGame) and have the menu
 //                     continue the same save (g_bContinue, as -continuelastsave); `days` then run in that second game
+//   desync_after = D  after D days, change one country's prestige in this game only (not sent to the others): a
+//                     multiplayer test then must report the out of sync (tools/mp_test.sh --desync)
 //   menu_cycles = 1   how many times to do that (each game runs menu_after days, the last one `days`)
 //   save = <file>     the save in "save games" (for menu_after: continue_game.json is pointed at it again)
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
@@ -25,6 +27,7 @@
 // every player that goes out of sync (CClientWentOOSCommand::Execute); the result is "oos" when anyone did.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -110,7 +113,9 @@ std::string* g_save    = nullptr; // save = (file name in "save games")
 bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/autotest.sh)
 std::string* g_saveAs  = nullptr; // save_as =
 long g_menuAfter       = 0;       // menu_after =
-long g_menuCycles      = 1;       // menu_cycles =
+long g_desyncAfter     = 0;       // desync_after =
+bool g_desynced        = false;
+long g_menuCycles      = 1; // menu_cycles =
 long g_menuDone        = 0;
 const void* g_oldIdler = nullptr; // the game's idler before the exit to menu (it runs Idle once more)
 
@@ -143,6 +148,24 @@ bool Guest() {
     return g_role && *g_role == "guest";
 }
 
+// desync_after: France's prestige one point away from what the other games have.
+using GetTagFn        = uint64_t (*)(void* db, const char* name, bool);
+GetTagFn g_getTag     = nullptr;
+void** g_countryDb    = nullptr;
+size_t g_countriesOff = 0, g_prestigeOff = 0;
+void Desync() {
+    const uint64_t tag = g_getTag(*g_countryDb, "FRA", false);
+    const auto index   = int16_t(tag >> 32);
+    auto* country =
+        index >= 0 ? (*reinterpret_cast<uint8_t***>(static_cast<uint8_t*>(*g_countryDb) + g_countriesOff))[index] : nullptr;
+    if (!country)
+        return log::Error("autotest: desync: no France");
+    auto& prestige    = *reinterpret_cast<int32_t*>(country + g_prestigeOff); // fixed point, x1000, -100..100
+    const int32_t was = prestige;
+    prestige += prestige < 99000 ? 1000 : -1000;
+    log::Info("autotest: desync: France's prestige {:.3f} -> {:.3f} in this game only", was / 1000.0, prestige / 1000.0);
+}
+
 double Since(Clock::time_point t) {
     return std::chrono::duration<double>(Clock::now() - t).count();
 }
@@ -168,9 +191,8 @@ void QuitWhenAllowed() {
 void Finish(std::string outcome, std::string detail) {
     g_phase = Phase::Done;
     if (g_role) {
-        detail += "; " + std::to_string(g_checksumDays.load()) + " days checksum-compared, " +
-                  std::to_string(g_syncChecks.load()) + " in-sync reports, " + std::to_string(g_outOfSync.load()) +
-                  " out of sync";
+        detail += "; " + std::to_string(g_checksumDays.load()) + " days checksummed, " + std::to_string(g_syncChecks.load()) +
+                  " in-sync reports, " + std::to_string(g_outOfSync.load()) + " out of sync";
         if (g_outOfSync.load() > 0 && outcome == "ok")
             outcome = "oos";
     }
@@ -240,6 +262,8 @@ void IdleDetour(void* idler, bool arg) {
         }
         if (Since(g_firstIdle) < double(g_settle))
             return;
+        if (g_role && !ui::Done()) // a multiplayer game starts through its menus (the host's Start in the lobby)
+            return;
         if (!Guest()) {
             g_setSpeed(*g_gameState, 4); // 0-based: speed 5
             if (gameSpeed && g_isPaused(gameSpeed))
@@ -278,6 +302,10 @@ void IdleDetour(void* idler, bool arg) {
 
     // Running.
     const int done = today - g_startDay;
+    if (g_desyncAfter > 0 && !g_desynced && done >= g_desyncAfter) {
+        g_desynced = true;
+        Desync();
+    }
     if (g_menuAfter > 0 && g_menuDone < g_menuCycles && done >= g_menuAfter) {
         ++g_menuDone;
         long rssPages = 0;
@@ -505,14 +533,44 @@ using MakeSyncCheckFn           = void (*)(void* handler, const void* checksums)
 using WeWentOosFn               = void (*)(void* handler, const char* what);
 MakeSyncCheckFn g_makeSyncCheck = nullptr;
 WeWentOosFn g_weWentOos         = nullptr;
+// Each day, right after its tick (CDailyTickCommand::Execute, run by every player at the same point of the day), the
+// game state's 140 sync checksums (CalcChecksums, what the game's own check uses) go to autotest_sync.txt as "date v0 … v139":
+// tools/mp_test.sh compares the players' files, and so names the first day that differs, also when the game's own
+// check (MakeSyncCheck, active only after the host's Start in the in-game lobby: CIngameLobby::GameStarted) says nothing.
+using CalcChecksumsFn           = void (*)(const void* gameState, void* checksums);
+using DailyTickFn               = void (*)(const void* command);
+CalcChecksumsFn g_calcChecksums = nullptr;
+DailyTickFn g_dailyTick         = nullptr;
+const void* g_checksumVtable    = nullptr;
+std::ofstream* g_syncFile       = nullptr;
+constexpr size_t kChecksumParts = 140; // what COOSHandler::MakeSyncCheck sizes its own vector to
+
+void DailyTickDetour(const void* command) {
+    g_dailyTick(command);
+    if (!g_role || !*g_gameState)
+        return;
+    struct Part {
+        const void* vtable;
+        int32_t seed;
+        int32_t value;
+    };
+    static_assert(sizeof(Part) == 16);
+    std::vector<Part> parts(kChecksumParts, Part{g_checksumVtable, 0x165, 0}); // as CBasicChecksum's constructor
+    g_calcChecksums(*g_gameState, &parts);
+    const int date = *reinterpret_cast<const int*>(static_cast<const uint8_t*>(*g_gameState) + g_dateOffset);
+    *g_syncFile << date;
+    for (const Part& part : parts)
+        *g_syncFile << ' ' << part.value;
+    *g_syncFile << '\n';
+    g_syncFile->flush();
+    g_checksumDays.fetch_add(1);
+}
 
 // The host's checksums are a std::vector of 16-byte CBasicChecksum; the game compares them only when there are as many
 // as its own (140), and otherwise returns without a word.
 void MakeSyncCheckDetour(void* handler, const void* checksums) {
     const auto* v      = static_cast<const char* const*>(checksums);
     const size_t parts = size_t(v[1] - v[0]) / 16;
-    if (parts > 0)
-        g_checksumDays.fetch_add(1);
     static bool logged = false;
     if (!logged) {
         logged = true;
@@ -555,6 +613,8 @@ bool ReadRequest(const std::filesystem::path& file) {
             g_settle = value;
         if (key == "menu_after" && value > 0)
             g_menuAfter = value;
+        if (key == "desync_after" && value > 0)
+            g_desyncAfter = value;
         if (key == "menu_cycles" && value > 0)
             g_menuCycles = value;
         if (key == "search_continue")
@@ -633,6 +693,15 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         g_endGame  = reinterpret_cast<EndGameFn>(g.Get(GameFn::CInGameIdler_EndGame));
         g_continue = g.As<bool>(GameVar::g_bContinue);
     }
+    if (g_desyncAfter > 0) {
+        if (!g.Has(GameFn::CCountryDataBase_GetTag) || !g.Has(GameVar::CCountryDataBase_pInstance) ||
+            !g.Has(GameField::CCountry_Prestige))
+            return log::Error("autotest: desync not available; no autotest");
+        g_getTag       = reinterpret_cast<GetTagFn>(g.Get(GameFn::CCountryDataBase_GetTag));
+        g_countryDb    = g.As<void*>(GameVar::CCountryDataBase_pInstance);
+        g_countriesOff = size_t(g.Offset(GameField::CCountryDataBase_Countries));
+        g_prestigeOff  = size_t(g.Offset(GameField::CCountry_Prestige));
+    }
     if (g_saveAs) {
         if (!g.Has(GameFn::EU4SaveGameHelper_HandleLocalSave))
             return log::Error("autotest: cannot save; no autotest");
@@ -706,6 +775,12 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
                    &SyncExecuteDetour,
                    &g_syncExecute,
                    "CCheckSyncResponseCommand::Execute");
+        if (g.Has(GameFn::CalcChecksums) && g.Has(GameFn::CDailyTickCommand_Execute) && g.Has(GameVar::CBasicChecksum_vtable)) {
+            g_calcChecksums  = reinterpret_cast<CalcChecksumsFn>(g.Get(GameFn::CalcChecksums));
+            g_checksumVtable = static_cast<const char*>(g.Get(GameVar::CBasicChecksum_vtable)) + 0x10;
+            g_syncFile       = new std::ofstream(*g_dir / "autotest_sync.txt", std::ios::trunc);
+            hooks->Add(g.Get(GameFn::CDailyTickCommand_Execute), &DailyTickDetour, &g_dailyTick, "CDailyTickCommand::Execute");
+        }
         if (g.Has(GameFn::COOSHandler_MakeSyncCheck) && g.Has(GameFn::COOSHandler_WeWentOOS)) {
             hooks->Add(g.Get(GameFn::COOSHandler_MakeSyncCheck),
                        &MakeSyncCheckDetour,

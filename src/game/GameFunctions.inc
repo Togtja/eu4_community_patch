@@ -258,3 +258,6 @@ EU4CP_GAME_FN(CEU4Application_SetNewContinueSave, "void CEU4Application::SetNewC
 EU4CP_GAME_FN(CEU4Application_FindContinueSave, "void CEU4Application::FindContinueSave() - the newest save")
 EU4CP_GAME_FN(CBasicSaveInfo_Clear, "void CBasicSaveInfo::Clear()")
 EU4CP_GAME_FN(CSaveHeaderInfo_Clear, "void CSaveHeaderInfo::Clear()")
+EU4CP_GAME_FN(CalcChecksums,
+              "void CalcChecksums<CBasicChecksum>(const CGameState*, CArray<CBasicChecksum>&) - the day's 140 sync checksums")
+EU4CP_GAME_FN(CDailyTickCommand_Execute, "void CDailyTickCommand::Execute() const - a day's tick, run by every player")

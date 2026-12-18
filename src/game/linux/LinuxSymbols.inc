@@ -237,3 +237,6 @@ EU4CP_LINUX_FN(CEU4Application_SetNewContinueSave, "_ZN15CEU4Application18SetNew
 EU4CP_LINUX_FN(CEU4Application_FindContinueSave, "_ZN15CEU4Application16FindContinueSaveEv")
 EU4CP_LINUX_FN(CBasicSaveInfo_Clear, "_ZN14CBasicSaveInfo5ClearEv")
 EU4CP_LINUX_FN(CSaveHeaderInfo_Clear, "_ZN15CSaveHeaderInfo5ClearEv")
+EU4CP_LINUX_FN(CalcChecksums, "_Z13CalcChecksumsI14CBasicChecksumEvPK10CGameStateR6CArrayIT_E")
+EU4CP_LINUX_FN(CDailyTickCommand_Execute, "_ZNK17CDailyTickCommand7ExecuteEv")
+EU4CP_LINUX_VAR(CBasicChecksum_vtable, "_ZTV14CBasicChecksum")

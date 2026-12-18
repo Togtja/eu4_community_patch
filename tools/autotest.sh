@@ -17,6 +17,8 @@
 # --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
 # --ui "step; step" drives the game's menus instead of continuing the save (src/patches/autotest/UiDriver.cpp), e.g.
 # to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed);
+# --desync-after D: after D days this game changes one value the others do not (France's prestige): a multiplayer
+# test must then report the out of sync.
 # --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by
 # date (the newest save); the save is made the newest first.
 # --quit-when FILE keeps the game running after the result until FILE exists (a host waiting for its guest).
@@ -55,6 +57,7 @@ while true; do
     --role) ROLE="$2"; shift 2 ;;
     --quit-when) QUIT_WHEN="$2"; shift 2 ;;
     --search-continue) SEARCH_CONTINUE=1; shift ;;
+    --desync-after) DESYNC_AFTER="$2"; shift 2 ;;
     --args) read -r -a GAME_ARGS <<< "$2"; shift 2 ;;
     *) break ;;
   esac
@@ -121,6 +124,7 @@ printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$SCENARIO" ] && printf 'scenario = %s\n' "$SCENARIO" >> "$D/autotest.ini"
 [ -n "$CONSOLE" ] && printf 'console = %s\n' "$CONSOLE" >> "$D/autotest.ini"
 [ -n "$MENU_AFTER" ] && printf 'menu_after = %s\n' "$MENU_AFTER" >> "$D/autotest.ini"
+[ -n "${DESYNC_AFTER:-}" ] && printf 'desync_after = %s\n' "$DESYNC_AFTER" >> "$D/autotest.ini"
 [ -n "$MENU_CYCLES" ] && printf 'menu_cycles = %s\n' "$MENU_CYCLES" >> "$D/autotest.ini"
 [ -n "$SAVE_AS" ] && printf 'save_as = %s\n' "$SAVE_AS" >> "$D/autotest.ini"
 [ -n "$UI" ] && printf 'ui = %s\n' "$UI" >> "$D/autotest.ini"
