@@ -13,12 +13,12 @@ namespace eu4cp {
 namespace {
 
 struct LinuxFn {
-  GameFn fn;
-  const char* symbol;
+    GameFn fn;
+    const char* symbol;
 };
 struct LinuxVar {
-  GameVar var;
-  const char* symbol;
+    GameVar var;
+    const char* symbol;
 };
 
 #define EU4CP_LINUX_VAR(id, symbol)
@@ -38,8 +38,8 @@ constexpr LinuxVar kVariables[] = {
 #undef EU4CP_LINUX_FN
 
 struct LinuxField {
-  GameField field;
-  int32_t offset;
+    GameField field;
+    int32_t offset;
 };
 constexpr LinuxField kFields[] = {
 #define EU4CP_LINUX_FIELD(id, offset) {GameField::id, offset},
@@ -49,72 +49,82 @@ constexpr LinuxField kFields[] = {
 
 // Load bias of the main executable: 0 for the non-PIE EU4 build, kept for safety.
 uintptr_t MainLoadBias() {
-  uintptr_t bias = 0;
-  dl_iterate_phdr(
-      [](dl_phdr_info* info, size_t, void* out) {
-        *static_cast<uintptr_t*>(out) = info->dlpi_addr;
-        return 1;  // the first entry is the main program
-      },
-      &bias);
-  return bias;
+    uintptr_t bias = 0;
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, size_t, void* out) {
+            *static_cast<uintptr_t*>(out) = info->dlpi_addr;
+            return 1; // the first entry is the main program
+        },
+        &bias);
+    return bias;
 }
 
-}  // namespace
+} // namespace
 
 size_t ResolveBinding(GameBinding& binding) {
-  std::vector<std::string_view> wanted;
-  for (const auto& f : kFunctions) wanted.emplace_back(f.symbol);
-  for (const auto& v : kVariables) wanted.emplace_back(v.symbol);
+    std::vector<std::string_view> wanted;
+    for (const auto& f : kFunctions)
+        wanted.emplace_back(f.symbol);
+    for (const auto& v : kVariables)
+        wanted.emplace_back(v.symbol);
 
-  std::unordered_map<std::string, platform::linux_elf::Symbol> found;
-  std::string error;
-  if (!platform::linux_elf::FindSymbols(platform::GameExecutable(), wanted, found, error)) {
-    log::Error("binding: {}", error);
-    return 0;
-  }
-
-  const uintptr_t bias = MainLoadBias();
-  size_t resolved = 0;
-  for (const auto& f : kFunctions) {
-    auto it = found.find(f.symbol);
-    if (it == found.end() || !it->second.isFunction) {
-      log::Warn("binding: function {} ({}) not found", GameFnId(f.fn), GameFnSignature(f.fn));
-      continue;
+    std::unordered_map<std::string, platform::linux_elf::Symbol> found;
+    std::string error;
+    if (!platform::linux_elf::FindSymbols(platform::GameExecutable(), wanted, found, error)) {
+        log::Error("binding: {}", error);
+        return 0;
     }
-    binding.functions[size_t(f.fn)] = reinterpret_cast<void*>(bias + it->second.value);
-    ++resolved;
-  }
-  for (const auto& v : kVariables) {
-    auto it = found.find(v.symbol);
-    if (it == found.end() || it->second.isFunction) {
-      log::Warn("binding: variable {} ({}) not found", GameVarId(v.var), GameVarDeclaration(v.var));
-      continue;
-    }
-    if (it->second.size != GameVarSize(v.var)) {
-      log::Warn("binding: variable {} is {} bytes, expected {}; not used", GameVarId(v.var), it->second.size,
-                GameVarSize(v.var));
-      continue;
-    }
-    binding.variables[size_t(v.var)] = reinterpret_cast<void*>(bias + it->second.value);
-    ++resolved;
-  }
 
-  for (const auto& f : kFields) binding.fields[size_t(f.field)] = f.offset;
-  for (size_t i = 0; i < size_t(GameField::Count); ++i)
-    if (binding.fields[i] < 0) log::Warn("binding: field {} has no Linux offset", GameFieldId(GameField(i)));
+    const uintptr_t bias = MainLoadBias();
+    size_t resolved      = 0;
+    for (const auto& f : kFunctions) {
+        auto it = found.find(f.symbol);
+        if (it == found.end() || !it->second.isFunction) {
+            log::Warn("binding: function {} ({}) not found", GameFnId(f.fn), GameFnSignature(f.fn));
+            continue;
+        }
+        binding.functions[size_t(f.fn)] = reinterpret_cast<void*>(bias + it->second.value);
+        ++resolved;
+    }
+    for (const auto& v : kVariables) {
+        auto it = found.find(v.symbol);
+        if (it == found.end() || it->second.isFunction) {
+            log::Warn("binding: variable {} ({}) not found", GameVarId(v.var), GameVarDeclaration(v.var));
+            continue;
+        }
+        if (it->second.size != GameVarSize(v.var)) {
+            log::Warn("binding: variable {} is {} bytes, expected {}; not used",
+                      GameVarId(v.var),
+                      it->second.size,
+                      GameVarSize(v.var));
+            continue;
+        }
+        binding.variables[size_t(v.var)] = reinterpret_cast<void*>(bias + it->second.value);
+        ++resolved;
+    }
 
-  // An id without a Linux row stays unresolved; report it so the table cannot silently fall behind.
-  for (size_t i = 0; i < size_t(GameFn::Count); ++i) {
-    bool mapped = false;
-    for (const auto& f : kFunctions) mapped |= size_t(f.fn) == i;
-    if (!mapped) log::Warn("binding: function {} has no Linux symbol", GameFnId(GameFn(i)));
-  }
-  for (size_t i = 0; i < size_t(GameVar::Count); ++i) {
-    bool mapped = false;
-    for (const auto& v : kVariables) mapped |= size_t(v.var) == i;
-    if (!mapped) log::Warn("binding: variable {} has no Linux symbol", GameVarId(GameVar(i)));
-  }
-  return resolved;
+    for (const auto& f : kFields)
+        binding.fields[size_t(f.field)] = f.offset;
+    for (size_t i = 0; i < size_t(GameField::Count); ++i)
+        if (binding.fields[i] < 0)
+            log::Warn("binding: field {} has no Linux offset", GameFieldId(GameField(i)));
+
+    // An id without a Linux row stays unresolved; report it so the table cannot silently fall behind.
+    for (size_t i = 0; i < size_t(GameFn::Count); ++i) {
+        bool mapped = false;
+        for (const auto& f : kFunctions)
+            mapped |= size_t(f.fn) == i;
+        if (!mapped)
+            log::Warn("binding: function {} has no Linux symbol", GameFnId(GameFn(i)));
+    }
+    for (size_t i = 0; i < size_t(GameVar::Count); ++i) {
+        bool mapped = false;
+        for (const auto& v : kVariables)
+            mapped |= size_t(v.var) == i;
+        if (!mapped)
+            log::Warn("binding: variable {} has no Linux symbol", GameVarId(GameVar(i)));
+    }
+    return resolved;
 }
 
-}  // namespace eu4cp
+} // namespace eu4cp

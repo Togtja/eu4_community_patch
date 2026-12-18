@@ -14,40 +14,40 @@ namespace eu4cp {
 
 // How a patch relates to the simulation; decides when it may run in multiplayer (see PLAN.md).
 enum class PatchClass {
-  Diagnostic,  // observes only (measurement)
-  Local,       // same game results as vanilla; allowed in MP
-  Simulation,  // changes game results or their timing; MP only when every peer runs the same setting
-  HostPace,    // changes pacing at speed 5; off in MP
+    Diagnostic, // observes only (measurement)
+    Local,      // same game results as vanilla; allowed in MP
+    Simulation, // changes game results or their timing; MP only when every peer runs the same setting
+    HostPace,   // changes pacing at speed 5; off in MP
 };
 
 const char* PatchClassName(PatchClass cls);
 
 struct PatchContext {
-  const GameBinding& game;
-  const Config& config;
-  HookSet& hooks;  // add hooks here; the runtime installs them after Install() returns true
-  std::filesystem::path dataDir;  // where the patch may write its own files (platform::DataDirectory())
-  std::filesystem::path gameDir;  // the game's install folder (read-only)
-  // Simulation and host-pace patches: their detours must act only while gate->active (see core/Session.h); null for
-  // the other classes.
-  const session::Gate* gate = nullptr;
+    const GameBinding& game;
+    const Config& config;
+    HookSet& hooks;                // add hooks here; the runtime installs them after Install() returns true
+    std::filesystem::path dataDir; // where the patch may write its own files (platform::DataDirectory())
+    std::filesystem::path gameDir; // the game's install folder (read-only)
+    // Simulation and host-pace patches: their detours must act only while gate->active (see core/Session.h); null for
+    // the other classes.
+    const session::Gate* gate = nullptr;
 };
 
 struct PatchDef {
-  const char* key = nullptr;          // setting name (id: [patches] key) and log name
-  const char* topic = "performance";  // the eu4cp.ini section it is written in (see DeclareSettings in Runtime.cpp)
-  const char* description = nullptr;  // ini comment
-  PatchClass cls = PatchClass::Local;
-  bool defaultOn = false;
-  // A bug fix (Simulation class): written under [fixes]; defaultOn applies to its single-player switch and to its
-  // multiplayer.<patch> switch (which acts only with multiplayer = 1, where every player has the same settings).
-  bool bugFix = false;
-  std::span<const GameFn> needs = {};       // game functions that must resolve, else the patch stays off
-  std::span<const GameVar> needsVars = {};  // game variables that must resolve, else the patch stays off
-  std::span<const GameField> needsFields = {};  // field offsets that must be known, else the patch stays off
-  void (*declareOptions)(Config&) = nullptr;  // optional: options declared in section `key`, written as key.option
-  bool (*install)(PatchContext&) = nullptr;
-  void (*report)() = nullptr;  // optional: log a summary (called at the main menu, see ReportInstalledPatches)
+    const char* key         = nullptr;       // setting name (id: [patches] key) and log name
+    const char* topic       = "performance"; // the eu4cp.ini section it is written in (see DeclareSettings in Runtime.cpp)
+    const char* description = nullptr;       // ini comment
+    PatchClass cls          = PatchClass::Local;
+    bool defaultOn          = false;
+    // A bug fix (Simulation class): written under [fixes]; defaultOn applies to its single-player switch and to its
+    // multiplayer.<patch> switch (which acts only with multiplayer = 1, where every player has the same settings).
+    bool bugFix = false;
+    std::span<const GameFn> needs;             // game functions that must resolve, else the patch stays off
+    std::span<const GameVar> needsVars;        // game variables that must resolve, else the patch stays off
+    std::span<const GameField> needsFields;    // field offsets that must be known, else the patch stays off
+    void (*declareOptions)(Config&) = nullptr; // optional: options declared in section `key`, written as key.option
+    bool (*install)(PatchContext&)  = nullptr;
+    void (*report)()                = nullptr; // optional: log a summary (called at the main menu, see ReportInstalledPatches)
 };
 
 // Logs the summary of every installed patch that has one. Called by measure when the main menu is first shown.
@@ -56,7 +56,7 @@ void ReportInstalledPatches();
 namespace autotest {
 // Installs the self-driving benchmark when <dataDir>/autotest.ini exists (see Autotest.cpp); deletes that file.
 void InstallIfRequested(const GameBinding& game, const std::filesystem::path& dataDir);
-}  // namespace autotest
+} // namespace autotest
 
 std::span<const PatchDef> AllPatches();
 
@@ -65,79 +65,79 @@ namespace save_compress {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace save_compress
+} // namespace save_compress
 namespace save_numbers {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace save_numbers
+} // namespace save_numbers
 namespace measure {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
-}  // namespace measure
+} // namespace measure
 namespace modifiers_fast {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace modifiers_fast
+} // namespace modifiers_fast
 namespace frame_interval {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace frame_interval
+} // namespace frame_interval
 namespace music_parallel {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace music_parallel
+} // namespace music_parallel
 namespace trigger_ranks {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace trigger_ranks
+} // namespace trigger_ranks
 namespace diplomacy_change_monthly {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace diplomacy_change_monthly
+} // namespace diplomacy_change_monthly
 namespace monthly_skip_dead_tags {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace monthly_skip_dead_tags
+} // namespace monthly_skip_dead_tags
 namespace estates_monthly_validity {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace estates_monthly_validity
+} // namespace estates_monthly_validity
 namespace fix_support_independence_crash {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace fix_support_independence_crash
+} // namespace fix_support_independence_crash
 namespace fix_reset_leaks {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace fix_reset_leaks
+} // namespace fix_reset_leaks
 namespace fix_subject_modifier_leak {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace fix_subject_modifier_leak
+} // namespace fix_subject_modifier_leak
 namespace tradition_refresh {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace tradition_refresh
+} // namespace tradition_refresh
 namespace settings_menu {
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace settings_menu
+} // namespace settings_menu
 
 namespace menu_no_restart {
 bool Install(PatchContext& ctx);
-}  // namespace menu_no_restart
+} // namespace menu_no_restart
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
-}  // namespace menu_intro
+} // namespace menu_intro
 namespace zip_libdeflate {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
 void Report();
-}  // namespace zip_libdeflate
+} // namespace zip_libdeflate
 
-}  // namespace eu4cp
+} // namespace eu4cp

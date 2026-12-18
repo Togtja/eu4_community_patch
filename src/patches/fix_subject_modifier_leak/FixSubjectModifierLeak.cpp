@@ -29,49 +29,55 @@
 namespace eu4cp::fix_subject_modifier_leak {
 namespace {
 
-using DestructorFn = void (*)(void* modifiers);
-DestructorFn g_destructor = nullptr;
-int32_t g_vectorOffset = 0;
-const void* g_staticModifierVtable = nullptr;  // vtable for CStaticModifier + 0x10 (the object's vtable pointer)
+using DestructorFn                 = void (*)(void* modifiers);
+DestructorFn g_destructor          = nullptr;
+int32_t g_vectorOffset             = 0;
+const void* g_staticModifierVtable = nullptr; // vtable for CStaticModifier + 0x10 (the object's vtable pointer)
 std::atomic<uint64_t> g_freed{0};
 std::atomic<uint64_t> g_skipped{0};
 
 void DestructorDetour(void* modifiers) {
-  auto* base = static_cast<char*>(modifiers);
-  void** begin = *reinterpret_cast<void***>(base + g_vectorOffset);
-  void** end = *reinterpret_cast<void***>(base + g_vectorOffset + 8);
-  uint64_t freed = 0, skipped = 0;
-  for (void** p = begin; p && p != end; ++p) {
-    void* modifier = *p;
-    if (!modifier) continue;
-    if (*static_cast<const void* const*>(modifier) != g_staticModifierVtable) {
-      ++skipped;
-      continue;
+    auto* base     = static_cast<char*>(modifiers);
+    void** begin   = *reinterpret_cast<void***>(base + g_vectorOffset);
+    void** end     = *reinterpret_cast<void***>(base + g_vectorOffset + 8);
+    uint64_t freed = 0, skipped = 0;
+    for (void** p = begin; p && p != end; ++p) {
+        void* modifier = *p;
+        if (!modifier)
+            continue;
+        if (*static_cast<const void* const*>(modifier) != g_staticModifierVtable) {
+            ++skipped;
+            continue;
+        }
+        *p             = nullptr;
+        using DeleteFn = void (*)(void*);
+        (*static_cast<DeleteFn* const*>(modifier))[1](modifier); // ~CStaticModifier() [deleting]
+        ++freed;
     }
-    *p = nullptr;
-    using DeleteFn = void (*)(void*);
-    (*static_cast<DeleteFn* const*>(modifier))[1](modifier);  // ~CStaticModifier() [deleting]
-    ++freed;
-  }
-  if (freed) g_freed.fetch_add(freed, std::memory_order_relaxed);
-  if (skipped) g_skipped.fetch_add(skipped, std::memory_order_relaxed);
-  g_destructor(modifiers);
+    if (freed)
+        g_freed.fetch_add(freed, std::memory_order_relaxed);
+    if (skipped)
+        g_skipped.fetch_add(skipped, std::memory_order_relaxed);
+    g_destructor(modifiers);
 }
 
-}  // namespace
+} // namespace
 
 bool Install(PatchContext& ctx) {
-  const auto& g = ctx.game;
-  g_vectorOffset = g.Offset(GameField::CCountryModifiers_SubjectModifiers);
-  g_staticModifierVtable = static_cast<const char*>(g.Get(GameVar::CStaticModifier_vtable)) + 0x10;
-  ctx.hooks.Add(g.Get(GameFn::CCountryModifiers_Destructor), &DestructorDetour, &g_destructor,
-                "CCountryModifiers::~CCountryModifiers");
-  return ctx.hooks.Ok();
+    const auto& g          = ctx.game;
+    g_vectorOffset         = g.Offset(GameField::CCountryModifiers_SubjectModifiers);
+    g_staticModifierVtable = static_cast<const char*>(g.Get(GameVar::CStaticModifier_vtable)) + 0x10;
+    ctx.hooks.Add(g.Get(GameFn::CCountryModifiers_Destructor),
+                  &DestructorDetour,
+                  &g_destructor,
+                  "CCountryModifiers::~CCountryModifiers");
+    return ctx.hooks.Ok();
 }
 
 void Report() {
-  log::Info("fix_subject_modifier_leak: {} subject modifiers freed so far ({} with an unexpected type left alone)",
-            g_freed.load(), g_skipped.load());
+    log::Info("fix_subject_modifier_leak: {} subject modifiers freed so far ({} with an unexpected type left alone)",
+              g_freed.load(),
+              g_skipped.load());
 }
 
-}  // namespace eu4cp::fix_subject_modifier_leak
+} // namespace eu4cp::fix_subject_modifier_leak

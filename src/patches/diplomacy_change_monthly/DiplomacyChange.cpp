@@ -25,57 +25,68 @@
 namespace eu4cp::diplomacy_change_monthly {
 namespace {
 
-using CheckFn = void (*)(void* country);
-using DayFn = int (*)(const void* date);
-CheckFn g_check = nullptr;
-DayFn g_dayOfMonth = nullptr;
-void** g_gameState = nullptr;  // &CCurrentGameState::_pInstance
+using CheckFn       = void (*)(void* country);
+using DayFn         = int (*)(const void* date);
+CheckFn g_check     = nullptr;
+DayFn g_dayOfMonth  = nullptr;
+void** g_gameState  = nullptr; // &CCurrentGameState::_pInstance
 size_t g_dateOffset = 0, g_loaderOffset = 0;
 const session::Gate* g_gate = nullptr;
 std::atomic<uint64_t> g_ran{0}, g_skipped{0};
 
 bool MustRun() {
-  if (!g_gate->active.load(std::memory_order_relaxed)) return true;
-  const auto* gs = static_cast<const uint8_t*>(*g_gameState);
-  if (!gs) return true;
-  if (*reinterpret_cast<void* const*>(gs + g_loaderOffset) != nullptr) return true;  // a save is loading
-  return g_dayOfMonth(gs + g_dateOffset) == 1;
+    if (!g_gate->active.load(std::memory_order_relaxed))
+        return true;
+    const auto* gs = static_cast<const uint8_t*>(*g_gameState);
+    if (!gs)
+        return true;
+    if (*reinterpret_cast<void* const*>(gs + g_loaderOffset) != nullptr)
+        return true; // a save is loading
+    return g_dayOfMonth(gs + g_dateOffset) == 1;
 }
 
 void Report(uint64_t ran, uint64_t skipped);
 
 void CheckDetour(void* country) {
-  if (MustRun()) {
-    g_check(country);
-    g_ran.fetch_add(1, std::memory_order_relaxed);
-  } else {
-    // Once, after a while in a game: the counts show the day check works (about 1 run in 30).
-    if (g_skipped.fetch_add(1, std::memory_order_relaxed) + 1 == 200000) Report(g_ran.load(), 200000);
-  }
+    if (MustRun()) {
+        g_check(country);
+        g_ran.fetch_add(1, std::memory_order_relaxed);
+    }
+    else {
+        // Once, after a while in a game: the counts show the day check works (about 1 run in 30).
+        if (g_skipped.fetch_add(1, std::memory_order_relaxed) + 1 == 200000)
+            Report(g_ran.load(), 200000);
+    }
 }
 
 void Report(uint64_t ran, uint64_t skipped) {
-  log::Info("diplomacy_change_monthly: {} country sweeps run, {} skipped ({:.0f}%)", ran, skipped,
-            100.0 * double(skipped) / double(ran + skipped));
+    log::Info("diplomacy_change_monthly: {} country sweeps run, {} skipped ({:.0f}%)",
+              ran,
+              skipped,
+              100.0 * double(skipped) / double(ran + skipped));
 }
 
-}  // namespace
+} // namespace
 
 bool Install(PatchContext& ctx) {
-  const GameBinding& g = ctx.game;
-  if (!ctx.gate) return false;
-  g_gate = ctx.gate;
-  g_dayOfMonth = reinterpret_cast<DayFn>(g.Get(GameFn::CGregorianDate_GetDayOfMonth));
-  g_gameState = g.As<void*>(GameVar::CCurrentGameState_pInstance);
-  g_dateOffset = size_t(g.Offset(GameField::CGameState_Date));
-  g_loaderOffset = size_t(g.Offset(GameField::CGameState_Loader));
-  ctx.hooks.Add(g.Get(GameFn::CCountry_CheckDiplomacyChange), &CheckDetour, &g_check,
-                "CCountry::DailyUpdateSerialCheckDiplomacyChange");
-  return ctx.hooks.Ok();
+    const GameBinding& g = ctx.game;
+    if (!ctx.gate)
+        return false;
+    g_gate         = ctx.gate;
+    g_dayOfMonth   = reinterpret_cast<DayFn>(g.Get(GameFn::CGregorianDate_GetDayOfMonth));
+    g_gameState    = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_dateOffset   = size_t(g.Offset(GameField::CGameState_Date));
+    g_loaderOffset = size_t(g.Offset(GameField::CGameState_Loader));
+    ctx.hooks.Add(g.Get(GameFn::CCountry_CheckDiplomacyChange),
+                  &CheckDetour,
+                  &g_check,
+                  "CCountry::DailyUpdateSerialCheckDiplomacyChange");
+    return ctx.hooks.Ok();
 }
 
 void Report() {
-  if (g_ran.load() + g_skipped.load()) Report(g_ran.load(), g_skipped.load());
+    if (g_ran.load() + g_skipped.load())
+        Report(g_ran.load(), g_skipped.load());
 }
 
-}  // namespace eu4cp::diplomacy_change_monthly
+} // namespace eu4cp::diplomacy_change_monthly

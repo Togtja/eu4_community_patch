@@ -5,14 +5,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "core/Config.h"
-#include "core/Session.h"
 #include "core/Hook.h"
+#include "core/Session.h"
 #include "core/Sha256.h"
 #include "core/Version.h"
 #include "game/GameBinding.h"
@@ -23,275 +23,284 @@ namespace fs = std::filesystem;
 using namespace eu4cp;
 
 static int g_failures = 0;
-#define CHECK(cond)                                                     \
-  do {                                                                  \
-    if (!(cond)) {                                                      \
-      std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-      ++g_failures;                                                     \
-    }                                                                   \
-  } while (0)
+#define CHECK(cond)                                                                                                              \
+    do {                                                                                                                         \
+        if (!static_cast<bool>(cond)) {                                                                                          \
+            std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                                 \
+            ++g_failures;                                                                                                        \
+        }                                                                                                                        \
+    } while (0)
 
 static std::string HexOf(const std::string& s) {
-  Sha256 sha;
-  sha.Update(s.data(), s.size());
-  return Sha256::Hex(sha.Final());
+    Sha256 sha;
+    sha.Update(s.data(), s.size());
+    return Sha256::Hex(sha.Final());
 }
 
 static void TestSha256() {
-  CHECK(HexOf("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-  CHECK(HexOf("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  CHECK(HexOf("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
-        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
-  // Feeding in odd-sized pieces must give the same digest as one call.
-  const std::string million(1000000, 'a');
-  Sha256 sha;
-  for (size_t i = 0; i < million.size(); i += 777) sha.Update(million.data() + i, std::min<size_t>(777, million.size() - i));
-  CHECK(Sha256::Hex(sha.Final()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    CHECK(HexOf("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    CHECK(HexOf("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    CHECK(HexOf("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+          "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    // Feeding in odd-sized pieces must give the same digest as one call.
+    const std::string million(1000000, 'a');
+    Sha256 sha;
+    for (size_t i = 0; i < million.size(); i += 777)
+        sha.Update(million.data() + i, std::min<size_t>(777, million.size() - i));
+    CHECK(Sha256::Hex(sha.Final()) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
 static std::string ReadText(const fs::path& file) {
-  std::ifstream in(file, std::ios::binary);
-  std::stringstream ss;
-  ss << in.rdbuf();
-  return ss.str();
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 // The settings of a small eu4cp: a switch per patch in its topic section, options right after it.
 static void DeclareTestSettings(Config& c, bool withNewOption) {
-  c.DescribeSection("general", "");
-  c.DescribeSection("startup", "loading");
-  c.DescribeSection("diagnostics", "checks");
-  c.Declare("general", "enabled", "1", "master switch");
-  c.Declare("patches", "measure", "0", "measurement");
-  c.Place("patches", "measure", "diagnostics", "measure");
-  c.Declare("measure", "pause_gap", "1.0", "gap");
-  c.PlaceSection("measure", "diagnostics", "measure.");
-  c.Declare("patches", "music_parallel", "1", "music");
-  c.Place("patches", "music_parallel", "startup", "music_parallel");
-  c.Declare("music_parallel", "verify", "0", "check");
-  if (withNewOption) c.Declare("music_parallel", "workers", "4", "threads");
-  c.PlaceSection("music_parallel", "startup", "music_parallel.");
+    c.DescribeSection("general", "");
+    c.DescribeSection("startup", "loading");
+    c.DescribeSection("diagnostics", "checks");
+    c.Declare("general", "enabled", "1", "master switch");
+    c.Declare("patches", "measure", "0", "measurement");
+    c.Place("patches", "measure", "diagnostics", "measure");
+    c.Declare("measure", "pause_gap", "1.0", "gap");
+    c.PlaceSection("measure", "diagnostics", "measure.");
+    c.Declare("patches", "music_parallel", "1", "music");
+    c.Place("patches", "music_parallel", "startup", "music_parallel");
+    c.Declare("music_parallel", "verify", "0", "check");
+    if (withNewOption)
+        c.Declare("music_parallel", "workers", "4", "threads");
+    c.PlaceSection("music_parallel", "startup", "music_parallel.");
 }
 
 static void TestConfig() {
-  const fs::path file = fs::temp_directory_path() / "eu4cp_test_config.ini";
-  fs::remove(file);
-  // A new file: topic sections in described order, each patch followed by its options.
-  {
-    Config c;
-    DeclareTestSettings(c, false);
-    CHECK(c.LoadAndWrite(file));
-    CHECK(c.GetBool("general", "enabled") && !c.GetBool("patches", "measure"));
-    const std::string text = ReadText(file);
-    CHECK(text.find("[startup]\n; loading\n\n; music\nmusic_parallel = 1\n; check\nmusic_parallel.verify = 0\n") !=
-          std::string::npos);
-    CHECK(text.find("[startup]") < text.find("[diagnostics]"));
-    CHECK(text.find("[patches]") == std::string::npos && text.find("[measure]") == std::string::npos);
-  }
-  // The user changes values (any case); a new version adds an option: values kept, option added after its patch.
-  {
-    std::string text = ReadText(file);
-    text.replace(text.find("measure = 0"), 11, "Measure = yes ; mine");
-    text.replace(text.find("measure.pause_gap = 1.0"), 23, "measure.pause_gap = 2.5");
-    std::ofstream(file, std::ios::trunc) << text;
-    Config c;
-    DeclareTestSettings(c, true);
-    CHECK(c.LoadAndWrite(file));
-    CHECK(c.GetBool("patches", "measure"));
-    CHECK(c.GetDouble("measure", "pause_gap") == 2.5);
-    CHECK(c.GetInt("music_parallel", "workers") == 4);
-    const std::string after = ReadText(file);
-    CHECK(after.find("measure = yes\n") != std::string::npos);
-    CHECK(after.find("music_parallel.verify = 0\n; threads\nmusic_parallel.workers = 4\n") != std::string::npos);
-    // Loading again writes nothing new: the layout is stable.
-    Config again;
-    DeclareTestSettings(again, true);
-    CHECK(again.LoadAndWrite(file));
-    CHECK(ReadText(file) == after);
-  }
-  // The 0.1 layout ([patches] repeated, one section per patch's options) moves over with its values; a setting this
-  // version does not know is kept as a comment.
-  {
-    std::ofstream(file, std::ios::trunc) << "[general]\nenabled = 1\n[patches]\nmeasure = 1\n[measure]\npause_gap = 3\n"
-                                            "[patches]\nmusic_parallel = 0\n[music_parallel]\nverify = 1\n"
-                                            "[patches]\nold_patch = 1\n";
-    Config c;
-    DeclareTestSettings(c, false);
-    CHECK(c.LoadAndWrite(file));
-    CHECK(c.GetBool("patches", "measure") && c.GetDouble("measure", "pause_gap") == 3.0);
-    CHECK(!c.GetBool("patches", "music_parallel") && c.GetBool("music_parallel", "verify"));
-    const std::string text = ReadText(file);
-    CHECK(text.find("music_parallel = 0\n") != std::string::npos && text.find("measure.pause_gap = 3\n") != std::string::npos);
-    CHECK(text.find("; [patches] old_patch = 1\n") != std::string::npos);
-    CHECK(text.find("[patches]\n") == std::string::npos);
-  }
-  // A patch that moves to another topic keeps the user's value.
-  {
-    std::ofstream(file, std::ios::trunc) << "[performance]\nmusic_parallel = 0\n";
-    Config c;
-    DeclareTestSettings(c, false);
-    CHECK(c.LoadAndWrite(file));
-    CHECK(!c.GetBool("patches", "music_parallel"));
-    CHECK(ReadText(file).find("[performance]") == std::string::npos);
-  }
-  fs::remove(file);
+    const fs::path file = fs::temp_directory_path() / "eu4cp_test_config.ini";
+    fs::remove(file);
+    // A new file: topic sections in described order, each patch followed by its options.
+    {
+        Config c;
+        DeclareTestSettings(c, false);
+        CHECK(c.LoadAndWrite(file));
+        CHECK(c.GetBool("general", "enabled") && !c.GetBool("patches", "measure"));
+        const std::string text = ReadText(file);
+        CHECK(text.find("[startup]\n; loading\n\n; music\nmusic_parallel = 1\n; check\nmusic_parallel.verify = 0\n") !=
+              std::string::npos);
+        CHECK(text.find("[startup]") < text.find("[diagnostics]"));
+        CHECK(text.find("[patches]") == std::string::npos && text.find("[measure]") == std::string::npos);
+    }
+    // The user changes values (any case); a new version adds an option: values kept, option added after its patch.
+    {
+        std::string text = ReadText(file);
+        text.replace(text.find("measure = 0"), 11, "Measure = yes ; mine");
+        text.replace(text.find("measure.pause_gap = 1.0"), 23, "measure.pause_gap = 2.5");
+        std::ofstream(file, std::ios::trunc) << text;
+        Config c;
+        DeclareTestSettings(c, true);
+        CHECK(c.LoadAndWrite(file));
+        CHECK(c.GetBool("patches", "measure"));
+        CHECK(c.GetDouble("measure", "pause_gap") == 2.5);
+        CHECK(c.GetInt("music_parallel", "workers") == 4);
+        const std::string after = ReadText(file);
+        CHECK(after.find("measure = yes\n") != std::string::npos);
+        CHECK(after.find("music_parallel.verify = 0\n; threads\nmusic_parallel.workers = 4\n") != std::string::npos);
+        // Loading again writes nothing new: the layout is stable.
+        Config again;
+        DeclareTestSettings(again, true);
+        CHECK(again.LoadAndWrite(file));
+        CHECK(ReadText(file) == after);
+    }
+    // The 0.1 layout ([patches] repeated, one section per patch's options) moves over with its values; a setting this
+    // version does not know is kept as a comment.
+    {
+        std::ofstream(file, std::ios::trunc) << "[general]\nenabled = 1\n[patches]\nmeasure = 1\n[measure]\npause_gap = 3\n"
+                                                "[patches]\nmusic_parallel = 0\n[music_parallel]\nverify = 1\n"
+                                                "[patches]\nold_patch = 1\n";
+        Config c;
+        DeclareTestSettings(c, false);
+        CHECK(c.LoadAndWrite(file));
+        CHECK(c.GetBool("patches", "measure") && c.GetDouble("measure", "pause_gap") == 3.0);
+        CHECK(!c.GetBool("patches", "music_parallel") && c.GetBool("music_parallel", "verify"));
+        const std::string text = ReadText(file);
+        CHECK(text.find("music_parallel = 0\n") != std::string::npos &&
+              text.find("measure.pause_gap = 3\n") != std::string::npos);
+        CHECK(text.find("; [patches] old_patch = 1\n") != std::string::npos);
+        CHECK(text.find("[patches]\n") == std::string::npos);
+    }
+    // A patch that moves to another topic keeps the user's value.
+    {
+        std::ofstream(file, std::ios::trunc) << "[performance]\nmusic_parallel = 0\n";
+        Config c;
+        DeclareTestSettings(c, false);
+        CHECK(c.LoadAndWrite(file));
+        CHECK(!c.GetBool("patches", "music_parallel"));
+        CHECK(ReadText(file).find("[performance]") == std::string::npos);
+    }
+    fs::remove(file);
 }
 
 // The rule for simulation patches: single player by their own switch; multiplayer only with multiplayer = 1, their
 // multiplayer switch and a passed handshake; never outside a game.
 static void TestSessionGates() {
-  using session::GateOpen;
-  using K = session::Kind;
-  for (bool single : {false, true})
-    for (bool multi : {false, true})
-      for (bool mode : {false, true})
-        for (bool hs : {false, true}) {
-          CHECK(GateOpen(K::None, single, multi, mode, hs) == false);
-          CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
-          CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
-        }
-  using session::FingerprintText;
-  CHECK(FingerprintText("0.1.0", {"b", "a"}) == FingerprintText("0.1.0", {"a", "b"}));  // order does not matter
-  CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.0", {"a", "b"}));
-  CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.1", {"a"}));
-  CHECK(FingerprintText("0.1.0", {}) != FingerprintText("0.1.0", {""}));
+    using session::GateOpen;
+    using K = session::Kind;
+    for (bool single : {false, true})
+        for (bool multi : {false, true})
+            for (bool mode : {false, true})
+                for (bool hs : {false, true}) {
+                    CHECK(GateOpen(K::None, single, multi, mode, hs) == false);
+                    CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
+                    CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
+                }
+    using session::FingerprintText;
+    CHECK(FingerprintText("0.1.0", {"b", "a"}) == FingerprintText("0.1.0", {"a", "b"})); // order does not matter
+    CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.0", {"a", "b"}));
+    CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.1", {"a"}));
+    CHECK(FingerprintText("0.1.0", {}) != FingerprintText("0.1.0", {""}));
 }
 
 // A function the hook test detours. noinline + an observable side effect so the call is not folded away.
 static volatile int g_sink = 0;
-__attribute__((noinline)) int HookTarget(int x) {
-  g_sink = x;
-  return x * 2 + g_sink - x;
+static __attribute__((noinline)) int HookTarget(int x) {
+    g_sink = x;
+    return x * 2 + g_sink - x;
 }
 static int (*g_hookOriginal)(int) = nullptr;
-static int HookDetour(int x) { return g_hookOriginal(x) + 1000; }
+static int HookDetour(int x) {
+    return g_hookOriginal(x) + 1000;
+}
 
 static void TestHook() {
-  int (*volatile call)(int) = &HookTarget;  // call through a pointer the compiler cannot see through
-  CHECK(call(5) == 10);
-  auto* hooks = new HookSet();  // installed hooks live for the process, like in the game
-  CHECK(hooks->Add(reinterpret_cast<void*>(&HookTarget), &HookDetour, &g_hookOriginal, "HookTarget"));
-  CHECK(hooks->Install());
-  CHECK(call(5) == 1010);
-  CHECK(g_hookOriginal(5) == 10);
+    int (*volatile call)(int) = &HookTarget; // call through a pointer the compiler cannot see through
+    CHECK(call(5) == 10);
+    auto* hooks = new HookSet(); // installed hooks live for the process, like in the game
+    CHECK(hooks->Add(reinterpret_cast<void*>(&HookTarget), &HookDetour, &g_hookOriginal, "HookTarget"));
+    CHECK(hooks->Install());
+    CHECK(call(5) == 1010);
+    CHECK(g_hookOriginal(5) == 10);
 
-  HookSet missing;
-  CHECK(!missing.AddRaw(nullptr, reinterpret_cast<void*>(&HookDetour), reinterpret_cast<void**>(&g_hookOriginal),
-                        "null"));
-  CHECK(!missing.Install());
+    HookSet missing;
+    CHECK(!missing.AddRaw(nullptr, reinterpret_cast<void*>(&HookDetour), reinterpret_cast<void**>(&g_hookOriginal), "null"));
+    CHECK(!missing.Install());
 }
 
 static void TestGameBinary(const fs::path& gameDir) {
-  const fs::path exe = gameDir / "eu4";
-  if (!fs::exists(exe)) {
-    std::printf("skip: no %s\n", exe.c_str());
-    return;
-  }
-  // Every Linux symbol of the binding table must exist in the shipped executable.
-  std::vector<std::string_view> wanted;
+    const fs::path exe = gameDir / "eu4";
+    if (!fs::exists(exe)) {
+        std::printf("skip: no %s\n", exe.c_str());
+        return;
+    }
+    // Every Linux symbol of the binding table must exist in the shipped executable.
+    std::vector<std::string_view> wanted;
 #define EU4CP_LINUX_FN(id, mangled) wanted.emplace_back(mangled);
 #define EU4CP_LINUX_VAR(id, mangled) wanted.emplace_back(mangled);
 #include "game/linux/LinuxSymbols.inc"
 #undef EU4CP_LINUX_FN
 #undef EU4CP_LINUX_VAR
-  CHECK(wanted.size() == size_t(GameFn::Count) + size_t(GameVar::Count));
-  std::unordered_map<std::string, platform::linux_elf::Symbol> found;
-  std::string error;
-  CHECK(platform::linux_elf::FindSymbols(exe, wanted, found, error));
-  for (auto name : wanted) {
-    const bool ok = found.count(std::string(name)) && found[std::string(name)].value != 0;
-    if (!ok) std::fprintf(stderr, "missing symbol %.*s\n", int(name.size()), name.data());
-    CHECK(ok);
-  }
-  if (found.count("_ZN10CGameState11DailyUpdateEv")) {
-    CHECK(found["_ZN10CGameState11DailyUpdateEv"].value == 0x13d9e04);
-    CHECK(found["_ZN10CGameState11DailyUpdateEv"].isFunction);
-  }
-  if (found.count("gGameSpeedRenderInterval")) {
-    CHECK(!found["gGameSpeedRenderInterval"].isFunction);
-    CHECK(found["gGameSpeedRenderInterval"].size == GameVarSize(GameVar::gGameSpeedRenderInterval));
-  }
+    CHECK(wanted.size() == size_t(GameFn::Count) + size_t(GameVar::Count));
+    std::unordered_map<std::string, platform::linux_elf::Symbol> found;
+    std::string error;
+    CHECK(platform::linux_elf::FindSymbols(exe, wanted, found, error));
+    for (auto name : wanted) {
+        const bool ok = found.contains(std::string(name)) && found[std::string(name)].value != 0;
+        if (!ok)
+            std::fprintf(stderr, "missing symbol %.*s\n", int(name.size()), name.data());
+        CHECK(ok);
+    }
+    if (found.contains("_ZN10CGameState11DailyUpdateEv")) {
+        CHECK(found["_ZN10CGameState11DailyUpdateEv"].value == 0x13d9e04);
+        CHECK(found["_ZN10CGameState11DailyUpdateEv"].isFunction);
+    }
+    if (found.contains("gGameSpeedRenderInterval")) {
+        CHECK(!found["gGameSpeedRenderInterval"].isFunction);
+        CHECK(found["gGameSpeedRenderInterval"].size == GameVarSize(GameVar::gGameSpeedRenderInterval));
+    }
 
-  // The shipped executable is a known build, and the hash cache gives the same answer on the second run.
-  const fs::path cache = fs::temp_directory_path() / "eu4cp_test.cache";
-  fs::remove(cache);
-  const BuildCheck first = IdentifyBuild(exe, cache, "linux");
-  CHECK(first.known.has_value());
-  CHECK(fs::exists(cache));
-  const BuildCheck second = IdentifyBuild(exe, cache, "linux");
-  CHECK(second.sha256 == first.sha256 && second.known.has_value());
-  CHECK(!IdentifyBuild(exe, cache, "windows").known.has_value());
-  fs::remove(cache);
+    // The shipped executable is a known build, and the hash cache gives the same answer on the second run.
+    const fs::path cache = fs::temp_directory_path() / "eu4cp_test.cache";
+    fs::remove(cache);
+    const BuildCheck first = IdentifyBuild(exe, cache, "linux");
+    CHECK(first.known.has_value());
+    CHECK(fs::exists(cache));
+    const BuildCheck second = IdentifyBuild(exe, cache, "linux");
+    CHECK(second.sha256 == first.sha256 && second.known.has_value());
+    CHECK(!IdentifyBuild(exe, cache, "windows").known.has_value());
+    fs::remove(cache);
 }
 
 // The settings window's translations: English has a name and a tooltip for every switch and a heading for every
 // topic; every other language has the same keys as English (missing ones are listed), and every file starts with
 // the UTF-8 byte-order mark the game needs.
 static std::map<std::string, std::string> ReadLocalisation(const fs::path& file, std::string* language) {
-  std::map<std::string, std::string> keys;
-  const std::string text = ReadText(file);
-  CHECK(text.rfind("\xEF\xBB\xBF", 0) == 0);
-  std::istringstream in(text.substr(text.rfind("\xEF\xBB\xBF", 0) == 0 ? 3 : 0));
-  std::string line;
-  while (std::getline(in, line)) {
-    const size_t start = line.find_first_not_of(" \t");
-    if (start == std::string::npos || line[start] == '#') continue;
-    const size_t colon = line.find(':', start);
-    if (colon == std::string::npos) continue;
-    if (start == 0) {
-      *language = line.substr(0, colon);
-      continue;
+    std::map<std::string, std::string> keys;
+    const std::string text = ReadText(file);
+    CHECK(text.rfind("\xEF\xBB\xBF", 0) == 0);
+    std::istringstream in(text.substr(text.starts_with("\xEF\xBB\xBF") ? 3 : 0));
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t start = line.find_first_not_of(" \t");
+        if (start == std::string::npos || line[start] == '#')
+            continue;
+        const size_t colon = line.find(':', start);
+        if (colon == std::string::npos)
+            continue;
+        if (start == 0) {
+            *language = line.substr(0, colon);
+            continue;
+        }
+        keys[line.substr(start, colon - start)] = line.substr(colon + 1);
     }
-    keys[line.substr(start, colon - start)] = line.substr(colon + 1);
-  }
-  return keys;
+    return keys;
 }
 
 static void TestTranslations() {
-  const fs::path dir = fs::path(EU4CP_SOURCE_DIR) / "localisation";
-  std::string language;
-  const auto english = ReadLocalisation(dir / "eu4cp_l_english.yml", &language);
-  CHECK(language == "l_english");
-  std::vector<std::string> wanted = {"EU4CP_NAME_multiplayer_enabled", "EU4CP_TIP_multiplayer_enabled"};
-  for (const char* topic : {"performance", "startup", "saves", "interface", "diagnostics", "multiplayer", "fixes",
-                            "gameplay"})
-    wanted.push_back(std::string("EU4CP_HEAD_") + topic);
-  for (const PatchDef& p : AllPatches()) {
-    wanted.push_back(std::string("EU4CP_NAME_") + p.key);
-    wanted.push_back(std::string("EU4CP_TIP_") + p.key);
-  }
-  for (const std::string& key : wanted)
-    if (!english.count(key)) {
-      std::printf("FAIL: eu4cp_l_english.yml has no %s\n", key.c_str());
-      ++g_failures;
+    const fs::path dir = fs::path(EU4CP_SOURCE_DIR) / "localisation";
+    std::string language;
+    const auto english = ReadLocalisation(dir / "eu4cp_l_english.yml", &language);
+    CHECK(language == "l_english");
+    std::vector<std::string> wanted = {"EU4CP_NAME_multiplayer_enabled", "EU4CP_TIP_multiplayer_enabled"};
+    for (const char* topic : {"performance", "startup", "saves", "interface", "diagnostics", "multiplayer", "fixes", "gameplay"})
+        wanted.push_back(std::string("EU4CP_HEAD_") + topic);
+    for (const PatchDef& p : AllPatches()) {
+        wanted.push_back(std::string("EU4CP_NAME_") + p.key);
+        wanted.push_back(std::string("EU4CP_TIP_") + p.key);
     }
-  for (const auto& entry : fs::directory_iterator(dir)) {
-    const std::string name = entry.path().filename().string();
-    if (entry.path().extension() != ".yml" || name == "eu4cp_l_english.yml") continue;
-    std::string lang;
-    const auto other = ReadLocalisation(entry.path(), &lang);
-    CHECK("eu4cp_l_" + lang.substr(2) + ".yml" == name);
-    for (const auto& [key, value] : english)
-      if (!other.count(key)) {
-        std::printf("FAIL: %s has no %s\n", name.c_str(), key.c_str());
-        ++g_failures;
-      }
-  }
+    for (const std::string& key : wanted)
+        if (!english.contains(key)) {
+            std::printf("FAIL: eu4cp_l_english.yml has no %s\n", key.c_str());
+            ++g_failures;
+        }
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        const std::string name = entry.path().filename().string();
+        if (entry.path().extension() != ".yml" || name == "eu4cp_l_english.yml")
+            continue;
+        std::string lang;
+        const auto other = ReadLocalisation(entry.path(), &lang);
+        CHECK("eu4cp_l_" + lang.substr(2) + ".yml" == name);
+        for (const auto& [key, value] : english)
+            if (!other.contains(key)) {
+                std::printf("FAIL: %s has no %s\n", name.c_str(), key.c_str());
+                ++g_failures;
+            }
+    }
 }
 
 int main() {
-  TestSha256();
-  TestConfig();
-  TestSessionGates();
-  TestHook();
-  TestTranslations();
-  if (std::strlen(EU4CP_GAME_DIR) > 0) TestGameBinary(EU4CP_GAME_DIR);
-  else std::printf("skip: EU4CP_GAME_DIR not set\n");
+    TestSha256();
+    TestConfig();
+    TestSessionGates();
+    TestHook();
+    TestTranslations();
+    if (std::strlen(EU4CP_GAME_DIR) > 0)
+        TestGameBinary(EU4CP_GAME_DIR);
+    else
+        std::printf("skip: EU4CP_GAME_DIR not set\n");
 
-  if (g_failures) {
-    std::fprintf(stderr, "%d check(s) failed\n", g_failures);
-    return 1;
-  }
-  std::printf("all tests passed\n");
-  return 0;
+    if (g_failures) {
+        std::fprintf(stderr, "%d check(s) failed\n", g_failures);
+        return 1;
+    }
+    std::printf("all tests passed\n");
+    return 0;
 }

@@ -28,100 +28,100 @@
 namespace eu4cp::frame_interval {
 namespace {
 
-constexpr int kSpeed5 = 4;
+constexpr int kSpeed5          = 4;
 constexpr float kVanillaSpeed5 = 0.05f;
 
 // SDL2 (stable values): SDL_PEEKEVENT; keys 0x300..0x304; mouse button down, up and wheel 0x401..0x403.
-constexpr int kSdlPeekEvent = 1;
+constexpr int kSdlPeekEvent  = 1;
 constexpr uint32_t kKeyFirst = 0x300, kKeyLast = 0x304;
 constexpr uint32_t kButtonFirst = 0x401, kButtonLast = 0x403;
-constexpr auto kProbeEvery = std::chrono::milliseconds(2);
+constexpr auto kProbeEvery       = std::chrono::milliseconds(2);
 constexpr auto kForcedFrameEvery = std::chrono::milliseconds(10);
 
-using RenderFn = void (*)(void* gameState, bool force, const char* where, int line);
-using PumpFn = void (*)();
-using PeepFn = int (*)(void* events, int count, int action, uint32_t minType, uint32_t maxType);
-RenderFn g_render = nullptr;
-PumpFn g_pump = nullptr;
-PeepFn g_peep = nullptr;
-float* g_table = nullptr;
+using RenderFn        = void (*)(void* gameState, bool force, const char* where, int line);
+using PumpFn          = void (*)();
+using PeepFn          = int (*)(void* events, int count, int action, uint32_t minType, uint32_t maxType);
+RenderFn g_render     = nullptr;
+PumpFn g_pump         = nullptr;
+PeepFn g_peep         = nullptr;
+float* g_table        = nullptr;
 int32_t g_speedOffset = 0;
 pthread_t g_mainThread{};
-std::chrono::steady_clock::time_point g_lastProbe{}, g_lastForced{};
-bool g_inputWaits = false;
+constinit std::chrono::steady_clock::time_point g_lastProbe{}, g_lastForced{};
+bool g_inputWaits       = false;
 uint64_t g_forcedFrames = 0;
 
 bool InputWaits() {
-  const auto now = std::chrono::steady_clock::now();
-  if (now - g_lastProbe < kProbeEvery) return g_inputWaits;
-  g_lastProbe = now;
-  g_pump();
-  g_inputWaits = g_peep(nullptr, 0, kSdlPeekEvent, kKeyFirst, kKeyLast) > 0 ||
-                 g_peep(nullptr, 0, kSdlPeekEvent, kButtonFirst, kButtonLast) > 0;
-  return g_inputWaits;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - g_lastProbe < kProbeEvery)
+        return g_inputWaits;
+    g_lastProbe = now;
+    g_pump();
+    g_inputWaits = g_peep(nullptr, 0, kSdlPeekEvent, kKeyFirst, kKeyLast) > 0 ||
+                   g_peep(nullptr, 0, kSdlPeekEvent, kButtonFirst, kButtonLast) > 0;
+    return g_inputWaits;
 }
 
 void RenderDetour(void* gameState, bool force, const char* where, int line) {
-  if (!pthread_equal(pthread_self(), g_mainThread) ||
-      *reinterpret_cast<const int32_t*>(static_cast<const char*>(gameState) + g_speedOffset) != kSpeed5 ||
-      !InputWaits()) {
+    if (!pthread_equal(pthread_self(), g_mainThread) ||
+        *reinterpret_cast<const int32_t*>(static_cast<const char*>(gameState) + g_speedOffset) != kSpeed5 || !InputWaits()) {
+        g_render(gameState, force, where, line);
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (now - g_lastForced < kForcedFrameEvery) {
+        g_render(gameState, force, where, line);
+        return;
+    }
+    g_lastForced = now;
+    g_inputWaits = false; // the frame takes the input; probe again next time
+    ++g_forcedFrames;
+    const float interval = g_table[kSpeed5];
+    g_table[kSpeed5]     = 0.0f;
     g_render(gameState, force, where, line);
-    return;
-  }
-  const auto now = std::chrono::steady_clock::now();
-  if (now - g_lastForced < kForcedFrameEvery) {
-    g_render(gameState, force, where, line);
-    return;
-  }
-  g_lastForced = now;
-  g_inputWaits = false;  // the frame takes the input; probe again next time
-  ++g_forcedFrames;
-  const float interval = g_table[kSpeed5];
-  g_table[kSpeed5] = 0.0f;
-  g_render(gameState, force, where, line);
-  g_table[kSpeed5] = interval;
+    g_table[kSpeed5] = interval;
 }
 
-}  // namespace
+} // namespace
 
 void DeclareOptions(Config& config) {
-  config.Declare("speed5_frame_interval", "seconds", "0.25",
-                 "seconds between those redraws (the game: 0.05; 0.02 to 1.0)");
-  config.Declare("speed5_frame_interval", "input_draw", "1",
-                 "1 = a waiting key press, click or wheel turn gets a frame at once instead of waiting for the interval");
+    config.Declare("speed5_frame_interval", "seconds", "0.25", "seconds between those redraws (the game: 0.05; 0.02 to 1.0)");
+    config.Declare("speed5_frame_interval",
+                   "input_draw",
+                   "1",
+                   "1 = a waiting key press, click or wheel turn gets a frame at once instead of waiting for the interval");
 }
 
 bool Install(PatchContext& ctx) {
-  float* table = ctx.game.As<float>(GameVar::gGameSpeedRenderInterval);
-  // The vanilla value proves the address is the table we expect.
-  if (table[kSpeed5] != kVanillaSpeed5) {
-    log::Error("speed5_frame_interval: table holds {} at speed 5, expected {}; not changed", table[kSpeed5],
-               kVanillaSpeed5);
-    return false;
-  }
-  double seconds = ctx.config.GetDouble("speed5_frame_interval", "seconds");
-  if (!std::isfinite(seconds) || seconds < 0.02 || seconds > 1.0) {
-    log::Warn("speed5_frame_interval: seconds = {} out of range 0.02..1.0; using 0.25", seconds);
-    seconds = 0.25;
-  }
-  table[kSpeed5] = float(seconds);
-  log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, table[kSpeed5]);
-  if (ctx.config.GetBool("speed5_frame_interval", "input_draw")) {
-    const auto& g = ctx.game;
-    g_table = table;
-    g_speedOffset = g.Offset(GameField::CGameState_GameSpeed);
-    g_pump = reinterpret_cast<PumpFn>(g.Get(GameFn::SDL_PumpEvents));
-    g_peep = reinterpret_cast<PeepFn>(g.Get(GameFn::SDL_PeepEvents));
-    g_mainThread = pthread_self();
-    ctx.hooks.Add(g.Get(GameFn::CGameState_RenderFrameIfNeeded), &RenderDetour, &g_render,
-                  "CGameState::RenderFrameIfNeeded");
-    log::Info("speed5_frame_interval: a waiting key press or click gets a frame at once");
-  }
-  return ctx.hooks.Ok();
+    float* table = ctx.game.As<float>(GameVar::gGameSpeedRenderInterval);
+    // The vanilla value proves the address is the table we expect.
+    if (table[kSpeed5] != kVanillaSpeed5) {
+        log::Error("speed5_frame_interval: table holds {} at speed 5, expected {}; not changed", table[kSpeed5], kVanillaSpeed5);
+        return false;
+    }
+    double seconds = ctx.config.GetDouble("speed5_frame_interval", "seconds");
+    if (!std::isfinite(seconds) || seconds < 0.02 || seconds > 1.0) {
+        log::Warn("speed5_frame_interval: seconds = {} out of range 0.02..1.0; using 0.25", seconds);
+        seconds = 0.25;
+    }
+    table[kSpeed5] = float(seconds);
+    log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, table[kSpeed5]);
+    if (ctx.config.GetBool("speed5_frame_interval", "input_draw")) {
+        const auto& g = ctx.game;
+        g_table       = table;
+        g_speedOffset = g.Offset(GameField::CGameState_GameSpeed);
+        g_pump        = reinterpret_cast<PumpFn>(g.Get(GameFn::SDL_PumpEvents));
+        g_peep        = reinterpret_cast<PeepFn>(g.Get(GameFn::SDL_PeepEvents));
+        g_mainThread  = pthread_self();
+        ctx.hooks.Add(g.Get(GameFn::CGameState_RenderFrameIfNeeded), &RenderDetour, &g_render, "CGameState::RenderFrameIfNeeded");
+        log::Info("speed5_frame_interval: a waiting key press or click gets a frame at once");
+    }
+    return ctx.hooks.Ok();
 }
 
 void Report() {
-  if (g_render) log::Info("speed5_frame_interval: {} frames drawn at once for waiting input", g_forcedFrames);
+    if (g_render)
+        log::Info("speed5_frame_interval: {} frames drawn at once for waiting input", g_forcedFrames);
 }
 
-}  // namespace eu4cp::frame_interval
+} // namespace eu4cp::frame_interval

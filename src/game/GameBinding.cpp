@@ -6,8 +6,8 @@ namespace eu4cp {
 namespace {
 
 struct FnInfo {
-  const char* id;
-  const char* signature;
+    const char* id;
+    const char* signature;
 };
 
 constexpr FnInfo kFunctions[] = {
@@ -18,9 +18,9 @@ constexpr FnInfo kFunctions[] = {
 static_assert(std::size(kFunctions) == size_t(GameFn::Count));
 
 struct VarInfo {
-  const char* id;
-  size_t size;
-  const char* declaration;
+    const char* id;
+    size_t size;
+    const char* declaration;
 };
 
 constexpr VarInfo kVariables[] = {
@@ -37,13 +37,25 @@ constexpr const char* kFields[] = {
 };
 static_assert(std::size(kFields) == size_t(GameField::Count));
 
-}  // namespace
+} // namespace
 
-const char* GameFieldId(GameField field) { return kFields[size_t(field)]; }
-const char* GameFnId(GameFn fn) { return kFunctions[size_t(fn)].id; }
-const char* GameFnSignature(GameFn fn) { return kFunctions[size_t(fn)].signature; }
-const char* GameVarId(GameVar var) { return kVariables[size_t(var)].id; }
-const char* GameVarDeclaration(GameVar var) { return kVariables[size_t(var)].declaration; }
-size_t GameVarSize(GameVar var) { return kVariables[size_t(var)].size; }
+const char* GameFieldId(GameField field) {
+    return kFields[size_t(field)];
+}
+const char* GameFnId(GameFn fn) {
+    return kFunctions[size_t(fn)].id;
+}
+const char* GameFnSignature(GameFn fn) {
+    return kFunctions[size_t(fn)].signature;
+}
+const char* GameVarId(GameVar var) {
+    return kVariables[size_t(var)].id;
+}
+const char* GameVarDeclaration(GameVar var) {
+    return kVariables[size_t(var)].declaration;
+}
+size_t GameVarSize(GameVar var) {
+    return kVariables[size_t(var)].size;
+}
 
-}  // namespace eu4cp
+} // namespace eu4cp

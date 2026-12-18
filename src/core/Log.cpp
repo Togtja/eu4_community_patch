@@ -14,47 +14,49 @@ std::mutex g_mutex;
 std::FILE* g_file = nullptr;
 
 const char* LevelTag(Level level) {
-  switch (level) {
-    case Level::Warn: return "WARN ";
-    case Level::Error: return "ERROR";
-    default: return "INFO ";
-  }
+    switch (level) {
+        case Level::Warn: return "WARN ";
+        case Level::Error: return "ERROR";
+        default: return "INFO ";
+    }
 }
 
-}  // namespace
+} // namespace
 
 bool Open(const std::filesystem::path& file) {
-  std::lock_guard lock(g_mutex);
-  if (g_file) return true;
-  std::error_code ec;
-  if (std::filesystem::file_size(file, ec) > kRotateBytes && !ec) {
-    auto old = file;
-    old += ".old";
-    std::filesystem::rename(file, old, ec);
-  }
-  g_file = std::fopen(file.string().c_str(), "a");
-  return g_file != nullptr;
+    std::scoped_lock lock(g_mutex);
+    if (g_file)
+        return true;
+    std::error_code ec;
+    if (std::filesystem::file_size(file, ec) > kRotateBytes && !ec) {
+        auto old = file;
+        old += ".old";
+        std::filesystem::rename(file, old, ec);
+    }
+    g_file = std::fopen(file.string().c_str(), "a");
+    return g_file != nullptr;
 }
 
 void Write(Level level, std::string_view message) {
-  // localtime_r rather than std::chrono::current_zone: the tz database may be missing in Steam's runtime.
-  const std::time_t now = std::time(nullptr);
-  std::tm tm{};
+    // localtime_r rather than std::chrono::current_zone: the tz database may be missing in Steam's runtime.
+    const std::time_t now = std::time(nullptr);
+    std::tm tm{};
 #ifdef _WIN32
-  localtime_s(&tm, &now);
+    localtime_s(&tm, &now);
 #else
-  localtime_r(&now, &tm);
+    localtime_r(&now, &tm);
 #endif
-  char stamp[32];
-  std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &tm);
-  const std::string line = std::format("{} {} {}\n", stamp, LevelTag(level), message);
-  std::lock_guard lock(g_mutex);
-  if (g_file) {
-    std::fwrite(line.data(), 1, line.size(), g_file);
-    std::fflush(g_file);
-  } else {
-    std::fwrite(line.data(), 1, line.size(), stderr);
-  }
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &tm);
+    const std::string line = std::format("{} {} {}\n", stamp, LevelTag(level), message);
+    std::scoped_lock lock(g_mutex);
+    if (g_file) {
+        std::fwrite(line.data(), 1, line.size(), g_file);
+        std::fflush(g_file);
+    }
+    else {
+        std::fwrite(line.data(), 1, line.size(), stderr);
+    }
 }
 
-}  // namespace eu4cp::log
+} // namespace eu4cp::log

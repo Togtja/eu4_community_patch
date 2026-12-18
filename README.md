@@ -36,6 +36,10 @@ cmake --build build
 ./build/eu4cp_tests
 ```
 
+Code quality: `tools/lint.sh` checks the style (clang-format, `.clang-format`), bug-prone code (clang-tidy,
+`.clang-tidy`) and runs Cppcheck; `tools/lint.sh --fix` reformats first. It needs clang-format, clang-tidy and
+cppcheck, and a configured `build/`.
+
 Then in Steam: EU4 → Properties → General → Launch options:
 
 ```

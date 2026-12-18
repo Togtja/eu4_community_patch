@@ -1,0 +1,37 @@
+---
+# Checks that find bugs or real inefficiencies. Pure style checks are left out: the code reads game memory through
+# casts and raw pointers by design, so checks like modernize-avoid-c-style-cast or bugprone-signed-bitwise on bit
+# constants mostly flag that design rather than mistakes. bugprone-throwing-static-initialization flags constinit
+# clock values (libstdc++ does not mark that constructor noexcept).
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-signed-bitwise,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-throwing-static-initialization,
+  clang-analyzer-*,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  modernize-use-scoped-lock,
+  modernize-use-override,
+  modernize-use-nullptr,
+  modernize-use-starts-ends-with,
+  modernize-use-ranges,
+  readability-container-contains,
+  readability-container-size-empty,
+  readability-redundant-member-init,
+  readability-simplify-boolean-expr,
+  readability-redundant-nested-if,
+  readability-non-const-parameter,
+  misc-use-internal-linkage,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  misc-unused-parameters
+HeaderFilterRegex: '.*/src/.*'
+WarningsAsErrors: ''
+...

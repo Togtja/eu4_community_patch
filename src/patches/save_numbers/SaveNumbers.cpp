@@ -42,133 +42,149 @@ namespace eu4cp::save_numbers {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-double Ms(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
+double Ms(Clock::duration d) {
+    return std::chrono::duration<double, std::milli>(d).count();
+}
 
 constexpr int kInt = 0xC, kFixed = 0xD, kUInt = 0x14;
 
-using CtorIntFn = void (*)(void* token, int value);
-using CtorUIntFn = void (*)(void* token, unsigned value);
-using CtorFixedFn = void (*)(void* token, const int32_t* value);
-using WriteFn = void (*)(void* writer, const void* token);
-using IsDynamicFn = bool (*)(int token);
-CtorIntFn g_ctorInt = nullptr;
-CtorUIntFn g_ctorUInt = nullptr;
+using CtorIntFn         = void (*)(void* token, int value);
+using CtorUIntFn        = void (*)(void* token, unsigned value);
+using CtorFixedFn       = void (*)(void* token, const int32_t* value);
+using WriteFn           = void (*)(void* writer, const void* token);
+using IsDynamicFn       = bool (*)(int token);
+CtorIntFn g_ctorInt     = nullptr;
+CtorUIntFn g_ctorUInt   = nullptr;
 CtorFixedFn g_ctorFixed = nullptr;
-WriteFn g_write = nullptr;
+WriteFn g_write         = nullptr;
 IsDynamicFn g_isDynamic = nullptr;
 
 size_t g_text = 4, g_flag = 0x204, g_tokenSize = 0x208, g_writerFile = 0x10, g_writerBinary = 0x18, g_vWrite = 0x58;
 
-template <class T>
+template<class T>
 T& At(void* p, size_t off) {
-  return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off);
+    return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + off);
 }
-template <class T>
+template<class T>
 const T& At(const void* p, size_t off) {
-  return *reinterpret_cast<const T*>(static_cast<const uint8_t*>(p) + off);
+    return *reinterpret_cast<const T*>(static_cast<const uint8_t*>(p) + off);
 }
 
 // --- formatting: the constructors' texts without printf ----------------------------------------------------------
 
 char* PutUnsigned(char* p, uint64_t v) {
-  char tmp[24];
-  int n = 0;
-  do tmp[n++] = char('0' + v % 10);
-  while (v /= 10);
-  while (n) *p++ = tmp[--n];
-  return p;
+    char tmp[24];
+    int n = 0;
+    do
+        tmp[n++] = char('0' + v % 10);
+    while (v /= 10);
+    while (n)
+        *p++ = tmp[--n];
+    return p;
 }
 char* PutSigned(char* p, int64_t v) {
-  if (v < 0) {
-    *p++ = '-';
-    return PutUnsigned(p, uint64_t(0) - uint64_t(v));
-  }
-  return PutUnsigned(p, uint64_t(v));
+    if (v < 0) {
+        *p++ = '-';
+        return PutUnsigned(p, uint64_t(0) - uint64_t(v));
+    }
+    return PutUnsigned(p, uint64_t(v));
 }
 
 void CtorIntDetour(void* token, int value) {
-  char* text = &At<char>(token, g_text);
-  *PutSigned(text, value) = '\0';  // "%d"
-  At<int>(token, 0) = kInt;
-  At<bool>(token, g_flag) = false;
+    char* text              = &At<char>(token, g_text);
+    *PutSigned(text, value) = '\0'; // "%d"
+    At<int>(token, 0)       = kInt;
+    At<bool>(token, g_flag) = false;
 }
 
 void CtorUIntDetour(void* token, unsigned value) {
-  char* text = &At<char>(token, g_text);
-  *PutUnsigned(text, value) = '\0';  // "%u"
-  At<int>(token, 0) = kUInt;
-  At<bool>(token, g_flag) = false;
+    char* text                = &At<char>(token, g_text);
+    *PutUnsigned(text, value) = '\0'; // "%u"
+    At<int>(token, 0)         = kUInt;
+    At<bool>(token, g_flag)   = false;
 }
 
 void CtorFixedDetour(void* token, const int32_t* value) {
-  const int32_t v = *value;
-  const int32_t q = v / 1000;  // truncated, as the game's multiply-shift
-  int32_t r = v - q * 1000;
-  char* p = &At<char>(token, g_text);
-  if (r < 0) {
-    r = -r;
-    if (v >= -999) *p++ = '-';  // "-%d.%03d" with q == 0; below -999, q carries the sign
-  }
-  p = PutSigned(p, q);
-  *p++ = '.';
-  *p++ = char('0' + r / 100);
-  *p++ = char('0' + r / 10 % 10);
-  *p++ = char('0' + r % 10);
-  *p = '\0';
-  At<int>(token, 0) = kFixed;
-  At<bool>(token, g_flag) = false;
+    const int32_t v = *value;
+    const int32_t q = v / 1000; // truncated, as the game's multiply-shift
+    int32_t r       = v - q * 1000;
+    char* p         = &At<char>(token, g_text);
+    if (r < 0) {
+        r = -r;
+        if (v >= -999)
+            *p++ = '-'; // "-%d.%03d" with q == 0; below -999, q carries the sign
+    }
+    p                       = PutSigned(p, q);
+    *p++                    = '.';
+    *p++                    = char('0' + r / 100);
+    *p++                    = char('0' + r / 10 % 10);
+    *p++                    = char('0' + r % 10);
+    *p                      = '\0';
+    At<int>(token, 0)       = kFixed;
+    At<bool>(token, g_flag) = false;
 }
 
 // --- parsing: the game's value for texts in the constructors' form --------------------------------------------------
 
 // -?digits{1,maxDigits} and the end of the string. The value as an int64 (maxDigits <= 18).
 bool ParseInteger(const char* s, int maxDigits, int64_t& out, const char** end = nullptr) {
-  const bool neg = *s == '-';
-  if (neg) ++s;
-  int n = 0;
-  int64_t v = 0;
-  while (s[n] >= '0' && s[n] <= '9') {
-    if (n == maxDigits) return false;
-    v = v * 10 + (s[n] - '0');
-    ++n;
-  }
-  if (n == 0) return false;
-  if (end) *end = s + n;
-  else if (s[n] != '\0') return false;
-  out = neg ? -v : v;
-  return true;
+    const bool neg = *s == '-';
+    if (neg)
+        ++s;
+    int n     = 0;
+    int64_t v = 0;
+    while (s[n] >= '0' && s[n] <= '9') {
+        if (n == maxDigits)
+            return false;
+        v = v * 10 + (s[n] - '0');
+        ++n;
+    }
+    if (n == 0)
+        return false;
+    if (end)
+        *end = s + n;
+    else if (s[n] != '\0')
+        return false;
+    out = neg ? -v : v;
+    return true;
 }
 
 // The 4 bytes the game's Write writes for this token's text, if the text is in the constructors' form.
 bool GameValue(int type, const char* s, uint32_t& out) {
-  int64_t v;
-  switch (type) {
-    case kInt:  // (int)strtol: 10 digits fit a long; the cast keeps the low 32 bits
-      if (!ParseInteger(s, 10, v)) return false;
-      out = uint32_t(uint64_t(v));
-      return true;
-    case kUInt:  // atoll, low 32 bits
-      if (!ParseInteger(s, 18, v)) return false;
-      out = uint32_t(uint64_t(v));
-      return true;
-    case kFixed: {
-      const char* dot;
-      if (!ParseInteger(s, 9, v, &dot) || dot[0] != '.') return false;
-      for (int i = 1; i <= 3; ++i)
-        if (dot[i] < '0' || dot[i] > '9') return false;
-      if (dot[4] != '\0') return false;
-      const int32_t ip = int32_t(v);  // atoi: 9 digits fit
-      const int32_t f = (dot[1] - '0') * 100 + (dot[2] - '0') * 10 + (dot[3] - '0');
-      const int32_t fs = ip != 0 ? (ip < 0 ? -f : f) : (s[0] == '-' ? -f : f);
-      out = uint32_t(ip) * 1000u + uint32_t(fs);
-      return true;
+    int64_t v;
+    switch (type) {
+        case kInt: // (int)strtol: 10 digits fit a long; the cast keeps the low 32 bits
+            if (!ParseInteger(s, 10, v))
+                return false;
+            out = uint32_t(uint64_t(v));
+            return true;
+        case kUInt: // atoll, low 32 bits
+            if (!ParseInteger(s, 18, v))
+                return false;
+            out = uint32_t(uint64_t(v));
+            return true;
+        case kFixed: {
+            const char* dot;
+            if (!ParseInteger(s, 9, v, &dot) || dot[0] != '.')
+                return false;
+            for (int i = 1; i <= 3; ++i)
+                if (dot[i] < '0' || dot[i] > '9')
+                    return false;
+            if (dot[4] != '\0')
+                return false;
+            const int32_t ip = int32_t(v); // atoi: 9 digits fit
+            const int32_t f  = (dot[1] - '0') * 100 + (dot[2] - '0') * 10 + (dot[3] - '0');
+            const int32_t fs = ip != 0 ? (ip < 0 ? -f : f) : (s[0] == '-' ? -f : f);
+            out              = uint32_t(ip) * 1000u + uint32_t(fs);
+            return true;
+        }
+        default: // not a number type: the game's Write handles it
+            return false;
     }
-  }
-  return false;
 }
 
 std::atomic<uint64_t> g_fast{0}, g_slow{0}, g_verified{0}, g_mismatches{0};
-bool g_verify = false;
+bool g_verify       = false;
 size_t g_writerSize = 0x20;
 
 // [saves] save_numbers.verify: the game's Write also runs, on a copy of the writer whose file collects its bytes.
@@ -178,54 +194,55 @@ thread_local std::vector<uint8_t>* t_verifySink __attribute__((tls_model("initia
 thread_local std::vector<uint8_t>* t_verifySink = nullptr;
 #endif
 [[noreturn]] void VerifyOther() {
-  log::Error("save_numbers verify: an unexpected CFile virtual function was called");
-  std::abort();
+    log::Error("save_numbers verify: an unexpected CFile virtual function was called");
+    std::abort();
 }
 void VerifyWrite(void*, const void* p, unsigned long n) {
-  t_verifySink->insert(t_verifySink->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
+    t_verifySink->insert(t_verifySink->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
 }
 void* g_verifyVtable[0xb0 / sizeof(void*)];
 
 void VerifyAgainstGame(const void* writer, const void* token, const uint8_t* ours, size_t n) {
-  std::vector<uint8_t> bytes;
-  alignas(16) uint8_t file[0x80] = {};
-  const void* vt = g_verifyVtable;
-  std::memcpy(file, &vt, sizeof(vt));
-  alignas(16) uint8_t copy[0x80] = {};
-  std::memcpy(copy, writer, g_writerSize);
-  void* fp = file;
-  std::memcpy(copy + g_writerFile, &fp, sizeof(fp));
-  t_verifySink = &bytes;
-  g_write(copy, token);
-  t_verifySink = nullptr;
-  if (const uint64_t n = g_verified.fetch_add(1, std::memory_order_relaxed) + 1; n % 1000000 == 0)
-    log::Info("save_numbers: verify: {} numbers checked, {} differ", n, g_mismatches.load());
-  if (bytes.size() != n || std::memcmp(bytes.data(), ours, n) != 0) {
-    if (g_mismatches.fetch_add(1) < 16)
-      log::Error("save_numbers: verify: type {:#x} text '{}' DIFFERS from the game's bytes", At<int>(token, 0),
-                 &At<char>(token, g_text));
-  }
+    std::vector<uint8_t> bytes;
+    alignas(16) uint8_t file[0x80] = {};
+    const void* vt                 = g_verifyVtable;
+    std::memcpy(file, &vt, sizeof(vt));
+    alignas(16) uint8_t copy[0x80] = {};
+    std::memcpy(copy, writer, g_writerSize);
+    void* fp = file;
+    std::memcpy(copy + g_writerFile, &fp, sizeof(fp));
+    t_verifySink = &bytes;
+    g_write(copy, token);
+    t_verifySink = nullptr;
+    if (const uint64_t n = g_verified.fetch_add(1, std::memory_order_relaxed) + 1; n % 1000000 == 0)
+        log::Info("save_numbers: verify: {} numbers checked, {} differ", n, g_mismatches.load());
+    if ((bytes.size() != n || std::memcmp(bytes.data(), ours, n) != 0) && (g_mismatches.fetch_add(1) < 16))
+        log::Error("save_numbers: verify: type {:#x} text '{}' DIFFERS from the game's bytes",
+                   At<int>(token, 0),
+                   &At<char>(token, g_text));
 }
 
 void WriteDetour(void* writer, const void* token) {
-  const int type = At<int>(token, 0);
-  uint32_t value;
-  if (!At<bool>(writer, g_writerBinary) || (type != kInt && type != kFixed && type != kUInt) || g_isDynamic(type) ||
-      !GameValue(type, &At<char>(token, g_text), value)) {
-    if (type == kInt || type == kFixed || type == kUInt) g_slow.fetch_add(1, std::memory_order_relaxed);
-    return g_write(writer, token);
-  }
-  uint8_t bytes[6];
-  const uint16_t t = uint16_t(type);  // the game writes the int's low 2 bytes
-  std::memcpy(bytes, &t, 2);
-  std::memcpy(bytes + 2, &value, 4);
-  void* file = At<void*>(writer, g_writerFile);
-  const uint8_t* vtable = *static_cast<const uint8_t* const*>(file);
-  void (*writeData)(void*, const void*, unsigned long);
-  std::memcpy(&writeData, vtable + g_vWrite, sizeof(writeData));
-  writeData(file, bytes, sizeof(bytes));
-  g_fast.fetch_add(1, std::memory_order_relaxed);
-  if (g_verify) VerifyAgainstGame(writer, token, bytes, sizeof(bytes));
+    const int type = At<int>(token, 0);
+    uint32_t value;
+    if (!At<bool>(writer, g_writerBinary) || (type != kInt && type != kFixed && type != kUInt) || g_isDynamic(type) ||
+        !GameValue(type, &At<char>(token, g_text), value)) {
+        if (type == kInt || type == kFixed || type == kUInt)
+            g_slow.fetch_add(1, std::memory_order_relaxed);
+        return g_write(writer, token);
+    }
+    uint8_t bytes[6];
+    const uint16_t t = uint16_t(type); // the game writes the int's low 2 bytes
+    std::memcpy(bytes, &t, 2);
+    std::memcpy(bytes + 2, &value, 4);
+    void* file            = At<void*>(writer, g_writerFile);
+    const uint8_t* vtable = *static_cast<const uint8_t* const*>(file);
+    void (*writeData)(void*, const void*, unsigned long);
+    std::memcpy(&writeData, vtable + g_vWrite, sizeof(writeData));
+    writeData(file, bytes, sizeof(bytes));
+    g_fast.fetch_add(1, std::memory_order_relaxed);
+    if (g_verify)
+        VerifyAgainstGame(writer, token, bytes, sizeof(bytes));
 }
 
 // --- self-test -------------------------------------------------------------------------------------------------
@@ -233,187 +250,241 @@ void WriteDetour(void* writer, const void* token) {
 // A stand-in binary CFile: WriteData appends; any other virtual function aborts.
 std::vector<uint8_t>* g_sink = nullptr;
 [[noreturn]] void FakeOther() {
-  log::Error("save_numbers self-test: an unexpected CFile virtual function was called");
-  std::abort();
+    log::Error("save_numbers self-test: an unexpected CFile virtual function was called");
+    std::abort();
 }
 void FakeWrite(void*, const void* p, unsigned long n) {
-  g_sink->insert(g_sink->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
+    g_sink->insert(g_sink->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
 }
-void FakeWriteString(void*, const char* s) { g_sink->insert(g_sink->end(), s, s + std::strlen(s)); }
-constexpr size_t kVWriteString = 0x40;  // CFile::WriteString(const char*): what a text writer's Write calls
+void FakeWriteString(void*, const char* s) {
+    g_sink->insert(g_sink->end(), s, s + std::strlen(s));
+}
+constexpr size_t kVWriteString = 0x40; // CFile::WriteString(const char*): what a text writer's Write calls
 
 bool RunSelfTest(const GameBinding& g) {
-  const auto writerCtor = reinterpret_cast<void (*)(void*, void*, bool)>(g.Get(GameFn::CWriter_Ctor));
-  const size_t fileType = size_t(g.Offset(GameField::CFile_Type));
-  void* vt[0xb0 / sizeof(void*)];
-  for (auto& s : vt) s = reinterpret_cast<void*>(&FakeOther);
-  vt[g_vWrite / sizeof(void*)] = reinterpret_cast<void*>(&FakeWrite);
-  vt[kVWriteString / sizeof(void*)] = reinterpret_cast<void*>(&FakeWriteString);
-  alignas(16) uint8_t file[0x80] = {};
-  const void* vtp = vt;
-  std::memcpy(file, &vtp, sizeof(vtp));
-  At<int>(file, fileType) = 0;  // binary
-  alignas(16) uint8_t writer[0x80] = {};
-  writerCtor(writer, file, false);
-  if (!At<bool>(writer, g_writerBinary) || At<void*>(writer, g_writerFile) != file)
-    return log::Error("save_numbers self-test: CWriter layout does not match"), false;
-  // A text writer (a plain-text save): its file's type is not 0.
-  alignas(16) uint8_t textFile[0x80] = {};
-  std::memcpy(textFile, &vtp, sizeof(vtp));
-  At<int>(textFile, fileType) = 1;
-  alignas(16) uint8_t textWriter[0x80] = {};
-  writerCtor(textWriter, textFile, false);
-  if (At<bool>(textWriter, g_writerBinary)) return log::Error("save_numbers self-test: text CWriter is binary"), false;
+    const auto writerCtor = reinterpret_cast<void (*)(void*, void*, bool)>(g.Get(GameFn::CWriter_Ctor));
+    const size_t fileType = size_t(g.Offset(GameField::CFile_Type));
+    void* vt[0xb0 / sizeof(void*)];
+    for (auto& s : vt)
+        s = reinterpret_cast<void*>(&FakeOther);
+    vt[g_vWrite / sizeof(void*)]      = reinterpret_cast<void*>(&FakeWrite);
+    vt[kVWriteString / sizeof(void*)] = reinterpret_cast<void*>(&FakeWriteString);
+    alignas(16) uint8_t file[0x80]    = {};
+    const void* vtp                   = vt;
+    std::memcpy(file, &vtp, sizeof(vtp));
+    At<int>(file, fileType)          = 0; // binary
+    alignas(16) uint8_t writer[0x80] = {};
+    writerCtor(writer, file, false);
+    if (!At<bool>(writer, g_writerBinary) || At<void*>(writer, g_writerFile) != file)
+        return log::Error("save_numbers self-test: CWriter layout does not match"), false;
+    // A text writer (a plain-text save): its file's type is not 0.
+    alignas(16) uint8_t textFile[0x80] = {};
+    std::memcpy(textFile, &vtp, sizeof(vtp));
+    At<int>(textFile, fileType)          = 1;
+    alignas(16) uint8_t textWriter[0x80] = {};
+    writerCtor(textWriter, textFile, false);
+    if (At<bool>(textWriter, g_writerBinary))
+        return log::Error("save_numbers self-test: text CWriter is binary"), false;
 
-  std::vector<uint8_t> gameBytes, ourBytes;
-  std::vector<uint8_t> tg(g_tokenSize), to(g_tokenSize);
-  uint64_t checked = 0, failures = 0;
-  auto sameToken = [&] {
-    return At<int>(tg.data(), 0) == At<int>(to.data(), 0) && At<bool>(tg.data(), g_flag) == At<bool>(to.data(), g_flag) &&
-           std::strcmp(&At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)) == 0;
-  };
-  auto writeBoth = [&](const void* gameToken, const void* ourToken) {
-    for (void* w : {static_cast<void*>(writer), static_cast<void*>(textWriter)}) {
-      gameBytes.clear(), ourBytes.clear();
-      g_sink = &gameBytes;
-      g_write(w, gameToken);
-      g_sink = &ourBytes;
-      WriteDetour(w, ourToken);
-      if (gameBytes != ourBytes) return false;
+    std::vector<uint8_t> gameBytes, ourBytes;
+    std::vector<uint8_t> tg(g_tokenSize), to(g_tokenSize);
+    uint64_t checked = 0, failures = 0;
+    auto sameToken = [&] {
+        return At<int>(tg.data(), 0) == At<int>(to.data(), 0) && At<bool>(tg.data(), g_flag) == At<bool>(to.data(), g_flag) &&
+               std::strcmp(&At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)) == 0;
+    };
+    auto writeBoth = [&](const void* gameToken, const void* ourToken) {
+        for (void* w : {static_cast<void*>(writer), static_cast<void*>(textWriter)}) {
+            gameBytes.clear(), ourBytes.clear();
+            g_sink = &gameBytes;
+            g_write(w, gameToken);
+            g_sink = &ourBytes;
+            WriteDetour(w, ourToken);
+            if (gameBytes != ourBytes)
+                return false;
+        }
+        return true;
+    };
+    auto fail = [&](const std::string& what) {
+        if (failures++ < 8)
+            log::Error("save_numbers self-test: {} DIFFERS", what);
+    };
+    auto checkInt = [&](int v) {
+        std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
+        g_ctorInt(tg.data(), v), CtorIntDetour(to.data(), v);
+        ++checked;
+        if (!sameToken())
+            fail(std::format("CToken({}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
+        else if (!writeBoth(tg.data(), to.data()))
+            fail(std::format("Write(CToken({}))", v));
+    };
+    auto checkUInt = [&](unsigned v) {
+        std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
+        g_ctorUInt(tg.data(), v), CtorUIntDetour(to.data(), v);
+        ++checked;
+        if (!sameToken())
+            fail(std::format("CToken({}u)", v));
+        else if (!writeBoth(tg.data(), to.data()))
+            fail(std::format("Write(CToken({}u))", v));
+    };
+    auto checkFixed = [&](int32_t v) {
+        std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
+        g_ctorFixed(tg.data(), &v), CtorFixedDetour(to.data(), &v);
+        ++checked;
+        if (!sameToken())
+            fail(std::format("CToken(fixed {}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
+        else if (!writeBoth(tg.data(), to.data()))
+            fail(std::format("Write(CToken(fixed {}))", v));
+    };
+
+    uint64_t seed = 0x2545f4914f6cdd1dull;
+    auto rnd      = [&] {
+        return uint32_t((seed = seed * 6364136223846793005ull + 1442695040888963407ull) >> 32);
+    };
+    for (int v = SHRT_MIN; v <= SHRT_MAX; ++v)
+        checkInt(v);
+    for (int v : {INT_MIN, INT_MIN + 1, INT_MAX, INT_MAX - 1, 999999999, -999999999, 1000000000, -1000000000})
+        checkInt(v);
+    for (int i = 0; i < 200000; ++i)
+        checkInt(int(rnd()));
+    for (unsigned v : {0u, 1u, 9u, 10u, UINT_MAX, UINT_MAX - 1, 2147483648u})
+        checkUInt(v);
+    for (int i = 0; i < 100000; ++i)
+        checkUInt(rnd());
+    for (int32_t v = -200000; v <= 200000; ++v)
+        checkFixed(v);
+    for (int32_t v : {INT_MIN, INT_MIN + 1, INT_MAX, INT_MAX - 1, -1000, -999, -1001, 999, 1000})
+        checkFixed(v);
+    for (int i = 0; i < 200000; ++i)
+        checkFixed(int32_t(rnd()));
+
+    // Texts not in the constructors' form: the game's own bytes (the patch leaves them to it or parses them alike).
+    const std::pair<int, const char*> odd[] = {{kInt, " 12"},
+                                               {kInt, "+5"},
+                                               {kInt, "1.5"},
+                                               {kInt, ""},
+                                               {kInt, "-"},
+                                               {kInt, "12abc"},
+                                               {kInt, "99999999999"},
+                                               {kInt, "-2147483649"},
+                                               {kInt, "007"},
+                                               {kInt, "0x10"},
+                                               {kInt, "4294967296"},
+                                               {kFixed, "1.5"},
+                                               {kFixed, "1.50000"},
+                                               {kFixed, "-.5"},
+                                               {kFixed, "1.2345"},
+                                               {kFixed, "abc"},
+                                               {kFixed, "1."},
+                                               {kFixed, "-0.000"},
+                                               {kFixed, "9999999.999"},
+                                               {kFixed, "-0.5"},
+                                               {kFixed, "2147483.648"},
+                                               {kFixed, "1234567890.123"},
+                                               {kFixed, "-007.010"},
+                                               {kUInt, "-1"},
+                                               {kUInt, "4294967296"},
+                                               {kUInt, "18446744073709551615"},
+                                               {kUInt, " 5"}};
+    for (const auto& [type, text] : odd) {
+        std::memset(tg.data(), 0, tg.size());
+        At<int>(tg.data(), 0) = type;
+        std::memcpy(&At<char>(tg.data(), g_text), text, std::strlen(text) + 1);
+        ++checked;
+        if (!writeBoth(tg.data(), tg.data()))
+            fail(std::format("Write of type {:#x} text '{}'", type, text));
     }
+
+    // Speed: the game's constructor + Write against the patch's, for random ints and fixed points.
+    constexpr int kBench = 300000;
+    std::vector<uint8_t> sink;
+    sink.reserve(kBench * 12);
+    g_sink        = &sink;
+    const auto t0 = Clock::now();
+    for (int i = 0; i < kBench; ++i) {
+        const int32_t v = int32_t(rnd() % 2000000) - 1000000;
+        g_ctorInt(tg.data(), v), g_write(writer, tg.data());
+        g_ctorFixed(tg.data(), &v), g_write(writer, tg.data());
+    }
+    const auto t1 = Clock::now();
+    sink.clear();
+    for (int i = 0; i < kBench; ++i) {
+        const int32_t v = int32_t(rnd() % 2000000) - 1000000;
+        CtorIntDetour(to.data(), v), WriteDetour(writer, to.data());
+        CtorFixedDetour(to.data(), &v), WriteDetour(writer, to.data());
+    }
+    const auto t2 = Clock::now();
+    g_sink        = nullptr;
+    g_fast = 0, g_slow = 0;
+
+    if (failures)
+        return log::Error("save_numbers self-test: {} of {} cases differ", failures, checked), false;
+    log::Info("save_numbers self-test: {} cases (every short, fixed points -200.000..200.000, extremes, random, {} odd "
+              "texts): same tokens and the same bytes as the game through a binary and a text writer; {} numbers: game {:.0f} "
+              "ms, patch {:.0f} ms",
+              checked,
+              std::size(odd),
+              2 * kBench,
+              Ms(t1 - t0),
+              Ms(t2 - t1));
     return true;
-  };
-  auto fail = [&](const std::string& what) {
-    if (failures++ < 8) log::Error("save_numbers self-test: {} DIFFERS", what);
-  };
-  auto checkInt = [&](int v) {
-    std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
-    g_ctorInt(tg.data(), v), CtorIntDetour(to.data(), v);
-    ++checked;
-    if (!sameToken()) fail(std::format("CToken({}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
-    else if (!writeBoth(tg.data(), to.data())) fail(std::format("Write(CToken({}))", v));
-  };
-  auto checkUInt = [&](unsigned v) {
-    std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
-    g_ctorUInt(tg.data(), v), CtorUIntDetour(to.data(), v);
-    ++checked;
-    if (!sameToken()) fail(std::format("CToken({}u)", v));
-    else if (!writeBoth(tg.data(), to.data())) fail(std::format("Write(CToken({}u))", v));
-  };
-  auto checkFixed = [&](int32_t v) {
-    std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
-    g_ctorFixed(tg.data(), &v), CtorFixedDetour(to.data(), &v);
-    ++checked;
-    if (!sameToken())
-      fail(std::format("CToken(fixed {}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
-    else if (!writeBoth(tg.data(), to.data())) fail(std::format("Write(CToken(fixed {}))", v));
-  };
-
-  uint64_t seed = 0x2545f4914f6cdd1dull;
-  auto rnd = [&] { return uint32_t((seed = seed * 6364136223846793005ull + 1442695040888963407ull) >> 32); };
-  for (int v = SHRT_MIN; v <= SHRT_MAX; ++v) checkInt(v);
-  for (int v : {INT_MIN, INT_MIN + 1, INT_MAX, INT_MAX - 1, 999999999, -999999999, 1000000000, -1000000000}) checkInt(v);
-  for (int i = 0; i < 200000; ++i) checkInt(int(rnd()));
-  for (unsigned v : {0u, 1u, 9u, 10u, UINT_MAX, UINT_MAX - 1, 2147483648u}) checkUInt(v);
-  for (int i = 0; i < 100000; ++i) checkUInt(rnd());
-  for (int32_t v = -200000; v <= 200000; ++v) checkFixed(v);
-  for (int32_t v : {INT_MIN, INT_MIN + 1, INT_MAX, INT_MAX - 1, -1000, -999, -1001, 999, 1000}) checkFixed(v);
-  for (int i = 0; i < 200000; ++i) checkFixed(int32_t(rnd()));
-
-  // Texts not in the constructors' form: the game's own bytes (the patch leaves them to it or parses them alike).
-  const std::pair<int, const char*> odd[] = {
-      {kInt, " 12"},        {kInt, "+5"},       {kInt, "1.5"},           {kInt, ""},          {kInt, "-"},
-      {kInt, "12abc"},      {kInt, "99999999999"}, {kInt, "-2147483649"}, {kInt, "007"},      {kInt, "0x10"},
-      {kInt, "4294967296"}, {kFixed, "1.5"},    {kFixed, "1.50000"},     {kFixed, "-.5"},     {kFixed, "1.2345"},
-      {kFixed, "abc"},      {kFixed, "1."},     {kFixed, "-0.000"},      {kFixed, "9999999.999"}, {kFixed, "-0.5"},
-      {kFixed, "2147483.648"}, {kFixed, "1234567890.123"}, {kFixed, "-007.010"}, {kUInt, "-1"}, {kUInt, "4294967296"},
-      {kUInt, "18446744073709551615"}, {kUInt, " 5"}};
-  for (const auto& [type, text] : odd) {
-    std::memset(tg.data(), 0, tg.size());
-    At<int>(tg.data(), 0) = type;
-    std::strcpy(&At<char>(tg.data(), g_text), text);
-    ++checked;
-    if (!writeBoth(tg.data(), tg.data())) fail(std::format("Write of type {:#x} text '{}'", type, text));
-  }
-
-  // Speed: the game's constructor + Write against the patch's, for random ints and fixed points.
-  constexpr int kBench = 300000;
-  std::vector<uint8_t> sink;
-  sink.reserve(kBench * 12);
-  g_sink = &sink;
-  const auto t0 = Clock::now();
-  for (int i = 0; i < kBench; ++i) {
-    const int32_t v = int32_t(rnd() % 2000000) - 1000000;
-    g_ctorInt(tg.data(), v), g_write(writer, tg.data());
-    g_ctorFixed(tg.data(), &v), g_write(writer, tg.data());
-  }
-  const auto t1 = Clock::now();
-  sink.clear();
-  for (int i = 0; i < kBench; ++i) {
-    const int32_t v = int32_t(rnd() % 2000000) - 1000000;
-    CtorIntDetour(to.data(), v), WriteDetour(writer, to.data());
-    CtorFixedDetour(to.data(), &v), WriteDetour(writer, to.data());
-  }
-  const auto t2 = Clock::now();
-  g_sink = nullptr;
-  g_fast = 0, g_slow = 0;
-
-  if (failures) return log::Error("save_numbers self-test: {} of {} cases differ", failures, checked), false;
-  log::Info("save_numbers self-test: {} cases (every short, fixed points -200.000..200.000, extremes, random, {} odd "
-            "texts): same tokens and the same bytes as the game through a binary and a text writer; {} numbers: game {:.0f} ms, patch {:.0f} ms",
-            checked, std::size(odd), 2 * kBench, Ms(t1 - t0), Ms(t2 - t1));
-  return true;
 }
 
 bool SelfTestRequested() {
-  const char* env = std::getenv("EU4CP_SELFTEST");
-  return env && std::string_view(env).find("numbers") != std::string_view::npos;
+    const char* env = std::getenv("EU4CP_SELFTEST");
+    return env && std::string_view(env).find("numbers") != std::string_view::npos;
 }
 
-}  // namespace
+} // namespace
 
 void DeclareOptions(Config& config) {
-  config.Declare("save_numbers", "verify", "0",
-                 "1 = also run the game's own code on every number and compare the bytes in eu4cp.log (slower; for "
-                 "testing)");
+    config.Declare("save_numbers",
+                   "verify",
+                   "0",
+                   "1 = also run the game's own code on every number and compare the bytes in eu4cp.log (slower; for "
+                   "testing)");
 }
 
 void Report() {
-  log::Info("save_numbers: {} numbers written directly, {} left to the game's Write{}", g_fast.load(), g_slow.load(),
-            g_verify ? std::format("; verify: {} checked, {} differ", g_verified.load(), g_mismatches.load()) : "");
+    log::Info("save_numbers: {} numbers written directly, {} left to the game's Write{}",
+              g_fast.load(),
+              g_slow.load(),
+              g_verify ? std::format("; verify: {} checked, {} differ", g_verified.load(), g_mismatches.load()) : "");
 }
 
 bool Install(PatchContext& ctx) {
-  const auto& g = ctx.game;
-  g_ctorInt = reinterpret_cast<CtorIntFn>(g.Get(GameFn::CToken_CtorInt));
-  g_ctorUInt = reinterpret_cast<CtorUIntFn>(g.Get(GameFn::CToken_CtorUInt));
-  g_ctorFixed = reinterpret_cast<CtorFixedFn>(g.Get(GameFn::CToken_CtorFixed));
-  g_write = reinterpret_cast<WriteFn>(g.Get(GameFn::CWriter_WriteToken));
-  g_isDynamic = reinterpret_cast<IsDynamicFn>(g.Get(GameFn::CLexer_IsDynamic));
-  g_text = size_t(g.Offset(GameField::CToken_Text));
-  g_flag = size_t(g.Offset(GameField::CToken_Flag));
-  g_tokenSize = size_t(g.Offset(GameField::CToken_Size));
-  g_writerFile = size_t(g.Offset(GameField::CWriter_File));
-  g_writerBinary = size_t(g.Offset(GameField::CWriter_Binary));
-  g_vWrite = size_t(g.Offset(GameField::CFile_vWriteData));
-  // The longest text written: "-2147483648" / "-2147483.648" / "4294967295" (12 bytes with the NUL).
-  if (g_text + 16 > g_flag || size_t(g.Offset(GameField::CToken_TextSize)) < 16 || g_flag >= g_tokenSize)
-    return log::Error("save_numbers: CToken layout does not add up"), false;
+    const auto& g  = ctx.game;
+    g_ctorInt      = reinterpret_cast<CtorIntFn>(g.Get(GameFn::CToken_CtorInt));
+    g_ctorUInt     = reinterpret_cast<CtorUIntFn>(g.Get(GameFn::CToken_CtorUInt));
+    g_ctorFixed    = reinterpret_cast<CtorFixedFn>(g.Get(GameFn::CToken_CtorFixed));
+    g_write        = reinterpret_cast<WriteFn>(g.Get(GameFn::CWriter_WriteToken));
+    g_isDynamic    = reinterpret_cast<IsDynamicFn>(g.Get(GameFn::CLexer_IsDynamic));
+    g_text         = size_t(g.Offset(GameField::CToken_Text));
+    g_flag         = size_t(g.Offset(GameField::CToken_Flag));
+    g_tokenSize    = size_t(g.Offset(GameField::CToken_Size));
+    g_writerFile   = size_t(g.Offset(GameField::CWriter_File));
+    g_writerBinary = size_t(g.Offset(GameField::CWriter_Binary));
+    g_vWrite       = size_t(g.Offset(GameField::CFile_vWriteData));
+    // The longest text written: "-2147483648" / "-2147483.648" / "4294967295" (12 bytes with the NUL).
+    if (g_text + 16 > g_flag || size_t(g.Offset(GameField::CToken_TextSize)) < 16 || g_flag >= g_tokenSize)
+        return log::Error("save_numbers: CToken layout does not add up"), false;
 
-  g_writerSize = size_t(g.Offset(GameField::CWriter_Size));
-  if (g_writerSize > 0x80 || g_writerFile + sizeof(void*) > g_writerSize)
-    return log::Error("save_numbers: CWriter layout does not add up"), false;
-  for (auto& s : g_verifyVtable) s = reinterpret_cast<void*>(&VerifyOther);
-  g_verifyVtable[g_vWrite / sizeof(void*)] = reinterpret_cast<void*>(&VerifyWrite);
-  g_verify = ctx.config.GetBool("save_numbers", "verify");
+    g_writerSize = size_t(g.Offset(GameField::CWriter_Size));
+    if (g_writerSize > 0x80 || g_writerFile + sizeof(void*) > g_writerSize)
+        return log::Error("save_numbers: CWriter layout does not add up"), false;
+    for (auto& s : g_verifyVtable)
+        s = reinterpret_cast<void*>(&VerifyOther);
+    g_verifyVtable[g_vWrite / sizeof(void*)] = reinterpret_cast<void*>(&VerifyWrite);
+    g_verify                                 = ctx.config.GetBool("save_numbers", "verify");
 
-  if (SelfTestRequested() && !RunSelfTest(g)) return false;  // before the hooks: the g_ pointers are the game's
+    if (SelfTestRequested() && !RunSelfTest(g))
+        return false; // before the hooks: the g_ pointers are the game's
 
-  ctx.hooks.Add(g.Get(GameFn::CToken_CtorInt), &CtorIntDetour, &g_ctorInt, "CToken::CToken(int)");
-  ctx.hooks.Add(g.Get(GameFn::CToken_CtorUInt), &CtorUIntDetour, &g_ctorUInt, "CToken::CToken(unsigned)");
-  ctx.hooks.Add(g.Get(GameFn::CToken_CtorFixed), &CtorFixedDetour, &g_ctorFixed, "CToken::CToken(const CFixedPoint&)");
-  ctx.hooks.Add(g.Get(GameFn::CWriter_WriteToken), &WriteDetour, &g_write, "CWriter::Write(const CToken&)");
-  return ctx.hooks.Ok();
+    ctx.hooks.Add(g.Get(GameFn::CToken_CtorInt), &CtorIntDetour, &g_ctorInt, "CToken::CToken(int)");
+    ctx.hooks.Add(g.Get(GameFn::CToken_CtorUInt), &CtorUIntDetour, &g_ctorUInt, "CToken::CToken(unsigned)");
+    ctx.hooks.Add(g.Get(GameFn::CToken_CtorFixed), &CtorFixedDetour, &g_ctorFixed, "CToken::CToken(const CFixedPoint&)");
+    ctx.hooks.Add(g.Get(GameFn::CWriter_WriteToken), &WriteDetour, &g_write, "CWriter::Write(const CToken&)");
+    return ctx.hooks.Ok();
 }
 
-}  // namespace eu4cp::save_numbers
+} // namespace eu4cp::save_numbers

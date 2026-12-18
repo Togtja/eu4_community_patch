@@ -150,7 +150,8 @@ EU4CP_LINUX_FIELD(CCountry_IdeaGroupTable, 0x1080)
 EU4CP_LINUX_FIELD(CBattleResultChange_Battle, 0x38)
 // CCountryHistoryEntry::ReadMember: the new character goes to +0x38 of the CMonarchChange/CHeirChange/CQueenChange
 EU4CP_LINUX_FIELD(CMonarchChange_Character, 0x38)
-// CCountry::AccessEstates: lea 0x2198(%rdi); CCountry::GetEstate steps 0xc8; CEstate::ReadMember pushes CEstateValue* to +0x58/+0x70
+// CCountry::AccessEstates: lea 0x2198(%rdi); CCountry::GetEstate steps 0xc8; CEstate::ReadMember pushes CEstateValue* to
+// +0x58/+0x70
 EU4CP_LINUX_FIELD(CCountry_Estates, 0x2198)
 EU4CP_LINUX_FIELD(CEstate_Size, 0xc8)
 EU4CP_LINUX_FIELD(CEstate_TemporaryValues1, 0x58)

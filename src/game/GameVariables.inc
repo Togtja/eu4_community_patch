@@ -4,21 +4,35 @@
 
 EU4CP_GAME_VAR(gGameSpeedRenderInterval, 20, "float gGameSpeedRenderInterval[5] (seconds between frames in a tick, by speed)")
 EU4CP_GAME_VAR(NFrontend_TIME_FROZEN, 4, "float NDefines::NFrontend::TIME_FROZEN (menu intro: camera holds still)")
-EU4CP_GAME_VAR(NFrontend_GUI_START_MOVE_TIME, 4, "float NDefines::NFrontend::GUI_START_MOVE_TIME (menu intro: panels start sliding in)")
+EU4CP_GAME_VAR(NFrontend_GUI_START_MOVE_TIME,
+               4,
+               "float NDefines::NFrontend::GUI_START_MOVE_TIME (menu intro: panels start sliding in)")
 EU4CP_GAME_VAR(NFrontend_FADE_IN_DONE_TIME, 4, "float NDefines::NFrontend::FADE_IN_DONE_TIME (menu intro: fade-in ends)")
 EU4CP_GAME_VAR(CCountryDataBase_pInstance, 8, "CCountryDataBase* CCountryDataBase::_pInstance")
-EU4CP_GAME_VAR(CCurrentGameState_pInstance, 8, "CCurrentGameState* CCurrentGameState::_pInstance (the game state; null outside a game)")
+EU4CP_GAME_VAR(CCurrentGameState_pInstance,
+               8,
+               "CCurrentGameState* CCurrentGameState::_pInstance (the game state; null outside a game)")
 EU4CP_GAME_VAR(CGui_pGui, 8, "CGui* CGui::_pGui")
-EU4CP_GAME_VAR(g_bContinue, 1, "bool g_bContinue: -continuelastsave; the main menu continues the last save while it is set (CFrontEndState::CheckContinueGame clears it)")
-EU4CP_GAME_VAR(g_bBlockMultiplayer, 1, "bool g_bBlockMultiplayer: multiplayer blocked until a restart (CEU4Application::ResetGame sets it after a Random New World or custom nation game)")
+EU4CP_GAME_VAR(g_bContinue,
+               1,
+               "bool g_bContinue: -continuelastsave; the main menu continues the last save while it is set "
+               "(CFrontEndState::CheckContinueGame clears it)")
+EU4CP_GAME_VAR(g_bBlockMultiplayer,
+               1,
+               "bool g_bBlockMultiplayer: multiplayer blocked until a restart (CEU4Application::ResetGame sets it after a Random "
+               "New World or custom nation game)")
 EU4CP_GAME_VAR(g_bInfiniteCombat, 1, "bool g_bInfiniteCombat: console infinite_combat")
 EU4CP_GAME_VAR(g_bInstantBuild, 1, "bool g_bInstantBuild: set by the tutorial (CTutorialEffect::Execute)")
 EU4CP_GAME_VAR(g_bInstantColonyBuild, 1, "bool g_bInstantColonyBuild: set by the tutorial (CTutorialEffect::Execute)")
 EU4CP_GAME_VAR(g_nRunYear, 4, "int g_nRunYear: console run_year target (0 = none)")
 EU4CP_GAME_VAR(nFixedDice, 4, "int nFixedDice: console fixed_dice (-1 = none, the start value)")
 EU4CP_GAME_VAR(s_bDisableDLC, 1, "bool s_bDisableDLC: console disable_dlc")
-EU4CP_GAME_VAR(CStaticModifier_vtable, 0xb0, "vtable for CStaticModifier (objects point at +0x10; slot 1 is the deleting destructor)")
-EU4CP_GAME_VAR(CModifier_Definitions, 0x18, "CModifier::_Definitions: a vector of the modifier types (0x60 bytes each); its first word is the array")
+EU4CP_GAME_VAR(CStaticModifier_vtable,
+               0xb0,
+               "vtable for CStaticModifier (objects point at +0x10; slot 1 is the deleting destructor)")
+EU4CP_GAME_VAR(CModifier_Definitions,
+               0x18,
+               "CModifier::_Definitions: a vector of the modifier types (0x60 bytes each); its first word is the array")
 EU4CP_GAME_VAR(CConsoleCmdManager_pInstance, 8, "CConsoleCmdManager* CConsoleCmdManager::_pInstance")
 EU4CP_GAME_VAR(g_bEnableFrameSmoothLogging, 1, "console smoothframelog: a debug or display switch")
 EU4CP_GAME_VAR(g_bShowDebugModifierView, 1, "console modifiers_debug: a debug or display switch")

@@ -9,8 +9,10 @@ EU4CP_GAME_FN(CGameState_MonthlyUpdate, "void CGameState::MonthlyUpdate(bool)")
 
 // CModifier (modifiers_fast). CFixedPoint is passed by pointer (it is not trivially copyable).
 EU4CP_GAME_FN(CModifier_AddAssign, "CModifier& CModifier::operator+=(const CModifier&)")
-EU4CP_GAME_FN(CModifier_ElementsEmplaceBack, "void CPdxArray<CModifier::SModifierElement,int>::EmplaceBack(ModifierType&, CFixedPoint&)")
-EU4CP_GAME_FN(CModifier_AddedGrowInsert, "the slow path of _Added.push_back(const CModifier*) (libstdc++: vector::_M_realloc_insert)")
+EU4CP_GAME_FN(CModifier_ElementsEmplaceBack,
+              "void CPdxArray<CModifier::SModifierElement,int>::EmplaceBack(ModifierType&, CFixedPoint&)")
+EU4CP_GAME_FN(CModifier_AddedGrowInsert,
+              "the slow path of _Added.push_back(const CModifier*) (libstdc++: vector::_M_realloc_insert)")
 EU4CP_GAME_FN(CModifier_Construct, "CModifier::CModifier() (self-test only)")
 EU4CP_GAME_FN(CModifier_Destruct, "CModifier::~CModifier(), non-deleting (self-test only)")
 EU4CP_GAME_FN(CModifier_MakeDenseAndClear, "void CModifier::MakeDenseAndClear() (self-test only)")
@@ -22,7 +24,8 @@ EU4CP_GAME_FN(CApplication_Init, "void CApplication::Init()")
 EU4CP_GAME_FN(CEU4Application_LoadDatabases, "void CEU4Application::LoadDatabases()")
 EU4CP_GAME_FN(CApplication_LoadAssets, "void CApplication::LoadAssets(bool, bool, const char*)")
 EU4CP_GAME_FN(CApplication_InitPostRead, "void CApplication::InitPostRead()")
-EU4CP_GAME_FN(CDLCManager_VerifyAllDLCOwnership, "void CDLCManager::VerifyAllDLCOwnership(bool) (timed by measure only; never patched)")
+EU4CP_GAME_FN(CDLCManager_VerifyAllDLCOwnership,
+              "void CDLCManager::VerifyAllDLCOwnership(bool) (timed by measure only; never patched)")
 EU4CP_GAME_FN(CFrontEndState_Show, "void CFrontEndState::Show() (the main menu is shown)")
 
 // PhysFS 3.0.1 (statically linked into the game; its zip archiver inflates with miniz)
@@ -44,7 +47,9 @@ EU4CP_GAME_FN(PHYSFS_stat, "int PHYSFS_stat(const char*, PHYSFS_Stat*) (self-tes
 EU4CP_GAME_FN(AudioMusicCreate, "CAudioMusic* AudioMusicCreate(AudioContextAUDIO*, const SMusicDesc*)")
 EU4CP_GAME_FN(AudioMusicOpen, "AudioMusicFileAUDIOFILE* AudioMusicOpen(SMusicDesc*, bool inMemory)")
 EU4CP_GAME_FN(AudioMusicClose, "void AudioMusicClose(AudioMusicFileAUDIOFILE*) (null: nothing)")
-EU4CP_GAME_FN(NAssetFactoryAudio_LoadAssetsAudio, "void NAssetFactoryAudio::LoadAssetsAudio(AudioContextAUDIO*, bool, const char*, const char*, const CArray<CString>&, const char*)")
+EU4CP_GAME_FN(NAssetFactoryAudio_LoadAssetsAudio,
+              "void NAssetFactoryAudio::LoadAssetsAudio(AudioContextAUDIO*, bool, const char*, const char*, const "
+              "CArray<CString>&, const char*)")
 
 // Trigger optimisation (start-up, InitGame)
 EU4CP_GAME_FN(CTriggerDataBase_OptimizeTriggers, "void CTriggerDataBase::OptimizeTriggers()")
@@ -57,7 +62,8 @@ EU4CP_GAME_FN(TriggerProfile_Subscript, "unordered_map<STriggerNode, uint64>::op
 EU4CP_GAME_FN(NDefines_LoadDefines, "void NDefines::LoadDefines(const char* file, bool)")
 
 // Saves (save_compress).
-EU4CP_GAME_FN(CZipArchive_WriteDeflateCompressed, "unsigned CZipArchive::WriteDeflateCompressed(CFile* src, uint8* scratch, ulong scratchSize, uint32& crc, level)")
+EU4CP_GAME_FN(CZipArchive_WriteDeflateCompressed,
+              "unsigned CZipArchive::WriteDeflateCompressed(CFile* src, uint8* scratch, ulong scratchSize, uint32& crc, level)")
 EU4CP_GAME_FN(CZipArchive_AddFile, "void CZipArchive::AddFile(CFile*, const CString& name, method, level)")
 EU4CP_GAME_FN(CGameStateSaveTask_Run, "void CGameStateSaveTask::operator()() const - builds a save: content, checksum, zip")
 EU4CP_GAME_FN(zlib_zlibVersion, "const char* zlibVersion() - the game's zlib 1.2.8")
@@ -81,7 +87,9 @@ EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)
 // Session tracking (core).
 EU4CP_GAME_FN(CSession_SetVersion, "void CSession::SetVersion(const CVersion&) - the version exchanged when a player joins")
 EU4CP_GAME_FN(CString_AppendCStr, "CString& CString::operator+=(const char*)")
-EU4CP_GAME_FN(CInGameIdler_Ctor, "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const CEU3Camera*) - once per game started")
+EU4CP_GAME_FN(CInGameIdler_Ctor,
+              "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const "
+              "CEU3Camera*) - once per game started")
 
 // diplomacy_change_monthly
 EU4CP_GAME_FN(CCountry_CheckDiplomacyChange, "void CCountry::DailyUpdateSerialCheckDiplomacyChange()")
@@ -101,7 +109,8 @@ EU4CP_GAME_FN(CApplication_DoQuitNextUpdate, "void CApplication::DoQuitNextUpdat
 
 // autotest scenario (test only)
 EU4CP_GAME_FN(CCountryDataBase_GetTag, "CCountryTag CCountryDataBase::GetTag(const char*, bool) const")
-EU4CP_GAME_FN(CSupportIndependenceAction_Ctor, "CSupportIndependenceAction::CSupportIndependenceAction(CCountryTag from, CCountryTag to, CEU3Date)")
+EU4CP_GAME_FN(CSupportIndependenceAction_Ctor,
+              "CSupportIndependenceAction::CSupportIndependenceAction(CCountryTag from, CCountryTag to, CEU3Date)")
 EU4CP_GAME_FN(CSupportIndependenceAction_ExecuteDerived, "void CSupportIndependenceAction::ExecuteDerived() const")
 EU4CP_GAME_FN(CCountry_Annex, "void CCountry::Annex(CCountryTag target, bool, bool, bool, bool, bool, bool)")
 
@@ -123,38 +132,59 @@ EU4CP_GAME_FN(CCountry_UpdateCasusBellis, "void CCountry::UpdateCasusBellis(bool
 EU4CP_GAME_FN(CCountryCachedData_CalcDiploRelations, "void CCountryCachedData::CalcDiploRelations()")
 // settings_menu
 EU4CP_GAME_FN(VFSMountBaseDir, "void VFSMountBaseDir()")
-EU4CP_GAME_FN(CAchievementsManager_SetValidated, "void CAchievementsManager::SetValidated(bool) (true: the data checksum is the unmodded game's)")
+EU4CP_GAME_FN(CAchievementsManager_SetValidated,
+              "void CAchievementsManager::SetValidated(bool) (true: the data checksum is the unmodded game's)")
 EU4CP_GAME_FN(PdxLocalizeAndReplace, "CString PdxLocalizeAndReplace(const char*, const CPdxLocalizeKeyValuePair*, int)")
 EU4CP_GAME_FN(CSettingsScreen_SetupGamePane, "void CSettingsScreen::SetupGamePane()")
 EU4CP_GAME_FN(CFixedWindow_AttachObject, "void CFixedWindow::AttachObject(const CString&, CGuiObject*)")
 EU4CP_GAME_FN(CFixedWindow_GetCheckbox, "CCheckBox* CFixedWindow::GetCheckbox(const CString&)")
 EU4CP_GAME_FN(CCheckBox_SetCheckedWithoutNotify, "void CCheckBox::SetCheckedWithoutNotify(bool)")
 EU4CP_GAME_FN(CCheckBox_IsDown, "bool CCheckBox::IsDown() const")
-EU4CP_GAME_FN(CEU3Dialog_Ctor, "CEU3Dialog::CEU3Dialog(CEU3Idler*, const CString&, const std::function<void()>&, const std::function<void()>&)")
+EU4CP_GAME_FN(CEU3Dialog_Ctor,
+              "CEU3Dialog::CEU3Dialog(CEU3Idler*, const CString&, const std::function<void()>&, const std::function<void()>&)")
 EU4CP_GAME_FN(CEU3Idler_AddUpdateable, "void CEU3Idler::AddUpdateable(CUpdateable*)")
 EU4CP_GAME_FN(CApplication_CanRestart, "bool CApplication::CanRestart() const - true: exit to menu restarts the process")
 EU4CP_GAME_FN(CInGameIdler_EndGame, "void CInGameIdler::EndGame() - asks for exit to the main menu")
-EU4CP_GAME_FN(EU4SaveGameHelper_HandleLocalSave, "int EU4SaveGameHelper::HandleLocalSave(CString name, bool, bool, bool, bool, const std::vector<CString>& folder)")
+EU4CP_GAME_FN(EU4SaveGameHelper_HandleLocalSave,
+              "int EU4SaveGameHelper::HandleLocalSave(CString name, bool, bool, bool, bool, const std::vector<CString>& folder)")
 EU4CP_GAME_FN(CEU3Idler_UpdateTI, "void CEU3Idler::UpdateTI() - marks the map's text for an update")
 EU4CP_GAME_FN(CEU4Application_ResetGame, "void CEU4Application::ResetGame(bool) - replaces the game state with a new one")
-EU4CP_GAME_FN(CConsoleCmdManager_Execute, "void CConsoleCmdManager::Execute(CArray<CString> const&) - runs one console command (console window, run files, run_year)")
-EU4CP_GAME_FN(CStrengthFactorCacheManager_ClearCaches, "static void CStrengthFactorCacheManager::ClearCaches() - empties every thread's AI strength cache (locks CacheListMutex)")
-EU4CP_GAME_FN(CCountryModifiers_Destructor, "CCountryModifiers::~CCountryModifiers() - frees the subjects' modifier vector but not the modifiers in it")
-EU4CP_GAME_FN(CGameState_RenderFrameIfNeeded, "void CGameState::RenderFrameIfNeeded(bool, char const*, int) - draws a frame inside a game day once gGameSpeedRenderInterval[speed] has passed")
+EU4CP_GAME_FN(
+    CConsoleCmdManager_Execute,
+    "void CConsoleCmdManager::Execute(CArray<CString> const&) - runs one console command (console window, run files, run_year)")
+EU4CP_GAME_FN(
+    CStrengthFactorCacheManager_ClearCaches,
+    "static void CStrengthFactorCacheManager::ClearCaches() - empties every thread's AI strength cache (locks CacheListMutex)")
+EU4CP_GAME_FN(CCountryModifiers_Destructor,
+              "CCountryModifiers::~CCountryModifiers() - frees the subjects' modifier vector but not the modifiers in it")
+EU4CP_GAME_FN(CGameState_RenderFrameIfNeeded,
+              "void CGameState::RenderFrameIfNeeded(bool, char const*, int) - draws a frame inside a game day once "
+              "gGameSpeedRenderInterval[speed] has passed")
 EU4CP_GAME_FN(SDL_PumpEvents, "SDL2: void SDL_PumpEvents()")
 EU4CP_GAME_FN(SDL_PeepEvents, "SDL2: int SDL_PeepEvents(SDL_Event*, int, SDL_eventaction, Uint32, Uint32)")
-EU4CP_GAME_FN(CSubUnit_GetAllModifiers, "CModifier CSubUnit::GetAllModifiers(bool, bool) const - a unit's own, its country's, its leader's and flagship's modifiers")
-EU4CP_GAME_FN(CUnit_GetTotalNumOfCannons, "int CUnit::GetTotalNumOfCannons() const - a fleet's cannons (monthly fleet score, AI naval checks)")
+EU4CP_GAME_FN(
+    CSubUnit_GetAllModifiers,
+    "CModifier CSubUnit::GetAllModifiers(bool, bool) const - a unit's own, its country's, its leader's and flagship's modifiers")
+EU4CP_GAME_FN(CUnit_GetTotalNumOfCannons,
+              "int CUnit::GetTotalNumOfCannons() const - a fleet's cannons (monthly fleet score, AI naval checks)")
 EU4CP_GAME_FN(CShip_GetCannons, "int CShip::GetCannons(CModifier const&, CString* description) const")
 EU4CP_GAME_FN(CModifier_Destructor, "CModifier::~CModifier() (complete-object, not deleting)")
-EU4CP_GAME_FN(CFrontEndView_GetMultiplayerAvailability, "int CFrontEndView::GetMultiplayerAvailability() const - 0: the main menu's Multiplayer button is enabled")
+EU4CP_GAME_FN(CFrontEndView_GetMultiplayerAvailability,
+              "int CFrontEndView::GetMultiplayerAvailability() const - 0: the main menu's Multiplayer button is enabled")
 EU4CP_GAME_FN(CFrontEndState_MultiPlayer, "void CFrontEndState::MultiPlayer() - the main menu's Multiplayer button was clicked")
-EU4CP_GAME_FN(CFrontEndState_UpdateMultiplayerButton, "void CFrontEndState::UpdateMultiplayerButton() - enables or greys out the Multiplayer button")
-EU4CP_GAME_FN(NDialog_ShowConfirm, "CConfirmDialog* NDialog::ShowConfirm(const CString& title, const CString& text, bool, const std::function<void()>& yes, const std::function<void()>& no)")
-EU4CP_GAME_FN(CApplication_Restart, "void CApplication::Restart(const CArray<CString>& arguments) - restart the process (vanilla's exit to menu passes -skiplauncher)")
+EU4CP_GAME_FN(CFrontEndState_UpdateMultiplayerButton,
+              "void CFrontEndState::UpdateMultiplayerButton() - enables or greys out the Multiplayer button")
+EU4CP_GAME_FN(NDialog_ShowConfirm,
+              "CConfirmDialog* NDialog::ShowConfirm(const CString& title, const CString& text, bool, const "
+              "std::function<void()>& yes, const std::function<void()>& no)")
+EU4CP_GAME_FN(CApplication_Restart,
+              "void CApplication::Restart(const CArray<CString>& arguments) - restart the process (vanilla's exit to menu passes "
+              "-skiplauncher)")
 EU4CP_GAME_FN(CCountry_Destructor, "CCountry::~CCountry() (complete and base object destructor)")
-EU4CP_GAME_FN(CCurrentGameState_RecreateInstance, "void CCurrentGameState::RecreateInstance() - the reset's end of the old game state")
-EU4CP_GAME_FN(CHistoryDataBase_DestroyDatabase, "void CHistoryDataBase::DestroyDatabase() - the reset's end of the history read from the files")
+EU4CP_GAME_FN(CCurrentGameState_RecreateInstance,
+              "void CCurrentGameState::RecreateInstance() - the reset's end of the old game state")
+EU4CP_GAME_FN(CHistoryDataBase_DestroyDatabase,
+              "void CHistoryDataBase::DestroyDatabase() - the reset's end of the history read from the files")
 EU4CP_GAME_FN(CBattleResultChange_DeletingDestructor, "CBattleResultChange::~CBattleResultChange() [deleting]")
 EU4CP_GAME_FN(CBattleResult_DeletingDestructor, "CBattleResult::~CBattleResult() [deleting]")
 EU4CP_GAME_FN(CMonarchChange_DeletingDestructor, "CMonarchChange::~CMonarchChange() [deleting]")
@@ -163,15 +193,19 @@ EU4CP_GAME_FN(CQueenChange_DeletingDestructor, "CQueenChange::~CQueenChange() [d
 EU4CP_GAME_FN(CMonarch_Destructor, "CMonarch::~CMonarch() (base object; CHeir, CForeignHeir and CQueen end here)")
 EU4CP_GAME_FN(CEstateValue_DeletingDestructor, "CEstateValue::~CEstateValue() [deleting]")
 EU4CP_GAME_FN(CCountry_Clear, "void CCountry::Clear() - empties a country (each one at the world reset, and a country that dies)")
-EU4CP_GAME_FN(CReferenceObject_GetAllOfType, "static void CReferenceObject::GetAllOfType(unsigned type, CArray<CReferenceObject*>&)")
+EU4CP_GAME_FN(CReferenceObject_GetAllOfType,
+              "static void CReferenceObject::GetAllOfType(unsigned type, CArray<CReferenceObject*>&)")
 EU4CP_GAME_FN(CRebelFaction_Destructor, "CRebelFaction::~CRebelFaction() (base object)")
 EU4CP_GAME_FN(CAIKing_DeletingDestructor, "CAIKing::~CAIKing() [deleting]")
-EU4CP_GAME_FN(CTextureHandler_UnloadTexture, "void CTextureHandler::UnloadTexture(int slot, std::_Rb_tree_iterator<std::pair<CString const, int>>*)")
+EU4CP_GAME_FN(CTextureHandler_UnloadTexture,
+              "void CTextureHandler::UnloadTexture(int slot, std::_Rb_tree_iterator<std::pair<CString const, int>>*)")
 EU4CP_GAME_FN(CTradeNodeDatabase_InitializeInstance, "static void CTradeNodeDatabase::InitializeInstance()")
 EU4CP_GAME_FN(CTradeNodeDatabase_AccessInstance, "static CTradeNodeDatabase* CTradeNodeDatabase::AccessInstance()")
 EU4CP_GAME_FN(CEU4Application_LoadDatabasesAfterReset, "void CEU4Application::LoadDatabasesAfterReset()")
 EU4CP_GAME_FN(CEU3GraphicalMap_ReSetupPorts, "void CEU3GraphicalMap::ReSetupPorts()")
-EU4CP_GAME_FN(CCountry_AddTemporaryModifier, "void CCountry::AddTemporaryModifier(CStaticModifier const*, int, bool, bool, CDisaster const*, bool, bool)")
-EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier, "void UpdateCenterOfTradeGlobalModifier(CCountry&) (only its address range is used)")
+EU4CP_GAME_FN(CCountry_AddTemporaryModifier,
+              "void CCountry::AddTemporaryModifier(CStaticModifier const*, int, bool, bool, CDisaster const*, bool, bool)")
+EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier,
+              "void UpdateCenterOfTradeGlobalModifier(CCountry&) (only its address range is used)")
 EU4CP_GAME_FN(CGraphicalModifier_DeletingDestructor, "CGraphicalModifier::~CGraphicalModifier() [deleting]")
 EU4CP_GAME_FN(CInstantTextBox_Destructor, "CInstantTextBox::~CInstantTextBox() [base]")

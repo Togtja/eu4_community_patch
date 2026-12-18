@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <exception>
 #include <fstream>
-#include <sstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -17,10 +17,10 @@
 #include "platform/Platform.h"
 
 #if defined(__unix__)
-#include <unistd.h>
-#define EU4CP_PID() long(getpid())
+#    include <unistd.h>
+#    define EU4CP_PID() long(getpid())
 #else
-#define EU4CP_PID() 0L
+#    define EU4CP_PID() 0L
 #endif
 
 namespace eu4cp {
@@ -29,238 +29,261 @@ namespace {
 // Patches installed in this process, for ReportInstalledPatches(). Written once during Start(), before the game runs.
 std::vector<const PatchDef*> g_installed;
 
-bool ChangesGame(const PatchDef& p) { return p.cls == PatchClass::Simulation || p.cls == PatchClass::HostPace; }
+bool ChangesGame(const PatchDef& p) {
+    return p.cls == PatchClass::Simulation || p.cls == PatchClass::HostPace;
+}
 
 // eu4cp.ini: one section per topic; in it each patch's switch, followed by its options as patch.option. A patch that
 // changes the game is written under [gameplay] (its single-player switch, off by default) and, unless it sets the
 // game's pace, again under [multiplayer] as multiplayer.<patch>.
 void DeclareSettings(Config& config) {
-  config.DescribeSection("general", "");
-  config.DescribeSection("performance",
-                         "Faster game speed while playing. Same results as the unpatched game, so these work in "
-                         "multiplayer and ironman.");
-  config.DescribeSection("startup", "Shorter loading from launch to the main menu. Same game data as the unpatched "
-                                    "game.");
-  config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
-  config.DescribeSection("memory", "Memory the unpatched game never frees, so it keeps growing while you play. Same "
-                                   "results as the unpatched game, so these work in multiplayer and ironman.");
-  config.DescribeSection("fixes",
-                         "Fixes for bugs in the unpatched game, such as crashes. On by default in single player. They "
-                         "change what the game does where it misbehaves, so in multiplayer they act only with "
-                         "[multiplayer] multiplayer = 1 (every player then runs the same patch and settings).");
-  config.DescribeSection("gameplay",
-                         "Faster, but the game plays out differently from the unpatched game (see each patch). "
-                         "All off by default. These switches are for single player; multiplayer has its own below.");
-  config.DescribeSection("multiplayer",
-                         "multiplayer = 0: a multiplayer game runs every [gameplay] patch as the unpatched game, so "
-                         "you can play with people who do not have the patch (the other sections stay on: they do not "
-                         "change the game). multiplayer = 1: the multiplayer.* switches below apply instead, and every "
-                         "player needs the patch with the same version and the same multiplayer.* settings.");
-  config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
+    config.DescribeSection("general", "");
+    config.DescribeSection("performance",
+                           "Faster game speed while playing. Same results as the unpatched game, so these work in "
+                           "multiplayer and ironman.");
+    config.DescribeSection("startup",
+                           "Shorter loading from launch to the main menu. Same game data as the unpatched "
+                           "game.");
+    config.DescribeSection("saves", "Faster saving and loading. Saves stay loadable by the unpatched game.");
+    config.DescribeSection("memory",
+                           "Memory the unpatched game never frees, so it keeps growing while you play. Same "
+                           "results as the unpatched game, so these work in multiplayer and ironman.");
+    config.DescribeSection("fixes",
+                           "Fixes for bugs in the unpatched game, such as crashes. On by default in single player. They "
+                           "change what the game does where it misbehaves, so in multiplayer they act only with "
+                           "[multiplayer] multiplayer = 1 (every player then runs the same patch and settings).");
+    config.DescribeSection("gameplay",
+                           "Faster, but the game plays out differently from the unpatched game (see each patch). "
+                           "All off by default. These switches are for single player; multiplayer has its own below.");
+    config.DescribeSection("multiplayer",
+                           "multiplayer = 0: a multiplayer game runs every [gameplay] patch as the unpatched game, so "
+                           "you can play with people who do not have the patch (the other sections stay on: they do not "
+                           "change the game). multiplayer = 1: the multiplayer.* switches below apply instead, and every "
+                           "player needs the patch with the same version and the same multiplayer.* settings.");
+    config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
 
-  config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
-  config.Declare("multiplayer", "enabled", "0",
-                 "1 = use the multiplayer.* switches in multiplayer (every player needs the same patch and settings)");
-  config.Place("multiplayer", "enabled", "multiplayer", "multiplayer");
-  for (const PatchDef& p : AllPatches()) {
-    const char* topic = p.bugFix ? "fixes" : ChangesGame(p) ? "gameplay" : p.topic;
-    // Gameplay patches are off by default; bug fixes and the patches that do not change the game follow defaultOn.
-    const bool on = (p.bugFix || !ChangesGame(p)) && p.defaultOn;
-    config.Declare("patches", p.key, on ? "1" : "0", p.description);
-    config.Place("patches", p.key, topic, p.key);
-    if (p.cls == PatchClass::Simulation) {
-      config.Declare("multiplayer", p.key, p.bugFix && p.defaultOn ? "1" : "0",
-                     std::string("in multiplayer: ") + p.key);
-      config.Place("multiplayer", p.key, "multiplayer", std::string("multiplayer.") + p.key);
+    config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
+    config.Declare("multiplayer",
+                   "enabled",
+                   "0",
+                   "1 = use the multiplayer.* switches in multiplayer (every player needs the same patch and settings)");
+    config.Place("multiplayer", "enabled", "multiplayer", "multiplayer");
+    for (const PatchDef& p : AllPatches()) {
+        const char* topic = p.bugFix ? "fixes" : ChangesGame(p) ? "gameplay" : p.topic;
+        // Gameplay patches are off by default; bug fixes and the patches that do not change the game follow defaultOn.
+        const bool on = (p.bugFix || !ChangesGame(p)) && p.defaultOn;
+        config.Declare("patches", p.key, on ? "1" : "0", p.description);
+        config.Place("patches", p.key, topic, p.key);
+        if (p.cls == PatchClass::Simulation) {
+            config.Declare("multiplayer", p.key, p.bugFix && p.defaultOn ? "1" : "0", std::string("in multiplayer: ") + p.key);
+            config.Place("multiplayer", p.key, "multiplayer", std::string("multiplayer.") + p.key);
+        }
+        if (p.declareOptions) {
+            p.declareOptions(config);
+            config.PlaceSection(p.key, topic, std::string(p.key) + ".");
+        }
     }
-    if (p.declareOptions) {
-      p.declareOptions(config);
-      config.PlaceSection(p.key, topic, std::string(p.key) + ".");
-    }
-  }
 }
 
-void InstallPatches(const GameBinding& game, const Config& config, const std::filesystem::path& dataDir,
+void InstallPatches(const GameBinding& game,
+                    const Config& config,
+                    const std::filesystem::path& dataDir,
                     const std::filesystem::path& gameDir) {
-  size_t installed = 0, enabled = 0;
-  const bool multiplayerMode = config.GetBool("multiplayer", "enabled");
-  session::SetMultiplayerMode(multiplayerMode);
-  for (const PatchDef& p : AllPatches()) {
-    const bool single = config.GetBool("patches", p.key);
-    const bool multi = p.cls == PatchClass::Simulation && multiplayerMode && config.GetBool("multiplayer", p.key);
-    if (!single && !multi) continue;
-    ++enabled;
+    size_t installed = 0, enabled = 0;
+    const bool multiplayerMode = config.GetBool("multiplayer", "enabled");
+    session::SetMultiplayerMode(multiplayerMode);
+    for (const PatchDef& p : AllPatches()) {
+        const bool single = config.GetBool("patches", p.key);
+        const bool multi  = p.cls == PatchClass::Simulation && multiplayerMode && config.GetBool("multiplayer", p.key);
+        if (!single && !multi)
+            continue;
+        ++enabled;
 
-    bool resolvable = true;
-    for (GameFn fn : p.needs) {
-      if (!game.Has(fn)) {
-        log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameFnId(fn));
-        resolvable = false;
-      }
-    }
-    for (GameVar var : p.needsVars) {
-      if (!game.Has(var)) {
-        log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameVarId(var));
-        resolvable = false;
-      }
-    }
-    for (GameField field : p.needsFields) {
-      if (!game.Has(field)) {
-        log::Warn("patch {}: needs field {} which is not known; skipped", p.key, GameFieldId(field));
-        resolvable = false;
-      }
-    }
-    if (!resolvable) continue;
+        bool resolvable = true;
+        for (GameFn fn : p.needs) {
+            if (!game.Has(fn)) {
+                log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameFnId(fn));
+                resolvable = false;
+            }
+        }
+        for (GameVar var : p.needsVars) {
+            if (!game.Has(var)) {
+                log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameVarId(var));
+                resolvable = false;
+            }
+        }
+        for (GameField field : p.needsFields) {
+            if (!game.Has(field)) {
+                log::Warn("patch {}: needs field {} which is not known; skipped", p.key, GameFieldId(field));
+                resolvable = false;
+            }
+        }
+        if (!resolvable)
+            continue;
 
-    // A patch's hooks are only installed if its Install() succeeded and all its hooks prepared; otherwise its
-    // HookSet is discarded and the game code stays untouched for that patch. The set is kept alive (leaked) once
-    // installed: its trampolines must outlive every call into them.
-    auto hooks = std::make_unique<HookSet>();
-    PatchContext ctx{game, config, *hooks, dataDir, gameDir};
-    session::Gate* gate = nullptr;
-    if (ChangesGame(p)) ctx.gate = gate = session::AddGate(p.key, single && ChangesGame(p), multi);
-    bool ok = false;
-    try {
-      ok = p.install(ctx) && hooks->Install();
-    } catch (const std::exception& e) {
-      log::Error("patch {}: {}", p.key, e.what());
+        // A patch's hooks are only installed if its Install() succeeded and all its hooks prepared; otherwise its
+        // HookSet is discarded and the game code stays untouched for that patch. The set is kept alive (leaked) once
+        // installed: its trampolines must outlive every call into them.
+        auto hooks = std::make_unique<HookSet>();
+        PatchContext ctx{game, config, *hooks, dataDir, gameDir};
+        session::Gate* gate = nullptr;
+        if (ChangesGame(p))
+            ctx.gate = gate = session::AddGate(p.key, single && ChangesGame(p), multi);
+        bool ok = false;
+        try {
+            ok = p.install(ctx) && hooks->Install();
+        }
+        catch (const std::exception& e) {
+            log::Error("patch {}: {}", p.key, e.what());
+        }
+        if (!ok) {
+            if (gate)
+                gate->single = gate->multi = false; // never opens
+            log::Error("patch {}: not installed", p.key);
+            continue;
+        }
+        log::Info("patch {}: installed ({}, {} hook(s))", p.key, PatchClassName(p.cls), hooks->Count());
+        (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
+        g_installed.push_back(&p);
+        ++installed;
     }
-    if (!ok) {
-      if (gate) gate->single = gate->multi = false;  // never opens
-      log::Error("patch {}: not installed", p.key);
-      continue;
-    }
-    log::Info("patch {}: installed ({}, {} hook(s))", p.key, PatchClassName(p.cls), hooks->Count());
-    (void)hooks.release();
-    g_installed.push_back(&p);
-    ++installed;
-  }
-  log::Info("eu4cp: {} of {} enabled patch(es) installed", installed, enabled);
+    log::Info("eu4cp: {} of {} enabled patch(es) installed", installed, enabled);
 }
 
 // The kind of each game started (single or multiplayer): opens or closes the simulation patches' gates. Always
 // installed, so the log tells which kind of game ran.
-using IdlerCtorFn = void (*)(void*, void*, void*, void*, const void*, const void*);
-IdlerCtorFn g_idlerCtor = nullptr;
+using IdlerCtorFn         = void (*)(void*, void*, void*, void*, const void*, const void*);
+IdlerCtorFn g_idlerCtor   = nullptr;
 size_t g_idlerMultiplayer = 0;
 void IdlerCtorDetour(void* self, void* graphics, void* gui, void* app, const void* config, const void* camera) {
-  g_idlerCtor(self, graphics, gui, app, config, camera);
-  session::StartGame(*(static_cast<const uint8_t*>(self) + g_idlerMultiplayer) != 0);
+    g_idlerCtor(self, graphics, gui, app, config, camera);
+    session::StartGame(*(static_cast<const uint8_t*>(self) + g_idlerMultiplayer) != 0);
 }
 
 void InstallSessionTracking(const GameBinding& game) {
-  if (!game.Has(GameFn::CInGameIdler_Ctor) || !game.Has(GameField::CInGameIdler_Multiplayer)) {
-    log::Warn("session: the in-game idler is not known; simulation patches stay off");
-    return;
-  }
-  g_idlerMultiplayer = size_t(game.Offset(GameField::CInGameIdler_Multiplayer));
-  auto hooks = std::make_unique<HookSet>();
-  hooks->Add(game.Get(GameFn::CInGameIdler_Ctor), &IdlerCtorDetour, &g_idlerCtor, "CInGameIdler::CInGameIdler");
-  if (!hooks->Ok() || !hooks->Install()) return log::Error("session: tracking not installed; simulation patches stay off");
-  (void)hooks.release();
-  log::Info("session: tracking installed (single player / multiplayer per game started)");
+    if (!game.Has(GameFn::CInGameIdler_Ctor) || !game.Has(GameField::CInGameIdler_Multiplayer)) {
+        log::Warn("session: the in-game idler is not known; simulation patches stay off");
+        return;
+    }
+    g_idlerMultiplayer = size_t(game.Offset(GameField::CInGameIdler_Multiplayer));
+    auto hooks         = std::make_unique<HookSet>();
+    hooks->Add(game.Get(GameFn::CInGameIdler_Ctor), &IdlerCtorDetour, &g_idlerCtor, "CInGameIdler::CInGameIdler");
+    if (!hooks->Ok() || !hooks->Install())
+        return log::Error("session: tracking not installed; simulation patches stay off");
+    (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
+    log::Info("session: tracking installed (single player / multiplayer per game started)");
 }
 
 // The multiplayer handshake (see session::Fingerprint): with multiplayer = 1, every version the session takes is
 // stamped with the fingerprint of this patch's version and multiplayer settings. Only the session's own copy is
 // changed: the game's version (shown in the menu, behind the ironman checksum) is untouched.
-using SetVersionFn = void (*)(void* session, const void* version);
+using SetVersionFn        = void (*)(void* session, const void* version);
 SetVersionFn g_setVersion = nullptr;
-using AppendFn = void* (*)(void* str, const char* text);
-AppendFn g_append = nullptr;
+using AppendFn            = void* (*)(void* str, const char* text);
+AppendFn g_append         = nullptr;
 size_t g_sessionVersion = 0, g_versionExeChecksum = 0;
-std::string* g_fingerprint = nullptr;  // heap: no dynamic initialisers in this library
+std::string* g_fingerprint = nullptr; // heap: no dynamic initialisers in this library
 void SetVersionDetour(void* session, const void* version) {
-  g_setVersion(session, version);
-  g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, g_fingerprint->c_str());
-  const bool first = !session::HandshakeOk();
-  session::SessionVersionStamped();
-  if (first) log::Info("session: multiplayer version stamped with eu4cp fingerprint {}", *g_fingerprint);
+    g_setVersion(session, version);
+    g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, g_fingerprint->c_str());
+    const bool first = !session::HandshakeOk();
+    session::SessionVersionStamped();
+    if (first)
+        log::Info("session: multiplayer version stamped with eu4cp fingerprint {}", *g_fingerprint);
 }
 
 void InstallHandshake(const GameBinding& game, const Config& config) {
-  if (!config.GetBool("multiplayer", "enabled")) return;
-  if (!game.Has(GameFn::CSession_SetVersion) || !game.Has(GameFn::CString_AppendCStr) ||
-      !game.Has(GameField::CSession_Version) || !game.Has(GameField::CVersion_ExeChecksum)) {
-    log::Warn("session: the multiplayer version check is not known; gameplay patches stay off in multiplayer");
-    return;
-  }
-  g_append = reinterpret_cast<AppendFn>(game.Get(GameFn::CString_AppendCStr));
-  g_sessionVersion = size_t(game.Offset(GameField::CSession_Version));
-  g_versionExeChecksum = size_t(game.Offset(GameField::CVersion_ExeChecksum));
-  g_fingerprint = new std::string(session::Fingerprint());
-  auto hooks = std::make_unique<HookSet>();
-  hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
-  if (!hooks->Ok() || !hooks->Install())
-    return log::Error("session: handshake not installed; gameplay patches stay off in multiplayer");
-  (void)hooks.release();
-  log::Info("session: multiplayer = 1, handshake installed; fingerprint {} (only players with the same one can "
-            "join)", *g_fingerprint);
+    if (!config.GetBool("multiplayer", "enabled"))
+        return;
+    if (!game.Has(GameFn::CSession_SetVersion) || !game.Has(GameFn::CString_AppendCStr) ||
+        !game.Has(GameField::CSession_Version) || !game.Has(GameField::CVersion_ExeChecksum)) {
+        log::Warn("session: the multiplayer version check is not known; gameplay patches stay off in multiplayer");
+        return;
+    }
+    g_append             = reinterpret_cast<AppendFn>(game.Get(GameFn::CString_AppendCStr));
+    g_sessionVersion     = size_t(game.Offset(GameField::CSession_Version));
+    g_versionExeChecksum = size_t(game.Offset(GameField::CVersion_ExeChecksum));
+    g_fingerprint        = new std::string(session::Fingerprint());
+    auto hooks           = std::make_unique<HookSet>();
+    hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
+    if (!hooks->Ok() || !hooks->Install())
+        return log::Error("session: handshake not installed; gameplay patches stay off in multiplayer");
+    (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
+    log::Info("session: multiplayer = 1, handshake installed; fingerprint {} (only players with the same one can "
+              "join)",
+              *g_fingerprint);
 }
 
-}  // namespace
+} // namespace
 
 void ReportInstalledPatches() {
-  for (const PatchDef* p : g_installed)
-    if (p->report) p->report();
+    for (const PatchDef* p : g_installed)
+        if (p->report)
+            p->report();
 }
 
 bool SaveSettings(const std::vector<SettingValue>& values) {
-  const auto file = platform::DataDirectory() / "eu4cp.ini";
-  Config config;
-  DeclareSettings(config);
-  std::string text;
-  if (std::ifstream in(file, std::ios::binary); in) {
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    text = ss.str();
-  }
-  config.Parse(text);
-  for (const SettingValue& v : values)
-    if (!config.Set(v.section, v.key, v.value)) log::Warn("config: {}.{} is not a setting; not saved", v.section, v.key);
-  if (!config.Write(file)) return false;
-  log::Info("config: settings saved to {}", file.string());
-  return true;
+    const auto file = platform::DataDirectory() / "eu4cp.ini";
+    Config config;
+    DeclareSettings(config);
+    std::string text;
+    if (std::ifstream in(file, std::ios::binary); in) {
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        text = ss.str();
+    }
+    config.Parse(text);
+    for (const SettingValue& v : values)
+        if (!config.Set(v.section, v.key, v.value))
+            log::Warn("config: {}.{} is not a setting; not saved", v.section, v.key);
+    if (!config.Write(file))
+        return false;
+    log::Info("config: settings saved to {}", file.string());
+    return true;
 }
 
 void Start() {
-  try {
-    const auto dir = platform::DataDirectory();
-    const bool logOpen = log::Open(dir / "eu4cp.log");
-    log::Info("---- EU4 Community Patch {} ({}) starting, pid {}", EU4CP_VERSION, platform::Name(), EU4CP_PID());
-    if (!logOpen) log::Warn("eu4cp: cannot write {}; logging to stderr", (dir / "eu4cp.log").string());
-    log::Info("eu4cp: library {}, data folder {}", platform::ModuleDirectory().string(), dir.string());
+    try {
+        const auto dir     = platform::DataDirectory();
+        const bool logOpen = log::Open(dir / "eu4cp.log");
+        log::Info("---- EU4 Community Patch {} ({}) starting, pid {}", EU4CP_VERSION, platform::Name(), EU4CP_PID());
+        if (!logOpen)
+            log::Warn("eu4cp: cannot write {}; logging to stderr", (dir / "eu4cp.log").string());
+        log::Info("eu4cp: library {}, data folder {}", platform::ModuleDirectory().string(), dir.string());
 
-    Config config;
-    DeclareSettings(config);
-    config.LoadAndWrite(dir / "eu4cp.ini");
-    if (!config.GetBool("general", "enabled")) {
-      log::Info("eu4cp: disabled in eu4cp.ini; game runs vanilla");
-      return;
+        Config config;
+        DeclareSettings(config);
+        config.LoadAndWrite(dir / "eu4cp.ini");
+        if (!config.GetBool("general", "enabled")) {
+            log::Info("eu4cp: disabled in eu4cp.ini; game runs vanilla");
+            return;
+        }
+
+        const auto exe         = platform::GameExecutable();
+        const BuildCheck build = IdentifyBuild(exe, dir / "eu4cp.cache", platform::Name());
+        if (!build.known) {
+            log::Error("eu4cp: unknown game build (sha256 {}) at {}; nothing installed, game runs vanilla",
+                       build.sha256.empty() ? "unreadable" : build.sha256,
+                       exe.string());
+            return;
+        }
+        log::Info("eu4cp: game build: {}", build.known->label);
+
+        GameBinding game;
+        const size_t resolved = ResolveBinding(game);
+        log::Info("eu4cp: {} of {} game symbols resolved", resolved, size_t(GameFn::Count) + size_t(GameVar::Count));
+
+        InstallSessionTracking(game);
+        InstallPatches(game, config, dir, exe.parent_path());
+        InstallHandshake(game, config); // after the gates: the fingerprint is made from them
+        autotest::InstallIfRequested(game, dir);
     }
-
-    const auto exe = platform::GameExecutable();
-    const BuildCheck build = IdentifyBuild(exe, dir / "eu4cp.cache", platform::Name());
-    if (!build.known) {
-      log::Error("eu4cp: unknown game build (sha256 {}) at {}; nothing installed, game runs vanilla",
-                 build.sha256.empty() ? "unreadable" : build.sha256, exe.string());
-      return;
+    catch (const std::exception& e) {
+        log::Error("eu4cp: start failed: {}", e.what());
     }
-    log::Info("eu4cp: game build: {}", build.known->label);
-
-    GameBinding game;
-    const size_t resolved = ResolveBinding(game);
-    log::Info("eu4cp: {} of {} game symbols resolved", resolved, size_t(GameFn::Count) + size_t(GameVar::Count));
-
-    InstallSessionTracking(game);
-    InstallPatches(game, config, dir, exe.parent_path());
-    InstallHandshake(game, config);  // after the gates: the fingerprint is made from them
-    autotest::InstallIfRequested(game, dir);
-  } catch (const std::exception& e) {
-    log::Error("eu4cp: start failed: {}", e.what());
-  } catch (...) {
-    log::Error("eu4cp: start failed");
-  }
+    catch (...) {
+        log::Error("eu4cp: start failed");
+    }
 }
 
-}  // namespace eu4cp
+} // namespace eu4cp

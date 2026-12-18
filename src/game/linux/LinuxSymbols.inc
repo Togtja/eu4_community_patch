@@ -9,8 +9,10 @@ EU4CP_LINUX_FN(CGameState_MonthlyUpdate, "_ZN10CGameState13MonthlyUpdateEb")
 EU4CP_LINUX_VAR(gGameSpeedRenderInterval, "gGameSpeedRenderInterval")
 
 EU4CP_LINUX_FN(CModifier_AddAssign, "_ZN9CModifierpLERKS_")
-EU4CP_LINUX_FN(CModifier_ElementsEmplaceBack, "_ZN9CPdxArrayIN9CModifier16SModifierElementEiE11EmplaceBackIJR12ModifierTypeR11CFixedPointEEEvDpOT_")
-EU4CP_LINUX_FN(CModifier_AddedGrowInsert, "_ZNSt6vectorIPK9CModifierSaIS2_EE17_M_realloc_insertIJS2_EEEvN9__gnu_cxx17__normal_iteratorIPS2_S4_EEDpOT_")
+EU4CP_LINUX_FN(CModifier_ElementsEmplaceBack,
+               "_ZN9CPdxArrayIN9CModifier16SModifierElementEiE11EmplaceBackIJR12ModifierTypeR11CFixedPointEEEvDpOT_")
+EU4CP_LINUX_FN(CModifier_AddedGrowInsert,
+               "_ZNSt6vectorIPK9CModifierSaIS2_EE17_M_realloc_insertIJS2_EEEvN9__gnu_cxx17__normal_iteratorIPS2_S4_EEDpOT_")
 EU4CP_LINUX_FN(CModifier_Construct, "_ZN9CModifierC2Ev")
 EU4CP_LINUX_FN(CModifier_Destruct, "_ZN9CModifierD2Ev")
 EU4CP_LINUX_FN(CModifier_MakeDenseAndClear, "_ZN9CModifier17MakeDenseAndClearEv")
@@ -41,21 +43,30 @@ EU4CP_LINUX_FN(PHYSFS_stat, "PHYSFS_stat")
 EU4CP_LINUX_FN(AudioMusicCreate, "AudioMusicCreate")
 EU4CP_LINUX_FN(AudioMusicOpen, "_Z14AudioMusicOpenP10SMusicDescb")
 EU4CP_LINUX_FN(AudioMusicClose, "_Z15AudioMusicCloseP23AudioMusicFileAUDIOFILE")
-EU4CP_LINUX_FN(NAssetFactoryAudio_LoadAssetsAudio, "_ZN18NAssetFactoryAudio15LoadAssetsAudioEP17AudioContextAUDIObPKcS3_RK6CArrayI7CStringES3_")
+EU4CP_LINUX_FN(NAssetFactoryAudio_LoadAssetsAudio,
+               "_ZN18NAssetFactoryAudio15LoadAssetsAudioEP17AudioContextAUDIObPKcS3_RK6CArrayI7CStringES3_")
 
 EU4CP_LINUX_FN(CTriggerDataBase_OptimizeTriggers, "_ZN16CTriggerDataBase16OptimizeTriggersEv")
 EU4CP_LINUX_FN(CTriggerOptimizer_GetProfileGuidedRank, "_ZNK17CTriggerOptimizer20GetProfileGuidedRankEPK8CTrigger")
 EU4CP_LINUX_FN(CTriggerOptimizer_Construct, "_ZN17CTriggerOptimizerC2Ev")
 EU4CP_LINUX_FN(STriggerNode_FromTrigger, "_ZN17CTriggerOptimizer12STriggerNodeC2EPK8CTrigger")
-EU4CP_LINUX_FN(STriggerNode_ChildSetDestruct, "_ZNSt10_HashtableISt10unique_ptrIN17CTriggerOptimizer12STriggerNodeESt14default_deleteIS2_EES5_SaIS5_ENSt8__detail9_IdentityENS2_22STriggerTreeComparatorENS2_18STriggerTreeHasherENS7_18_Mod_range_hashingENS7_20_Default_ranged_hashENS7_20_Prime_rehash_policyENS7_17_Hashtable_traitsILb1ELb1ELb1EEEED2Ev")
-EU4CP_LINUX_FN(TriggerProfile_Subscript, "_ZNSt8__detail9_Map_baseIN17CTriggerOptimizer12STriggerNodeESt4pairIKS2_mESaIS5_ENS_10_Select1stENS2_22STriggerTreeComparatorENS2_18STriggerTreeHasherENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb1ELb0ELb1EEELb1EEixERS4_")
+EU4CP_LINUX_FN(STriggerNode_ChildSetDestruct,
+               "_ZNSt10_HashtableISt10unique_ptrIN17CTriggerOptimizer12STriggerNodeESt14default_deleteIS2_EES5_SaIS5_ENSt8__"
+               "detail9_IdentityENS2_22STriggerTreeComparatorENS2_18STriggerTreeHasherENS7_18_Mod_range_hashingENS7_20_Default_"
+               "ranged_hashENS7_20_Prime_rehash_policyENS7_17_Hashtable_traitsILb1ELb1ELb1EEEED2Ev")
+EU4CP_LINUX_FN(TriggerProfile_Subscript,
+               "_ZNSt8__detail9_Map_baseIN17CTriggerOptimizer12STriggerNodeESt4pairIKS2_mESaIS5_ENS_10_Select1stENS2_"
+               "22STriggerTreeComparatorENS2_18STriggerTreeHasherENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_"
+               "rehash_policyENS_17_Hashtable_traitsILb1ELb0ELb1EEELb1EEixERS4_")
 
 EU4CP_LINUX_FN(NDefines_LoadDefines, "_ZN8NDefines11LoadDefinesEPKcb")
 EU4CP_LINUX_VAR(NFrontend_TIME_FROZEN, "_ZN8NDefines9NFrontend11TIME_FROZENE")
 EU4CP_LINUX_VAR(NFrontend_GUI_START_MOVE_TIME, "_ZN8NDefines9NFrontend19GUI_START_MOVE_TIMEE")
 EU4CP_LINUX_VAR(NFrontend_FADE_IN_DONE_TIME, "_ZN8NDefines9NFrontend17FADE_IN_DONE_TIMEE")
-EU4CP_LINUX_FN(CZipArchive_WriteDeflateCompressed, "_ZN11CZipArchive22WriteDeflateCompressedEP5CFilePhmRjNS_21ECompressionLevelTypeE")
-EU4CP_LINUX_FN(CZipArchive_AddFile, "_ZN11CZipArchive7AddFileEP5CFileRK7CStringNS_22ECompressionMethodTypeENS_21ECompressionLevelTypeE")
+EU4CP_LINUX_FN(CZipArchive_WriteDeflateCompressed,
+               "_ZN11CZipArchive22WriteDeflateCompressedEP5CFilePhmRjNS_21ECompressionLevelTypeE")
+EU4CP_LINUX_FN(CZipArchive_AddFile,
+               "_ZN11CZipArchive7AddFileEP5CFileRK7CStringNS_22ECompressionMethodTypeENS_21ECompressionLevelTypeE")
 EU4CP_LINUX_FN(CGameStateSaveTask_Run, "_ZNK18CGameStateSaveTaskclEv")
 EU4CP_LINUX_FN(zlib_zlibVersion, "zlibVersion")
 EU4CP_LINUX_FN(zlib_deflateInit2_, "deflateInit2_")
@@ -74,7 +85,8 @@ EU4CP_LINUX_FN(CLexer_IsDynamic, "_ZN6CLexer9IsDynamicEi")
 EU4CP_LINUX_FN(CWriter_Ctor, "_ZN7CWriterC1EP5CFileb")
 EU4CP_LINUX_FN(CSession_SetVersion, "_ZN8CSession10SetVersionERK8CVersion")
 EU4CP_LINUX_FN(CString_AppendCStr, "_ZN7CStringpLEPKc")
-EU4CP_LINUX_FN(CInGameIdler_Ctor, "_ZN12CInGameIdlerC1EP12CEU3GraphicsP7CEU3GuiR15CEU4ApplicationRK25CMultiplayerConfigurationPK10CEU3Camera")
+EU4CP_LINUX_FN(CInGameIdler_Ctor,
+               "_ZN12CInGameIdlerC1EP12CEU3GraphicsP7CEU3GuiR15CEU4ApplicationRK25CMultiplayerConfigurationPK10CEU3Camera")
 EU4CP_LINUX_FN(CCountry_CheckDiplomacyChange, "_ZN8CCountry37DailyUpdateSerialCheckDiplomacyChangeEv")
 EU4CP_LINUX_FN(CGregorianDate_GetDayOfMonth, "_ZNK14CGregorianDate13GetDayOfMonthEv")
 EU4CP_LINUX_VAR(CCurrentGameState_pInstance, "_ZN17CCurrentGameState10_pInstanceE")

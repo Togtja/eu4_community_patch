@@ -11,14 +11,16 @@
 namespace eu4cp::platform::linux_elf {
 
 struct Symbol {
-  uint64_t value = 0;  // address as linked (add the load bias for a PIE)
-  uint64_t size = 0;
-  bool isFunction = false;  // STT_FUNC; otherwise STT_OBJECT (data)
+    uint64_t value  = 0; // address as linked (add the load bias for a PIE)
+    uint64_t size   = 0;
+    bool isFunction = false; // STT_FUNC; otherwise STT_OBJECT (data)
 };
 
 // Finds each wanted (mangled) name among the defined FUNC and OBJECT symbols. Names not found are absent from the
 // result. Returns false if the file is not a readable 64-bit ELF with a .symtab.
-bool FindSymbols(const std::filesystem::path& file, const std::vector<std::string_view>& wanted,
-                   std::unordered_map<std::string, Symbol>& found, std::string& error);
+bool FindSymbols(const std::filesystem::path& file,
+                 const std::vector<std::string_view>& wanted,
+                 std::unordered_map<std::string, Symbol>& found,
+                 std::string& error);
 
-}  // namespace eu4cp::platform::linux_elf
+} // namespace eu4cp::platform::linux_elf

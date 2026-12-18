@@ -28,4 +28,4 @@ std::filesystem::path DataDirectory();
 // executable again). False if the protection cannot be changed.
 bool PatchCode(void* address, const void* bytes, size_t size);
 
-}  // namespace eu4cp::platform
+} // namespace eu4cp::platform

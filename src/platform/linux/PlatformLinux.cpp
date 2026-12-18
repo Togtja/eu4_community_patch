@@ -5,99 +5,110 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <string>
-#include <regex>
 #include <fstream>
+#include <regex>
+#include <string>
 #include <system_error>
 
 #include "platform/Platform.h"
 
 namespace eu4cp::platform {
 
-std::string_view Name() { return "linux"; }
+std::string_view Name() {
+    return "linux";
+}
 
 std::filesystem::path GameExecutable() {
-  std::error_code ec;
-  return std::filesystem::read_symlink("/proc/self/exe", ec);
+    std::error_code ec;
+    return std::filesystem::read_symlink("/proc/self/exe", ec);
 }
 
 bool IsGameProcess() {
-  // The Linux build's executable is called "eu4". Steam's launch option also loads us into the Paradox launcher,
-  // the Steam runtime helpers and the crash reporter: those must stay untouched.
-  return GameExecutable().filename() == "eu4";
+    // The Linux build's executable is called "eu4". Steam's launch option also loads us into the Paradox launcher,
+    // the Steam runtime helpers and the crash reporter: those must stay untouched.
+    return GameExecutable().filename() == "eu4";
 }
 
 std::filesystem::path ModuleDirectory() {
-  Dl_info info{};
-  if (dladdr(reinterpret_cast<void*>(&ModuleDirectory), &info) && info.dli_fname)
-    return std::filesystem::path(info.dli_fname).parent_path();
-  return std::filesystem::current_path();
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void*>(&ModuleDirectory), &info) && info.dli_fname)
+        return std::filesystem::path(info.dli_fname).parent_path();
+    return std::filesystem::current_path();
 }
 
 namespace {
 
 // $LINUX_DATA_HOME as the game reads it: XDG_DATA_HOME, else ~/.local/share.
 std::filesystem::path LinuxDataHome() {
-  if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return xdg;
-  if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".local/share";
-  return {};
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg)
+        return xdg;
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return std::filesystem::path(home) / ".local/share";
+    return {};
 }
 
 // The game's user folder: -userdir=<folder> on its command line, else "gameDataPath" in the launcher-settings.json
 // next to the executable (Steam: ".../Europa Universalis IV", GOG: ".../Europa Universalis IV GOG"), else the Steam one.
 std::filesystem::path GameUserDirectory() {
-  if (std::ifstream cmdline("/proc/self/cmdline", std::ios::binary); cmdline) {
-    std::string arg;
-    while (std::getline(cmdline, arg, '\0'))
-      if (arg.rfind("-userdir=", 0) == 0 && arg.size() > 9) return arg.substr(9);
-  }
-  const auto home = LinuxDataHome();
-  std::error_code ec;
-  const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-  if (!ec) {
-    if (std::ifstream settings(exe.parent_path() / "launcher-settings.json"); settings) {
-      const std::string text((std::istreambuf_iterator<char>(settings)), std::istreambuf_iterator<char>());
-      const std::regex key(R"re("gameDataPath"\s*:\s*"([^"]+)")re");
-      if (std::smatch m; std::regex_search(text, m, key)) {
-        std::string path = m[1];
-        if (const auto at = path.find("$LINUX_DATA_HOME"); at != std::string::npos) {
-          if (home.empty()) return {};
-          path.replace(at, 16, home.string());
-        }
-        if (!path.empty() && path[0] == '/') return path;
-      }
+    if (std::ifstream cmdline("/proc/self/cmdline", std::ios::binary); cmdline) {
+        std::string arg;
+        while (std::getline(cmdline, arg, '\0'))
+            if (arg.starts_with("-userdir=") && arg.size() > 9)
+                return arg.substr(9);
     }
-  }
-  if (home.empty()) return {};
-  return home / "Paradox Interactive" / "Europa Universalis IV";
+    const auto home = LinuxDataHome();
+    std::error_code ec;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec) {
+        if (std::ifstream settings(exe.parent_path() / "launcher-settings.json"); settings) {
+            const std::string text((std::istreambuf_iterator<char>(settings)), std::istreambuf_iterator<char>());
+            const std::regex key(R"re("gameDataPath"\s*:\s*"([^"]+)")re");
+            if (std::smatch m; std::regex_search(text, m, key)) {
+                std::string path = m[1];
+                if (const auto at = path.find("$LINUX_DATA_HOME"); at != std::string::npos) {
+                    if (home.empty())
+                        return {};
+                    path.replace(at, 16, home.string());
+                }
+                if (!path.empty() && path[0] == '/')
+                    return path;
+            }
+        }
+    }
+    if (home.empty())
+        return {};
+    return home / "Paradox Interactive" / "Europa Universalis IV";
 }
 
-}  // namespace
+} // namespace
 
 std::filesystem::path DataDirectory() {
-  // <the game's user folder>/eu4cp, so two games with their own folders (Steam and GOG, or -userdir) keep their own
-  // settings, log and test files.
-  static const std::filesystem::path cached = [] {
-    if (const auto user = GameUserDirectory(); !user.empty()) {
-      const auto dir = user / "eu4cp";
-      std::error_code ec;
-      std::filesystem::create_directories(dir, ec);
-      if (std::filesystem::is_directory(dir, ec)) return dir;
-    }
-    return ModuleDirectory();
-  }();
-  return cached;
+    // <the game's user folder>/eu4cp, so two games with their own folders (Steam and GOG, or -userdir) keep their own
+    // settings, log and test files.
+    static const std::filesystem::path cached = [] {
+        if (const auto user = GameUserDirectory(); !user.empty()) {
+            const auto dir = user / "eu4cp";
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            if (std::filesystem::is_directory(dir, ec))
+                return dir;
+        }
+        return ModuleDirectory();
+    }();
+    return cached;
 }
 
 bool PatchCode(void* address, const void* bytes, size_t size) {
-  const long page = sysconf(_SC_PAGESIZE);
-  const auto begin = reinterpret_cast<uintptr_t>(address) & ~uintptr_t(page - 1);
-  const auto end = (reinterpret_cast<uintptr_t>(address) + size + page - 1) & ~uintptr_t(page - 1);
-  void* first = reinterpret_cast<void*>(begin);
-  if (mprotect(first, end - begin, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) return false;
-  std::memcpy(address, bytes, size);
-  __builtin___clear_cache(static_cast<char*>(address), static_cast<char*>(address) + size);
-  return mprotect(first, end - begin, PROT_READ | PROT_EXEC) == 0;
+    const long page  = sysconf(_SC_PAGESIZE);
+    const auto begin = reinterpret_cast<uintptr_t>(address) & ~uintptr_t(page - 1);
+    const auto end   = (reinterpret_cast<uintptr_t>(address) + size + page - 1) & ~uintptr_t(page - 1);
+    void* first      = reinterpret_cast<void*>(begin);
+    // Writable and executable only while the bytes are written: other threads may run code on the same page.
+    if (mprotect(first, end - begin, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) // NOLINT(clang-analyzer-security.MmapWriteExec)
+        return false;
+    std::memcpy(address, bytes, size);
+    __builtin___clear_cache(static_cast<char*>(address), static_cast<char*>(address) + size);
+    return mprotect(first, end - begin, PROT_READ | PROT_EXEC) == 0;
 }
 
-}  // namespace eu4cp::platform
+} // namespace eu4cp::platform

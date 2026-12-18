@@ -10,29 +10,29 @@ struct funchook;
 namespace eu4cp {
 
 class HookSet {
- public:
-  HookSet();
-  ~HookSet();
-  HookSet(const HookSet&) = delete;
-  HookSet& operator=(const HookSet&) = delete;
+public:
+    HookSet();
+    ~HookSet();
+    HookSet(const HookSet&)            = delete;
+    HookSet& operator=(const HookSet&) = delete;
 
-  // Prepares a detour of `target`. On success `*original` receives a callable trampoline to the original code
-  // (valid once Install() succeeds). Errors are logged; the first error makes Install() refuse.
-  template <class Fn>
-  bool Add(void* target, Fn detour, Fn* original, const char* name) {
-    return AddRaw(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(original), name);
-  }
-  bool AddRaw(void* target, void* detour, void** original, const char* name);
+    // Prepares a detour of `target`. On success `*original` receives a callable trampoline to the original code
+    // (valid once Install() succeeds). Errors are logged; the first error makes Install() refuse.
+    template<class Fn>
+    bool Add(void* target, Fn detour, Fn* original, const char* name) {
+        return AddRaw(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(original), name);
+    }
+    bool AddRaw(void* target, void* detour, void** original, const char* name);
 
-  bool Install();
-  bool Ok() const { return ok_; }
-  size_t Count() const { return names_.size(); }
+    bool Install();
+    bool Ok() const { return ok_; }
+    size_t Count() const { return names_.size(); }
 
- private:
-  funchook* handle_;
-  bool ok_ = true;
-  bool installed_ = false;
-  std::vector<std::string> names_;
+private:
+    funchook* handle_;
+    bool ok_        = true;
+    bool installed_ = false;
+    std::vector<std::string> names_;
 };
 
-}  // namespace eu4cp
+} // namespace eu4cp

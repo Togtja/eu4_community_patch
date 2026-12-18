@@ -19,19 +19,19 @@ enum class Kind : uint8_t { None, Single, Multi };
 
 // One per installed simulation patch. `active` is what the patch's detours check (relaxed load, cheap).
 struct Gate {
-  std::string key;
-  bool single = false;     // its single-player switch
-  bool multi = false;      // its multiplayer switch (always false for host-pace patches)
-  std::atomic<bool> active{false};
+    std::string key;
+    bool single = false; // its single-player switch
+    bool multi  = false; // its multiplayer switch (always false for host-pace patches)
+    std::atomic<bool> active{false};
 };
 
 // The pure rule (tested offline).
 bool GateOpen(Kind kind, bool single, bool multi, bool multiplayerMode, bool handshakeOk);
 
 // Runtime side.
-void SetMultiplayerMode(bool on);  // [multiplayer] multiplayer
+void SetMultiplayerMode(bool on); // [multiplayer] multiplayer
 Gate* AddGate(const std::string& key, bool single, bool multi);
-void StartGame(bool multiplayer);  // recomputes every gate and logs them
+void StartGame(bool multiplayer); // recomputes every gate and logs them
 Kind Current();
 
 // The multiplayer handshake. With [multiplayer] multiplayer = 1 the patch appends a fingerprint to the version the
@@ -43,8 +43,8 @@ Kind Current();
 // The fingerprint covers the patch version and the multiplayer.* switches as installed (a switch whose patch did
 // not install counts as off). Text form for tests: FingerprintText(); short form appended: Fingerprint().
 std::string FingerprintText(const std::string& version, const std::vector<std::string>& multiKeysOn);
-std::string Fingerprint();  // "+eu4cp-<12 hex>" from the current gates and EU4CP_VERSION
+std::string Fingerprint(); // "+eu4cp-<12 hex>" from the current gates and EU4CP_VERSION
 void SessionVersionStamped();
 bool HandshakeOk();
 
-}  // namespace eu4cp::session
+} // namespace eu4cp::session

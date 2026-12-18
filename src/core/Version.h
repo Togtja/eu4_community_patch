@@ -10,19 +10,19 @@
 namespace eu4cp {
 
 struct KnownBuild {
-  std::string_view platform;
-  std::string_view sha256;
-  std::string_view label;
+    std::string_view platform;
+    std::string_view sha256;
+    std::string_view label;
 };
 
 struct BuildCheck {
-  std::string sha256;                // empty if the executable could not be read
-  std::optional<KnownBuild> known;   // set when the hash is in KnownBuilds.inc for this platform
+    std::string sha256;              // empty if the executable could not be read
+    std::optional<KnownBuild> known; // set when the hash is in KnownBuilds.inc for this platform
 };
 
-BuildCheck IdentifyBuild(const std::filesystem::path& executable, const std::filesystem::path& cacheFile,
-                         std::string_view platform);
+BuildCheck
+IdentifyBuild(const std::filesystem::path& executable, const std::filesystem::path& cacheFile, std::string_view platform);
 
 std::optional<KnownBuild> FindKnownBuild(std::string_view platform, std::string_view sha256);
 
-}  // namespace eu4cp
+} // namespace eu4cp

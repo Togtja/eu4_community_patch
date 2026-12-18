@@ -92,29 +92,39 @@ EU4CP_GAME_FIELD(CGameState_Loader, "CSaveGameLoader* CCurrentGameState: set onl
 // monthly_skip_dead_tags
 EU4CP_GAME_FIELD(CCountry_NumOwnedProvinces, "int CCountry: number of owned provinces (CCountry::AddOwnedProvince)")
 EU4CP_GAME_FIELD(CCountry_TagType, "char CCountry: the tag's type byte; 7 is treated specially by the game")
-EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn, "code offset in CGameState::MonthlyUpdate just after its call of CCountry::MonthlyUpdateSerial")
+EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn,
+                 "code offset in CGameState::MonthlyUpdate just after its call of CCountry::MonthlyUpdateSerial")
 
 // autotest
 EU4CP_GAME_FIELD(CInGameIdler_GameSpeed, "CGameSpeed* CInGameIdler (CInGameIdler::TogglePauseNoGUI)")
 
 // estates_monthly_validity
 EU4CP_GAME_FIELD(CCountry_Tag, "CCountryTag CCountry (8 bytes; tag index in bits 32..47, type byte at +6)")
-EU4CP_GAME_FIELD(CCountry_DailyUpdateSerial_EstatesReturn, "code offset in CCountry::DailyUpdateSerial just after its call of CCountry::UpdateEstates")
+EU4CP_GAME_FIELD(CCountry_DailyUpdateSerial_EstatesReturn,
+                 "code offset in CCountry::DailyUpdateSerial just after its call of CCountry::UpdateEstates")
 
 // autotest scenario (test only)
 EU4CP_GAME_FIELD(CCountryDataBase_Countries, "CCountry** CCountryDataBase: countries by tag index")
-EU4CP_GAME_FIELD(CCountry_IndependenceSupporters, "list CCountry: countries supporting its independence (node: tag index at +4, next at +0x10; built by RefreshKnowledge)")
+EU4CP_GAME_FIELD(
+    CCountry_IndependenceSupporters,
+    "list CCountry: countries supporting its independence (node: tag index at +4, next at +0x10; built by RefreshKnowledge)")
 
 // fix_support_independence_crash
 EU4CP_GAME_FIELD(CCountry_CachedData, "CCountryCachedData CCountry (CCountry::DailyUpdateSerial: CalcThreat)")
-EU4CP_GAME_FIELD(CDependency_OnDisable_SubjectRefreshReturn, "code offset in CDependency::OnDisable(bool, bool) just after RefreshKnowledge of the subject inside the supporters loop")
+EU4CP_GAME_FIELD(
+    CDependency_OnDisable_SubjectRefreshReturn,
+    "code offset in CDependency::OnDisable(bool, bool) just after RefreshKnowledge of the subject inside the supporters loop")
 
 // tradition_refresh
-EU4CP_GAME_FIELD(CCountry_NeedsRefresh, "bool CCountry: needs a full refresh in its next DailyUpdateSerial (CCountry::SetNeedsRefresh)")
+EU4CP_GAME_FIELD(CCountry_NeedsRefresh,
+                 "bool CCountry: needs a full refresh in its next DailyUpdateSerial (CCountry::SetNeedsRefresh)")
 EU4CP_GAME_FIELD(CCountry_NeedsRefreshFileline, "const char* CCountry: where the refresh was asked (CCountry::SetNeedsRefresh)")
-EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn, "code offset in CCountry::MonthlyUpdateSerial just after its SetArmyTradition (decay) call")
-EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, "code offset in CCountry::MonthlyUpdateSerial just after its SetNavyTradition (decay) call")
-EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn,
+                 "code offset in CCountry::MonthlyUpdateSerial just after its SetArmyTradition (decay) call")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn,
+                 "code offset in CCountry::MonthlyUpdateSerial just after its SetNavyTradition (decay) call")
+EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn,
+                 "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")
 EU4CP_GAME_FIELD(CSettingsScreen_Idler, "CSettingsScreen: its CEU3Idler* (constructor argument)")
 EU4CP_GAME_FIELD(CSettingsScreen_Window, "CSettingsScreen: the settings TWindow* whose sub-window is menu_settings_GAME")
 EU4CP_GAME_FIELD(TWindow_vGetSubWindow, "TWindow vtable offset: GetSubWindow(const CString&, bool)")
@@ -130,28 +140,44 @@ EU4CP_GAME_FIELD(CGuiObject_vGetName, "CGuiObject vtable offset: the object's na
 EU4CP_GAME_FIELD(TWindow_vTryGetInstantTextBox, "TWindow vtable offset: TryGetInstantTextBox(const char*, CInstantTextBox**)")
 EU4CP_GAME_FIELD(CGuiObject_TooltipHandler, "CGuiObject: its CTooltipHandler* (SetTooltipHandler / GetTooltipHandler)")
 EU4CP_GAME_FIELD(CGameState_GraphicsOwner, "CEU3Idler* CGameState: its graphics owner (CGameState::SetGraphicsOwner)")
-EU4CP_GAME_FIELD(CInGameIdler_Idle_UpdateTIReturn, "CInGameIdler::Idle: return address of the in-process exit's UpdateTI call (offset from Idle)")
+EU4CP_GAME_FIELD(CInGameIdler_Idle_UpdateTIReturn,
+                 "CInGameIdler::Idle: return address of the in-process exit's UpdateTI call (offset from Idle)")
 EU4CP_GAME_FIELD(CEU4Application_Session, "CSession* CEU4Application: the session (CEU4Application::Update)")
-EU4CP_GAME_FIELD(CSession_Server, "CServer* CSession: what commands are posted to and collected from (CSession::Post, ProcessCommands)")
-EU4CP_GAME_FIELD(CSession_Pending, "std::vector<CCommand*> CSession: commands collected and not yet run (CSession::ProcessCommands)")
+EU4CP_GAME_FIELD(CSession_Server,
+                 "CServer* CSession: what commands are posted to and collected from (CSession::Post, ProcessCommands)")
+EU4CP_GAME_FIELD(CSession_Pending,
+                 "std::vector<CCommand*> CSession: commands collected and not yet run (CSession::ProcessCommands)")
 EU4CP_GAME_FIELD(CServer_vUpdate, "CServer vtable offset: Update(bool) - receives (CSession::Update)")
 EU4CP_GAME_FIELD(CServer_vCollect, "CServer vtable offset: Collect() - CList<CCommand*>* of received commands")
 EU4CP_GAME_FIELD(CServer_vAsyncCommands, "CServer vtable offset: AccessAsynchronousCommands() - CList<CCommand*>*")
-EU4CP_GAME_FIELD(CGameState_MultiplayerLock, "int CGameState: 1 = \"restart the game to play multiplayer\" (CFrontEnd::OpenSinglePlayer sets it; CEU4Application::ResetGame keeps it)")
-EU4CP_GAME_FIELD(CCountryModifiers_SubjectModifiers, "std::vector<CStaticModifier*> CCountryModifiers: one modifier per subject (begin, end, capacity)")
+EU4CP_GAME_FIELD(CGameState_MultiplayerLock,
+                 "int CGameState: 1 = \"restart the game to play multiplayer\" (CFrontEnd::OpenSinglePlayer sets it; "
+                 "CEU4Application::ResetGame keeps it)")
+EU4CP_GAME_FIELD(CCountryModifiers_SubjectModifiers,
+                 "std::vector<CStaticModifier*> CCountryModifiers: one modifier per subject (begin, end, capacity)")
 EU4CP_GAME_FIELD(CGameState_GameSpeed, "int CGameState: game speed - 1 (0..4), the index into gGameSpeedRenderInterval")
-EU4CP_GAME_FIELD(CUnit_GetTotalNumOfCannons_AllModifiersReturn, "code offset in CUnit::GetTotalNumOfCannons just after its call of CSubUnit::GetAllModifiers")
-EU4CP_GAME_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn, "code offset in CSubUnit::GetAllModifiers just after the += of the country's cached modifiers")
+EU4CP_GAME_FIELD(CUnit_GetTotalNumOfCannons_AllModifiersReturn,
+                 "code offset in CUnit::GetTotalNumOfCannons just after its call of CSubUnit::GetAllModifiers")
+EU4CP_GAME_FIELD(CSubUnit_GetAllModifiers_CountryMergeReturn,
+                 "code offset in CSubUnit::GetAllModifiers just after the += of the country's cached modifiers")
 EU4CP_GAME_FIELD(ModifierDefinition_Size, "bytes per entry of CModifier::_Definitions")
-EU4CP_GAME_FIELD(ModifierDefinition_Transformer, "offset in a CModifier::_Definitions entry of its CModifierDLCTransformer (a pointer; null = plain value)")
-EU4CP_GAME_FIELD(UpdateMultiplayerButton_AvailabilityReturn, "code offset in CFrontEndState::UpdateMultiplayerButton just after its call of CFrontEndView::GetMultiplayerAvailability")
-EU4CP_GAME_FIELD(CCountry_IdeaGroupTable, "bool* CCountry: the idea group table (operator new[] in BuildIdeaGroupCache), never freed by the game")
-EU4CP_GAME_FIELD(CBattleResultChange_Battle, "CBattleResult* CBattleResultChange (a war history entry): the battle it read (ReadMember)")
-EU4CP_GAME_FIELD(CMonarchChange_Character, "CMonarch* of a CMonarchChange, CHeirChange or CQueenChange history entry (the character it read)")
+EU4CP_GAME_FIELD(ModifierDefinition_Transformer,
+                 "offset in a CModifier::_Definitions entry of its CModifierDLCTransformer (a pointer; null = plain value)")
+EU4CP_GAME_FIELD(
+    UpdateMultiplayerButton_AvailabilityReturn,
+    "code offset in CFrontEndState::UpdateMultiplayerButton just after its call of CFrontEndView::GetMultiplayerAvailability")
+EU4CP_GAME_FIELD(CCountry_IdeaGroupTable,
+                 "bool* CCountry: the idea group table (operator new[] in BuildIdeaGroupCache), never freed by the game")
+EU4CP_GAME_FIELD(CBattleResultChange_Battle,
+                 "CBattleResult* CBattleResultChange (a war history entry): the battle it read (ReadMember)")
+EU4CP_GAME_FIELD(CMonarchChange_Character,
+                 "CMonarch* of a CMonarchChange, CHeirChange or CQueenChange history entry (the character it read)")
 EU4CP_GAME_FIELD(CCountry_Estates, "std::vector<CEstate> CCountry (CCountry::AccessEstates)")
 EU4CP_GAME_FIELD(CEstate_Size, "sizeof(CEstate)")
-EU4CP_GAME_FIELD(CEstate_TemporaryValues1, "std::vector<CEstateValue*> CEstate: one of the two lists of running influence and loyalty changes")
-EU4CP_GAME_FIELD(CEstate_TemporaryValues2, "std::vector<CEstateValue*> CEstate: the other list of running influence and loyalty changes")
+EU4CP_GAME_FIELD(CEstate_TemporaryValues1,
+                 "std::vector<CEstateValue*> CEstate: one of the two lists of running influence and loyalty changes")
+EU4CP_GAME_FIELD(CEstate_TemporaryValues2,
+                 "std::vector<CEstateValue*> CEstate: the other list of running influence and loyalty changes")
 EU4CP_GAME_FIELD(CLeader_Unit, "CUnit* CLeader (CLeader::GetUnit)")
 EU4CP_GAME_FIELD(CLeader_TagValid, "byte CLeader: valid flag of its country tag (~CLeader removes it from that country if set)")
 EU4CP_GAME_FIELD(CRebelFaction_Units, "CList<CID> CRebelFaction: its units (the destructor deletes them)")
@@ -165,11 +191,14 @@ EU4CP_GAME_FIELD(CAIKing_ArmyAgents, "CList<CAIArmy*> CAIKing: its army agents")
 EU4CP_GAME_FIELD(CAIKing_KillList, "CList<CAIAgent*> CAIKing: cancelled agents (CAIKing::KillMe)")
 EU4CP_GAME_FIELD(CAIAgent_Owner, "CAIAgent* CAIAgent: its owner")
 EU4CP_GAME_FIELD(CAIAgent_Children, "CList<CAIAgent*> CAIAgent: its child agents")
-EU4CP_GAME_FIELD(CTextureHandler_MaskData, "std::vector<bool>* CTextureHandler: per-slot transparency masks (CPdxArray data; 40 bytes each)")
+EU4CP_GAME_FIELD(CTextureHandler_MaskData,
+                 "std::vector<bool>* CTextureHandler: per-slot transparency masks (CPdxArray data; 40 bytes each)")
 EU4CP_GAME_FIELD(CTextureHandler_MaskCount, "int CTextureHandler: number of transparency masks (CPdxArray size)")
-EU4CP_GAME_FIELD(UpdateCenterOfTradeGlobalModifier_Size, "size in bytes of UpdateCenterOfTradeGlobalModifier (its calls come from inside it)")
+EU4CP_GAME_FIELD(UpdateCenterOfTradeGlobalModifier_Size,
+                 "size in bytes of UpdateCenterOfTradeGlobalModifier (its calls come from inside it)")
 EU4CP_GAME_FIELD(CInstantTextBox_PanGesture, "CPanGestureRecognizer* the text box makes (CInstantTextBox ctor)")
 EU4CP_GAME_FIELD(CInstantTextBox_GestureObserver, "the text box's CGestureObserver base (registered on its gesture)")
-EU4CP_GAME_FIELD(CGuiObject_Gestures, "std::vector<SGestureRecognizerProxy> of the gestures a widget owns (~CGuiObject deletes them)")
+EU4CP_GAME_FIELD(CGuiObject_Gestures,
+                 "std::vector<SGestureRecognizerProxy> of the gestures a widget owns (~CGuiObject deletes them)")
 EU4CP_GAME_FIELD(CGestureRecognizer_Fingers, "std::vector of the fingers a gesture tracks")
 EU4CP_GAME_FIELD(CGestureRecognizer_Observers, "std::vector<CGestureObserver*> of a gesture's observers")

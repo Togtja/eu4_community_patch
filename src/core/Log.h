@@ -14,17 +14,17 @@ enum class Level { Info, Warn, Error };
 bool Open(const std::filesystem::path& file);
 void Write(Level level, std::string_view message);
 
-template <class... Args>
+template<class... Args>
 void Info(std::format_string<Args...> fmt, Args&&... args) {
-  Write(Level::Info, std::format(fmt, std::forward<Args>(args)...));
+    Write(Level::Info, std::format(fmt, std::forward<Args>(args)...));
 }
-template <class... Args>
+template<class... Args>
 void Warn(std::format_string<Args...> fmt, Args&&... args) {
-  Write(Level::Warn, std::format(fmt, std::forward<Args>(args)...));
+    Write(Level::Warn, std::format(fmt, std::forward<Args>(args)...));
 }
-template <class... Args>
+template<class... Args>
 void Error(std::format_string<Args...> fmt, Args&&... args) {
-  Write(Level::Error, std::format(fmt, std::forward<Args>(args)...));
+    Write(Level::Error, std::format(fmt, std::forward<Args>(args)...));
 }
 
-}  // namespace eu4cp::log
+} // namespace eu4cp::log

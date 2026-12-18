@@ -6,8 +6,9 @@
 namespace {
 
 __attribute__((constructor)) void Eu4cpLoad() {
-  if (!eu4cp::platform::IsGameProcess()) return;
-  eu4cp::Start();
+    if (!eu4cp::platform::IsGameProcess())
+        return;
+    eu4cp::Start();
 }
 
-}  // namespace
+} // namespace
