@@ -41,6 +41,8 @@
  EU4CP_TIP_music_parallel:0 "Reads the music tracks' length and format on several threads instead of one, so the game starts sooner."
  EU4CP_NAME_trigger_ranks:0 "Faster trigger sorting"
  EU4CP_TIP_trigger_ranks:0 "Sorts the game's trigger checks faster while loading.\n§GSame order as the unpatched game.§!"
+ EU4CP_NAME_borderless_fullscreen:0 "Borderless covers the taskbar"
+ EU4CP_TIP_borderless_fullscreen:0 "Makes the borderless window a fullscreen window, so the desktop's taskbar is not drawn over the game, and it does not minimise when you alt-tab to another window or screen. The screen's video mode stays the same."
  EU4CP_NAME_menu_intro:0 "Skip the menu intro"
  EU4CP_TIP_menu_intro:0 "Skips the main menu's intro animation (camera hold, panels sliding in, fade-in). The game files are not changed."
  EU4CP_NAME_menu_no_restart:0 "Exit to menu without restart"

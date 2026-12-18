@@ -49,8 +49,8 @@ Goal: works in MP when **all** players have the patch, with identical settings.
     `modifiers_fast` once proven bit-identical). Always allowed in MP.
   - **simulation** — change game results or timing (diplomacy/estates/dead-tags scheduling, `tradition_refresh`,
     future gameplay bug fixes). Allowed in MP only when every peer agrees.
-  - **host-pace** — `days_per_frame`: off in MP (game speed is host-driven). (The speed-5 frame interval only
-    changes how often a frame is drawn inside a tick, so it is **local**.)
+  (`days_per_frame`, which would have set the host's pace, was dropped. The speed-5 frame interval only changes how
+  often a frame is drawn inside a tick, so it is **local**.)
 - **Handshake:** a hash of {patch version, enabled simulation patches + their settings} is carried in the game's
   own MP compatibility data (exact hook point to be found with REA: the checksum/version exchange on join). Mismatch
   or a peer without the patch → join refused with a clear message, or the session falls back to vanilla

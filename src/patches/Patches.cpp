@@ -242,6 +242,7 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwne
                                               GameField::CCurrentGameState_CloudSave,
                                               GameField::CAchievementsManager_ExpectedTag,
                                               GameField::CEU4Application_ContinueInfo};
+constexpr GameFn kBorderlessNeeds[]        = {GameFn::SDL_CreateWindow_REAL, GameFn::SDL_SetHintWithPriority_REAL};
 constexpr GameVar kMenuIntroVars[]         = {GameVar::NFrontend_TIME_FROZEN,
                                               GameVar::NFrontend_GUI_START_MOVE_TIME,
                                               GameVar::NFrontend_FADE_IN_DONE_TIME};
@@ -504,6 +505,17 @@ const PatchDef kPatches[] = {
         .needsVars      = kMenuIntroVars,
         .declareOptions = menu_intro::DeclareOptions,
         .install        = menu_intro::Install,
+    },
+    {
+        .key         = "borderless_fullscreen",
+        .topic       = "interface",
+        .description = "Make the borderless window a fullscreen window (SDL's fullscreen desktop mode), so the taskbar "
+                       "is not drawn over the game",
+        // The window only.
+        .cls       = PatchClass::Local,
+        .defaultOn = true,
+        .needs     = kBorderlessNeeds,
+        .install   = borderless_fullscreen::Install,
     },
     {
         .key         = "menu_no_restart",

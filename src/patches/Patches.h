@@ -129,6 +129,9 @@ void Report();
 namespace menu_no_restart {
 bool Install(PatchContext& ctx);
 } // namespace menu_no_restart
+namespace borderless_fullscreen {
+bool Install(PatchContext& ctx);
+} // namespace borderless_fullscreen
 namespace menu_intro {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

@@ -63,6 +63,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/music_parallel/MusicParallel.cpp
   src/patches/trigger_ranks/TriggerRanks.cpp
   src/patches/menu_intro/MenuIntro.cpp
+  src/patches/borderless_fullscreen/BorderlessFullscreen.cpp
   src/patches/menu_no_restart/MenuNoRestart.cpp
   src/patches/fix_reset_leaks/FixResetLeaks.cpp
   src/patches/fix_subject_modifier_leak/FixSubjectModifierLeak.cpp
