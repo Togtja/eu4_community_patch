@@ -53,7 +53,10 @@ JS
         echo "screen $SCREEN not found; the window stays where it opens" >&2
     fi
 fi
+. "$(dirname "$0")/mute.sh"
+mute_start
 unload() {
+    mute_stop
     [ -n "$KWIN_SCRIPT" ] && qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$KWIN_SCRIPT" >/dev/null
     [ -n "${JS:-}" ] && rm -f "$JS"
     return 0
