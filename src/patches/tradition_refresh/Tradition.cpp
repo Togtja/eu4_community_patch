@@ -59,6 +59,7 @@ void Set(SetFn orig, const void* decayReturn, const void* ret, void* country, co
     const bool wasNeeded = needs;
     const char* wasLine  = line;
     orig(country, value);
+    // cppcheck-suppress incorrectLogicOperator ; orig() may have set needs
     if (wasNeeded || !needs) {
         g_kept.fetch_add(1, std::memory_order_relaxed);
         return;

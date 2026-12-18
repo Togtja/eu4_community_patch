@@ -78,12 +78,12 @@ void Sha256::Update(const void* data, size_t size) {
 }
 
 std::array<uint8_t, 32> Sha256::Final() {
-    const uint64_t bits = total_ * 8;
-    const uint8_t pad   = 0x80;
-    Update(&pad, 1);
-    const uint8_t zero = 0;
+    const uint64_t bits  = total_ * 8;
+    const uint8_t pad[1] = {0x80};
+    Update(pad, sizeof pad);
+    const uint8_t zero[1] = {0};
     while (bufLen_ != 56)
-        Update(&zero, 1);
+        Update(zero, sizeof zero);
     uint8_t len[8];
     for (int i = 0; i < 8; ++i)
         len[i] = uint8_t(bits >> (56 - 8 * i));

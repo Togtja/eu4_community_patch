@@ -79,7 +79,7 @@ thread_local bool t_deferring = false;
 #endif
 
 struct Job {
-    void* desc;
+    void* desc = nullptr;
     std::string name;
 };
 
@@ -93,7 +93,7 @@ std::vector<std::thread>* g_workers             = nullptr;
 bool g_closing                                  = false;
 
 struct Check {
-    void* desc;
+    void* desc = nullptr;
     std::string name;
     std::vector<uint8_t> game; // the result fields from the game's own call on a copy
 };
