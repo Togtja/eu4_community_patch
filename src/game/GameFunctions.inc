@@ -253,3 +253,7 @@ EU4CP_GAME_FN(CFrontEndState_TryContinueGame,
               "CFrontEndState::TryContinueGame(CButtonObserverGlue<CFrontEndState>&) - continues the last save, asking first "
               "when it has to")
 EU4CP_GAME_FN(CAchievementsManager_AccessInstance, "CAchievementsManager* CAchievementsManager::AccessInstance()")
+EU4CP_GAME_FN(CEU4Application_SetNewContinueSave, "void CEU4Application::SetNewContinueSave(const CString&)")
+EU4CP_GAME_FN(CEU4Application_FindContinueSave, "void CEU4Application::FindContinueSave() - the newest save")
+EU4CP_GAME_FN(CBasicSaveInfo_Clear, "void CBasicSaveInfo::Clear()")
+EU4CP_GAME_FN(CSaveHeaderInfo_Clear, "void CSaveHeaderInfo::Clear()")

@@ -107,6 +107,7 @@ void RunConsole() {
     }
 }
 std::string* g_save    = nullptr; // save = (file name in "save games")
+bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/autotest.sh)
 std::string* g_saveAs  = nullptr; // save_as =
 long g_menuAfter       = 0;       // menu_after =
 long g_menuCycles      = 1;       // menu_cycles =
@@ -292,6 +293,10 @@ void IdleDetour(void* idler, bool arg) {
                 out << "{\n\t\"title\":\t\"eu4cp autotest\",\n\t\"desc\":\t\"\",\n\t\"date\":\t\"\",\n\t\"filename\":\t\"save "
                        "games/"
                     << *g_save << "\"\n}\n";
+            // A game started without -continuelastsave finds its Continue save by date (the newest save), also at
+            // the return (menu_no_restart), so the save to continue is made the newest.
+            std::error_code ec;
+            std::filesystem::last_write_time(dir / "save games" / *g_save, std::filesystem::file_time_type::clock::now(), ec);
         }
         log::Info("autotest: {} days done; exit to menu, then continue {}", done, g_save ? *g_save : "the last save");
         g_endGame(idler);
@@ -552,6 +557,8 @@ bool ReadRequest(const std::filesystem::path& file) {
             g_menuAfter = value;
         if (key == "menu_cycles" && value > 0)
             g_menuCycles = value;
+        if (key == "search_continue")
+            g_searchContinue = value > 0;
         if (key == "save" || key == "save_as") {
             std::string v = line.substr(eq + 1);
             v.erase(0, v.find_first_not_of(" \t"));
@@ -615,6 +622,11 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
     g_dateOffset      = size_t(g.Offset(GameField::CGameState_Date));
     g_gameSpeedOffset = size_t(g.Offset(GameField::CInGameIdler_GameSpeed));
 
+    if (g_searchContinue) { // what -continuelastsave sets in main, without the save it names: the newest is continued
+        if (!g.Has(GameVar::g_bContinue))
+            return log::Error("autotest: cannot continue without -continuelastsave; no autotest");
+        *g.As<bool>(GameVar::g_bContinue) = true;
+    }
     if (g_menuAfter > 0) {
         if (!g.Has(GameFn::CInGameIdler_EndGame) || !g.Has(GameVar::g_bContinue))
             return log::Error("autotest: exit to menu not available; no autotest");

@@ -11,7 +11,8 @@
 # CONSOLE="cmd1 args; cmd2 args" runs console commands at the start of the first game of the exit-to-menu run only:
 # "same" then means nothing those commands did outlives the return to the menu. ROUNDTRIP_CACHE=<dir> keeps the
 # fresh run's dump there and reuses it for the same save, days and seed. EXITS=N exits to the menu N times (each after
-# 2 days) before the compared run of the exit-to-menu side. The timeouts grow with [days], for multi-year runs.
+# 2 days) before the compared run of the exit-to-menu side. SEARCH=1 starts both as the launcher does (autotest.sh
+# --search-continue): the game then finds the save to continue by date, at start-up and at the return. The timeouts grow with [days], for multi-year runs.
 #
 # Single player is not reproducible over long runs when thread timing changes, even unpatched (2026-12-08: the 1452
 # benchmark save, 3 years, all patches off: identical 4 of 4 times, but different with all CPU cores busy). So a
@@ -27,17 +28,17 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; rm -f "$G/eu4cp_roundtrip_fresh.eu4" "$G/eu4cp_roundtrip_menu.eu4"' EXIT
 
 dump() { python3 "$HERE/eu4bin_dump.py" "$G/eu4cp_roundtrip_$1.eu4" | grep -vE '^/#(337f|3382) = ' > "$TMP/$1.txt"; }
-CACHED="${ROUNDTRIP_CACHE:+$ROUNDTRIP_CACHE/fresh_${SAVE%.eu4}_${DAYS}_${SEED}.txt}"
+CACHED="${ROUNDTRIP_CACHE:+$ROUNDTRIP_CACHE/fresh_${SAVE%.eu4}_${DAYS}_${SEED}${SEARCH:+_search}.txt}"
 if [ -n "$CACHED" ] && [ -s "$CACHED" ]; then
   cp "$CACHED" "$TMP/fresh.txt"
 else
-  "$HERE/autotest.sh" --args "-seed=$SEED" --save-as eu4cp_roundtrip_fresh "$SAVE" "$DAYS" "$((600 + DAYS))" | tail -1
+  "$HERE/autotest.sh" ${SEARCH:+--search-continue} --args "-seed=$SEED" --save-as eu4cp_roundtrip_fresh "$SAVE" "$DAYS" "$((600 + DAYS))" | tail -1
   dump fresh
   [ -n "$CACHED" ] && mkdir -p "$ROUNDTRIP_CACHE" && cp "$TMP/fresh.txt" "$CACHED"
 fi
 CONSOLE_ARGS=()
 [ -n "${CONSOLE:-}" ] && CONSOLE_ARGS=(--console "$CONSOLE")
-"$HERE/autotest.sh" --set menu_no_restart=1 --args "-seed=$SEED" --menu-after 2 --menu-cycles "${EXITS:-1}" \
+"$HERE/autotest.sh" ${SEARCH:+--search-continue} --set menu_no_restart=1 --args "-seed=$SEED" --menu-after 2 --menu-cycles "${EXITS:-1}" \
   --save-as eu4cp_roundtrip_menu \
   "${CONSOLE_ARGS[@]}" "$SAVE" "$DAYS" "$((900 + DAYS))" | tail -1
 dump menu

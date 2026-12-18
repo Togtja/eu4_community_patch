@@ -17,6 +17,8 @@
 # --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
 # --ui "step; step" drives the game's menus instead of continuing the save (src/patches/autotest/UiDriver.cpp), e.g.
 # to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed);
+# --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by
+# date (the newest save); the save is made the newest first.
 # --quit-when FILE keeps the game running after the result until FILE exists (a host waiting for its guest).
 # --scenario runs a test scenario when the run starts (src/patches/autotest/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
@@ -52,6 +54,7 @@ while true; do
     --ui) UI="$2"; shift 2 ;;
     --role) ROLE="$2"; shift 2 ;;
     --quit-when) QUIT_WHEN="$2"; shift 2 ;;
+    --search-continue) SEARCH_CONTINUE=1; shift ;;
     --args) read -r -a GAME_ARGS <<< "$2"; shift 2 ;;
     *) break ;;
   esac
@@ -127,7 +130,13 @@ rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
 START=(-continuelastsave)
-[ -n "$ROLE" ] && START=(-skiplauncher)  # a multiplayer run starts from the menu; others continue the save (ui steps too)
+[ -n "$ROLE" ] && START=(-skiplauncher)
+if [ -n "${SEARCH_CONTINUE:-}" ]; then
+  # As a start from the launcher: no save named, so the game continues the newest save; this one is made the newest.
+  START=(-skiplauncher)
+  touch "$U/save games/$SAVE"
+  printf 'search_continue = 1\n' >> "$D/autotest.ini"
+fi  # a multiplayer run starts from the menu; others continue the save (ui steps too)
 (cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
   >/dev/null 2>&1 &
 GAME_PID=$!

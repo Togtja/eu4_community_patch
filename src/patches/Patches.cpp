@@ -214,7 +214,11 @@ constexpr GameFn kMenuNoRestartNeeds[]     = {GameFn::CApplication_CanRestart,
                                               GameFn::CFrontEndState_UpdateMultiplayerButton,
                                               GameFn::NDialog_ShowConfirm,
                                               GameFn::CApplication_Restart,
-                                              GameFn::CAchievementsManager_AccessInstance};
+                                              GameFn::CAchievementsManager_AccessInstance,
+                                              GameFn::CEU4Application_SetNewContinueSave,
+                                              GameFn::CEU4Application_FindContinueSave,
+                                              GameFn::CBasicSaveInfo_Clear,
+                                              GameFn::CSaveHeaderInfo_Clear};
 constexpr GameVar kMenuNoRestartVars[]     = {GameVar::CCurrentGameState_pInstance,
                                               GameVar::g_bBlockMultiplayer,
                                               GameVar::g_bInfiniteCombat,
@@ -222,7 +226,8 @@ constexpr GameVar kMenuNoRestartVars[]     = {GameVar::CCurrentGameState_pInstan
                                               GameVar::g_bInstantColonyBuild,
                                               GameVar::g_nRunYear,
                                               GameVar::nFixedDice,
-                                              GameVar::s_bDisableDLC};
+                                              GameVar::s_bDisableDLC,
+                                              GameVar::g_ContinueSave};
 constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwner,
                                               GameField::CInGameIdler_Idle_UpdateTIReturn,
                                               GameField::UpdateMultiplayerButton_AvailabilityReturn,
@@ -235,7 +240,9 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwne
                                               GameField::CGameState_MultiplayerLock,
                                               GameField::CAchievementsManager_Completed,
                                               GameField::CAchievementsManager_LastLoaded,
-                                              GameField::CCurrentGameState_CloudSave};
+                                              GameField::CCurrentGameState_CloudSave,
+                                              GameField::CAchievementsManager_ExpectedTag,
+                                              GameField::CEU4Application_ContinueInfo};
 constexpr GameVar kMenuIntroVars[]         = {GameVar::NFrontend_TIME_FROZEN,
                                               GameVar::NFrontend_GUI_START_MOVE_TIME,
                                               GameVar::NFrontend_FADE_IN_DONE_TIME};
