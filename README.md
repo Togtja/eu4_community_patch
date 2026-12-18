@@ -6,6 +6,8 @@ when every player runs the patch with the same settings (in progress, see [PLAN.
 
 Status: **early development**, native Linux build only (Windows planned).
 
+Each patch lives in `src/patches/<name>/` with a short README on how it works.
+
 | Patch | Default | What it does |
 |---|---|---|
 | `speed5_frame_interval` | on | At speed 5, an in-between frame during a long tick every 0.25 s instead of 0.05 s; a waiting key press, click or wheel turn still gets a frame at once (`input_draw`, idea from Bellows' `frame_pacing`) |

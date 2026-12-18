@@ -1,6 +1,6 @@
 #pragma once
-// Patch registry. Every patch is one PatchDef in Patches.cpp; its code lives in its own file and only uses
-// core/ and game/ (never platform/<os>/).
+// Patch registry. Every patch is one PatchDef in Patches.cpp; its code lives in its own folder, src/patches/<key>/
+// with a short README.md, and only uses core/ and game/ (never platform/<os>/).
 
 #include <filesystem>
 #include <span>

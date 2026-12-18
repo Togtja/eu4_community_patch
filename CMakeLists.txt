@@ -55,26 +55,26 @@ set(EU4CP_SHARED_SOURCES
   src/core/Version.cpp
   src/game/GameBinding.cpp
   src/patches/Patches.cpp
-  src/patches/FrameInterval.cpp
-  src/patches/Measure.cpp
-  src/patches/Modifiers.cpp
-  src/patches/ZipInflate.cpp
-  src/patches/MusicParallel.cpp
-  src/patches/TriggerRanks.cpp
-  src/patches/MenuIntro.cpp
-  src/patches/MenuNoRestart.cpp
-  src/patches/FixResetLeaks.cpp
-  src/patches/FixSubjectModifierLeak.cpp
-  src/patches/SettingsMenu.cpp
-  src/patches/SaveCompress.cpp
-  src/patches/SaveNumbers.cpp
-  src/patches/DiplomacyChange.cpp
-  src/patches/DeadTags.cpp
-  src/patches/Estates.cpp
-  src/patches/Tradition.cpp
-  src/patches/FixSupportIndependence.cpp
-  src/patches/Autotest.cpp
-  src/patches/AutotestScenario.cpp)
+  src/patches/speed5_frame_interval/FrameInterval.cpp
+  src/patches/measure/Measure.cpp
+  src/patches/modifiers_fast/Modifiers.cpp
+  src/patches/zip_libdeflate/ZipInflate.cpp
+  src/patches/music_parallel/MusicParallel.cpp
+  src/patches/trigger_ranks/TriggerRanks.cpp
+  src/patches/menu_intro/MenuIntro.cpp
+  src/patches/menu_no_restart/MenuNoRestart.cpp
+  src/patches/fix_reset_leaks/FixResetLeaks.cpp
+  src/patches/fix_subject_modifier_leak/FixSubjectModifierLeak.cpp
+  src/patches/settings_menu/SettingsMenu.cpp
+  src/patches/save_compress/SaveCompress.cpp
+  src/patches/save_numbers/SaveNumbers.cpp
+  src/patches/diplomacy_change_monthly/DiplomacyChange.cpp
+  src/patches/monthly_skip_dead_tags/DeadTags.cpp
+  src/patches/estates_monthly_validity/Estates.cpp
+  src/patches/tradition_refresh/Tradition.cpp
+  src/patches/fix_support_independence_crash/FixSupportIndependence.cpp
+  src/patches/autotest/Autotest.cpp
+  src/patches/autotest/AutotestScenario.cpp)
 
 # Platform layer: implements platform/Platform.h and ResolveBinding() for one OS.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

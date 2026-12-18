@@ -94,7 +94,7 @@ struct ProcessSwitch {
 };
 ProcessSwitch g_switches[6]{};
 
-#include "patches/ConsoleCommands.inc"
+#include "patches/menu_no_restart/ConsoleCommands.inc"
 
 // The first console command in the process that is not on the cleared list, and why (empty: none).
 std::string g_consoleBlockedBy;
