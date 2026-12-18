@@ -3,7 +3,8 @@ project(eu4cp VERSION 0.1.0 LANGUAGES C CXX)
 
 # EU4 Community Patch: runtime patch library loaded into the game process.
 #   Linux:   libeu4cp.so, loaded with LD_PRELOAD.
-#   Windows: version.dll proxy (not implemented yet, see PLAN.md).
+#   Windows: version.dll next to eu4.exe (a proxy of System32\version.dll); cross-compiled with
+#            cmake/mingw-w64.cmake.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -87,7 +88,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     src/game/linux/BindingLinux.cpp)
   set(EU4CP_ENTRY_SOURCE src/platform/linux/Entry.cpp)
 elseif(WIN32)
-  message(FATAL_ERROR "Windows platform layer not implemented yet (PLAN.md phase 3)")
+  set(EU4CP_PLATFORM_SOURCES
+    src/platform/windows/PlatformWindows.cpp
+    src/game/windows/BindingWindows.cpp)
+  set(EU4CP_ENTRY_SOURCE
+    src/platform/windows/Entry.cpp
+    src/platform/windows/VersionProxy.cpp
+    src/platform/windows/version.def)
 endif()
 
 # Everything but the entry point, so the tests link the same code the game loads.
@@ -104,6 +111,11 @@ target_link_libraries(eu4cp PRIVATE eu4cp_lib)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The game links the system libstdc++; keep ours private so neither sees the other's symbols.
   target_link_options(eu4cp PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,-z,defs)
+elseif(WIN32)
+  # version.dll, with nothing of MinGW's runtime to ship beside it.
+  set_target_properties(eu4cp PROPERTIES OUTPUT_NAME version PREFIX "")
+  target_link_libraries(eu4cp PRIVATE shell32 ole32)
+  target_link_options(eu4cp PRIVATE -static -static-libstdc++ -static-libgcc)
 endif()
 
 # --- tests ----------------------------------------------------------------------------------------------------

@@ -9,3 +9,8 @@ EU4CP_KNOWN_BUILD("linux",
 EU4CP_KNOWN_BUILD("linux",
                   "6f1b501b9ff478890d6687dccee72e0618b2d296b2dd64bed2f595498dce95fb",
                   "EU4 1.37.5.0 Inca (491d), GOG, native Linux")
+// GOG Windows (installer 1.37.5.2, build 86512): eu4.exe TimeDateStamp 0x6915E11F, the build EU4Perf's patterns were
+// made from.
+EU4CP_KNOWN_BUILD("windows",
+                  "d29cf745f245a5cdd74fe7b500599dddd4a61089affb04b02044056f23155319",
+                  "EU4 1.37.5.0 Inca (491d), GOG, Windows")

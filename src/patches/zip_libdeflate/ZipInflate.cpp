@@ -484,7 +484,9 @@ bool RunSelfTest(const GameBinding& g, const std::filesystem::path& gameDir) {
     for (auto it = std::filesystem::recursive_directory_iterator(gameDir / "dlc", ec);
          !ec && it != std::filesystem::recursive_directory_iterator();
          it.increment(ec)) {
-        if (it->path().extension() == ".zip" && fs.mount(it->path().c_str(), ("/z" + std::to_string(zips)).c_str(), 1))
+        const std::u8string path = it->path().u8string(); // PhysFS takes UTF-8 (on Windows a path is wide text)
+        if (it->path().extension() == ".zip" &&
+            fs.mount(reinterpret_cast<const char*>(path.c_str()), ("/z" + std::to_string(zips)).c_str(), 1))
             ++zips;
     }
     std::vector<std::pair<std::string, int64_t>> files;

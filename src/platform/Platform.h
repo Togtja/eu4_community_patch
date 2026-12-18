@@ -2,6 +2,7 @@
 // The OS-specific services the shared code needs. Each platform folder (linux/, windows/) implements these.
 
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <string_view>
 
@@ -26,6 +27,10 @@ std::filesystem::path DataDirectory();
 
 // Overwrites `size` bytes of the game's code at `address` (made writable for the write, then read-only and
 // executable again). False if the protection cannot be changed.
+// std::fopen for a path; mode as fopen's ("ab", "wb"). On Windows the path is passed as wide text, so a user
+// folder with non-ASCII letters works.
+std::FILE* OpenFile(const std::filesystem::path& path, const char* mode);
+
 bool PatchCode(void* address, const void* bytes, size_t size);
 
 } // namespace eu4cp::platform

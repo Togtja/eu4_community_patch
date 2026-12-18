@@ -104,6 +104,13 @@ in-process reset is feasible, hook it (works in MP too). Fallback: fast restart 
 rely on Phase 1 startup gains.
 
 **3 — Windows:** version.dll proxy + signature-based GameBinding, same patches; then cross-platform MP testing.
+- Done: MinGW-w64 cross-build (`cmake/mingw-w64.cmake`), `version.dll` with all 17 exports forwarded to System32,
+  start-up from the exe's entry point (outside the loader lock, before the game's code), the pattern scanner, the
+  GOG Windows build registered. `tools/wine_test.sh` runs it under Wine unattended; the game reaches the menu with
+  checksum 491d.
+- Next: the patterns (EU4Perf's `SigTable.inc` first) and the MSVC field offsets, patch by patch; then patterns for
+  what EU4Perf does not cover (return to menu, leak fixes, settings menu, the autotest driver).
+- Steam's Windows `eu4.exe` likely has Steam's DRM wrapper; the code is only unpacked at run time. Look at it then.
 
 **4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand. Look into
 it once the patches and the Windows port are ready: e.g. a small installer or script that puts the library next to

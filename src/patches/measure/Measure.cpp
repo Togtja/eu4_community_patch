@@ -19,6 +19,7 @@
 
 #include "core/Log.h"
 #include "patches/Patches.h"
+#include "platform/Platform.h"
 
 namespace eu4cp::measure {
 namespace {
@@ -200,7 +201,7 @@ bool Install(PatchContext& ctx) {
         g_pauseGapS = 1.0;
 
     const auto csvPath = ctx.dataDir / "eu4cp_measure.csv";
-    g_csv              = std::fopen(csvPath.string().c_str(), "w");
+    g_csv              = platform::OpenFile(csvPath, "wb");
     if (g_csv)
         std::fputs("month,days,active_wall_s,days_per_s,tick_ms_avg,tick_ms_max,monthly_ms\n", g_csv);
     else

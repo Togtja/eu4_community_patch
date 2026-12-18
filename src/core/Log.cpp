@@ -1,4 +1,5 @@
 #include "core/Log.h"
+#include "platform/Platform.h"
 
 #include <cstdio>
 #include <ctime>
@@ -33,7 +34,7 @@ bool Open(const std::filesystem::path& file) {
         old += ".old";
         std::filesystem::rename(file, old, ec);
     }
-    g_file = std::fopen(file.string().c_str(), "a");
+    g_file = platform::OpenFile(file, "ab");
     return g_file != nullptr;
 }
 

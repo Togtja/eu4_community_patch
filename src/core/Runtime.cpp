@@ -19,6 +19,9 @@
 #if defined(__unix__)
 #    include <unistd.h>
 #    define EU4CP_PID() long(getpid())
+#elif defined(_WIN32)
+#    include <process.h>
+#    define EU4CP_PID() long(_getpid())
 #else
 #    define EU4CP_PID() 0L
 #endif

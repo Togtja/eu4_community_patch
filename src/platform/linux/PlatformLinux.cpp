@@ -98,6 +98,10 @@ std::filesystem::path DataDirectory() {
     return cached;
 }
 
+std::FILE* OpenFile(const std::filesystem::path& path, const char* mode) {
+    return std::fopen(path.c_str(), mode);
+}
+
 bool PatchCode(void* address, const void* bytes, size_t size) {
     const long page  = sysconf(_SC_PAGESIZE);
     const auto begin = reinterpret_cast<uintptr_t>(address) & ~uintptr_t(page - 1);
