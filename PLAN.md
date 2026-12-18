@@ -51,13 +51,17 @@ Goal: works in MP when **all** players have the patch, with identical settings.
     future gameplay bug fixes). Allowed in MP only when every peer agrees.
   (`days_per_frame`, which would have set the host's pace, was dropped. The speed-5 frame interval only changes how
   often a frame is drawn inside a tick, so it is **local**.)
-- **Handshake:** a hash of {patch version, enabled simulation patches + their settings} is carried in the game's
-  own MP compatibility data (exact hook point to be found with REA: the checksum/version exchange on join). Mismatch
-  or a peer without the patch → join refused with a clear message, or the session falls back to vanilla
-  simulation for everyone. Decided at session start, never mid-game.
+- **Handshake (done, Linux):** with `multiplayer = 1`, a hash of {patch version, the `multiplayer.*` switches that
+  are on} is appended to the session's version (`CSession::SetVersion`). Only players with the same hash can join;
+  the rest are refused at the connect window. Decided at session start, never mid-game.
+  - **Later:** the refusal shows the game's own "The host has another version of the game!" (`BAD_VERSION`, chosen
+    in `CFrontendMultiplayerView::ConnectToGame` for session state 0x11). Replace it with our own text when the
+    mismatch is ours, e.g. "The host runs EU4 Community Patch with other multiplayer settings" (localised).
 - **Cross-platform MP** (Linux ↔ Windows players): simulation patches must give identical results on both builds,
   so their logic lives in shared code and gets tested against both binaries.
-- Out-of-sync risk is tested with two local clients before any simulation patch is enabled in MP.
+- Out-of-sync risk is tested with two local clients (`tools/mp_test.sh`: GOG copy hosts, Steam copy joins; each
+  records the 140 sync checksums per day, `--desync` proves a difference is caught) before any simulation patch is
+  enabled in MP.
 
 ## Phases
 
