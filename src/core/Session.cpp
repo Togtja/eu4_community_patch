@@ -76,6 +76,8 @@ bool HandshakeOk() {
 }
 
 void StartGame(bool multiplayer) {
+    // Before the lock: Fingerprint() takes it too.
+    const std::string fingerprint = multiplayer ? Fingerprint() : std::string();
     std::scoped_lock lock(g_lock);
     const Kind kind      = multiplayer ? Kind::Multi : Kind::Single;
     g_kind               = kind;
@@ -95,7 +97,7 @@ void StartGame(bool multiplayer) {
     else if (multiplayer && !handshake)
         why = " (the session's version carries no eu4cp fingerprint, so other players' settings were not checked)";
     else if (multiplayer)
-        why = " (every player joined with the same eu4cp fingerprint " + Fingerprint() + ")";
+        why = " (every player joined with the same eu4cp fingerprint " + fingerprint + ")";
     log::Info("session: {} game started; simulation patches on: {}; off: {}{}",
               multiplayer ? "multiplayer" : "single player",
               open.empty() ? "none" : open,

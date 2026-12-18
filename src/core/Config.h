@@ -46,6 +46,8 @@ public:
     double GetDouble(const std::string& section, const std::string& key) const;
 
 private:
+    template<class T>
+    T GetNumber(const std::string& section, const std::string& key) const;
     struct Declared {
         std::string section, key, defaultValue, comment;
         std::string fileSection, fileKey; // where it is written

@@ -36,6 +36,9 @@ cmake --build build
 ./build/eu4cp_tests
 ```
 
+`tools/selftest.sh` runs every patch self-test, in the real game binary under gdb (about 10 s, no Steam): each compares a
+patch that should give the game's own results with the game's code, and the script fails if one differs.
+
 Code quality: `tools/lint.sh` checks the style (clang-format, `.clang-format`), bug-prone code (clang-tidy,
 `.clang-tidy`) and runs Cppcheck; `tools/lint.sh --fix` reformats first. It needs clang-format, clang-tidy and
 cppcheck, and a configured `build/`.

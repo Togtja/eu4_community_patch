@@ -4,7 +4,6 @@
 // An id a platform cannot resolve disables only the patches that require it.
 
 EU4CP_GAME_FN(CGameState_HandleDailyTick, "void CGameState::HandleDailyTick()")
-EU4CP_GAME_FN(CGameState_DailyUpdate, "void CGameState::DailyUpdate()")
 EU4CP_GAME_FN(CGameState_MonthlyUpdate, "void CGameState::MonthlyUpdate(bool)")
 
 // CModifier (modifiers_fast). CFixedPoint is passed by pointer (it is not trivially copyable).

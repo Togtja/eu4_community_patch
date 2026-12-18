@@ -7,7 +7,6 @@ const char* PatchClassName(PatchClass cls) {
         case PatchClass::Diagnostic: return "diagnostic";
         case PatchClass::Local: return "local";
         case PatchClass::Simulation: return "simulation";
-        case PatchClass::HostPace: return "host-pace";
     }
     return "?";
 }

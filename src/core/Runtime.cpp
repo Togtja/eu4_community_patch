@@ -30,12 +30,12 @@ namespace {
 std::vector<const PatchDef*> g_installed;
 
 bool ChangesGame(const PatchDef& p) {
-    return p.cls == PatchClass::Simulation || p.cls == PatchClass::HostPace;
+    return p.cls == PatchClass::Simulation;
 }
 
 // eu4cp.ini: one section per topic; in it each patch's switch, followed by its options as patch.option. A patch that
-// changes the game is written under [gameplay] (its single-player switch, off by default) and, unless it sets the
-// game's pace, again under [multiplayer] as multiplayer.<patch>.
+// changes the game is written under [gameplay] (its single-player switch, off by default) and again under
+// [multiplayer] as multiplayer.<patch>.
 void DeclareSettings(Config& config) {
     config.DescribeSection("general", "");
     config.DescribeSection("performance",
@@ -128,7 +128,7 @@ void InstallPatches(const GameBinding& game,
         PatchContext ctx{game, config, *hooks, dataDir, gameDir};
         session::Gate* gate = nullptr;
         if (ChangesGame(p))
-            ctx.gate = gate = session::AddGate(p.key, single && ChangesGame(p), multi);
+            ctx.gate = gate = session::AddGate(p.key, single, multi);
         bool ok = false;
         try {
             ok = p.install(ctx) && hooks->Install();

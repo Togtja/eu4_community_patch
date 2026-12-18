@@ -113,7 +113,7 @@ struct Row {
 std::vector<Row> g_left, g_right; // left: same results as vanilla; right: fixes, gameplay, multiplayer
 
 // Right: the switches that change the game (fixes, gameplay), which have a multiplayer switch too; left: the rest,
-// by topic (a host-pace diagnostic such as measure stays with its topic).
+// by topic.
 bool RightSide(const PatchDef& p) {
     return p.bugFix || p.cls == PatchClass::Simulation;
 }

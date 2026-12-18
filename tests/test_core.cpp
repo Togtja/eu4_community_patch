@@ -90,6 +90,15 @@ static void TestConfig() {
         CHECK(text.find("[startup]") < text.find("[diagnostics]"));
         CHECK(text.find("[patches]") == std::string::npos && text.find("[measure]") == std::string::npos);
     }
+    // A number that does not parse whole (a decimal comma) gives the default, not 0.
+    {
+        Config c;
+        DeclareTestSettings(c, false);
+        c.Parse("[diagnostics]\nmeasure.pause_gap = 0,5\n");
+        CHECK(c.GetDouble("measure", "pause_gap") == 1.0);
+        c.Parse("[diagnostics]\nmeasure.pause_gap = 0.5\n");
+        CHECK(c.GetDouble("measure", "pause_gap") == 0.5);
+    }
     // The user changes values (any case); a new version adds an option: values kept, option added after its patch.
     {
         std::string text = ReadText(file);
@@ -158,6 +167,16 @@ static void TestSessionGates() {
     CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.0", {"a", "b"}));
     CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.1", {"a"}));
     CHECK(FingerprintText("0.1.0", {}) != FingerprintText("0.1.0", {""}));
+
+    // A multiplayer game started with multiplayer = 1 and the handshake done opens the multiplayer gates (and logs the
+    // fingerprint: this used to take the session lock twice and hang).
+    session::SetMultiplayerMode(true);
+    session::Gate* gate = session::AddGate("test_gate", false, true);
+    session::SessionVersionStamped();
+    session::StartGame(true);
+    CHECK(gate->active.load() && session::Current() == K::Multi);
+    session::StartGame(false);
+    CHECK(!gate->active.load() && session::Current() == K::Single);
 }
 
 // A function the hook test detours. noinline + an observable side effect so the call is not folded away.

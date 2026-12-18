@@ -243,18 +243,33 @@ bool Config::GetBool(const std::string& section, const std::string& key) const {
     return v == "1" || v == "true" || v == "yes" || v == "on";
 }
 
-long Config::GetInt(const std::string& section, const std::string& key) const {
+// A number the whole text of which does not parse (e.g. "0,5" for 0.5) gives the default, with a warning.
+template<class T>
+T Config::GetNumber(const std::string& section, const std::string& key) const {
+    const auto parse = [](const std::string& v, T& out) {
+        const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), out);
+        return ec == std::errc() && end == v.data() + v.size();
+    };
     const std::string v = GetString(section, key);
-    long out            = 0;
-    std::from_chars(v.data(), v.data() + v.size(), out);
+    T out{};
+    if (parse(v, out))
+        return out;
+    std::string fallback;
+    for (const auto& d : declared_)
+        if (Id(d.section, d.key) == Id(section, key))
+            fallback = d.defaultValue;
+    log::Warn("config: {}.{} = \"{}\" is not a number; using the default {}", section, key, v, fallback);
+    out = T{};
+    parse(fallback, out);
     return out;
 }
 
+long Config::GetInt(const std::string& section, const std::string& key) const {
+    return GetNumber<long>(section, key);
+}
+
 double Config::GetDouble(const std::string& section, const std::string& key) const {
-    const std::string v = GetString(section, key);
-    double out          = 0;
-    std::from_chars(v.data(), v.data() + v.size(), out);
-    return out;
+    return GetNumber<double>(section, key);
 }
 
 } // namespace eu4cp

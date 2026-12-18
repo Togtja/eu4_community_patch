@@ -17,7 +17,6 @@ enum class PatchClass {
     Diagnostic, // observes only (measurement)
     Local,      // same game results as vanilla; allowed in MP
     Simulation, // changes game results or their timing; MP only when every peer runs the same setting
-    HostPace,   // changes pacing at speed 5; off in MP
 };
 
 const char* PatchClassName(PatchClass cls);
@@ -28,8 +27,8 @@ struct PatchContext {
     HookSet& hooks;                // add hooks here; the runtime installs them after Install() returns true
     std::filesystem::path dataDir; // where the patch may write its own files (platform::DataDirectory())
     std::filesystem::path gameDir; // the game's install folder (read-only)
-    // Simulation and host-pace patches: their detours must act only while gate->active (see core/Session.h); null for
-    // the other classes.
+    // Simulation patches: their detours must act only while gate->active (see core/Session.h); null for the other
+    // classes.
     const session::Gate* gate = nullptr;
 };
 

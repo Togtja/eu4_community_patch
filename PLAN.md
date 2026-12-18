@@ -9,7 +9,7 @@ long-standing bug fixes, ironman/achievement compatible, multiplayer capable whe
 - [EU4 Performance Accelerator](https://github.com/nsYW/EU4-Perf-Accelerator) by nsYW — MIT thin layer,
   GPL-3.0 SDK (`algo_core`, `sig_engine`, `engine_core`, `clausewitz_kit`).
 - This project is therefore **GPL-3.0**; README credits both, `THIRD_PARTY_NOTICES.txt` lists their code and
-  third-party libraries (mimalloc, zlib-ng, libdeflate, hooking library). Each ported patch names its origin.
+  third-party libraries (funchook with diStorm, libdeflate). Each ported patch names its origin.
 - Reference clones live in `reference/` (not part of the build).
 
 ## Assumptions
@@ -101,4 +101,9 @@ rely on Phase 1 startup gains.
 
 **3 — Windows:** version.dll proxy + signature-based GameBinding, same patches; then cross-platform MP testing.
 
-**4 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.
+**4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand. Look into
+it once the patches and the Windows port are ready: e.g. a small installer or script that puts the library next to
+the game and sets it up (Steam launch option on Linux, the `version.dll` proxy on Windows), works for Steam and GOG,
+and can uninstall again.
+
+**5 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.
