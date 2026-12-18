@@ -4,3 +4,4 @@ reference/
 build-check/
 build-dev/
 build-*/
+__pycache__/

@@ -15,15 +15,21 @@
 namespace eu4cp {
 namespace {
 
+// disp < 0: the function starts where the pattern matches. Otherwise the pattern holds a call (or jmp) whose
+// rel32 is at +disp and whose next instruction is at +end; the function is its target.
 struct WindowsFn {
     GameFn fn;
     const char* pattern;
+    int disp;
+    int end;
 };
 constexpr WindowsFn kFunctions[] = {
-#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, pattern},
+#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, pattern, -1, 0},
+#define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, pattern, disp, end},
 #include "game/windows/WindowsSigs.inc"
+#undef EU4CP_WINDOWS_CALL
 #undef EU4CP_WINDOWS_FN
-    {GameFn::Count, nullptr}, // end; keeps the table non-empty
+    {GameFn::Count, nullptr, -1, 0}, // end; keeps the table non-empty
 };
 
 struct WindowsField {
@@ -134,7 +140,13 @@ size_t ResolveBinding(GameBinding& binding) {
                       hits.empty() ? "no" : "several");
             continue;
         }
-        binding.functions[size_t(f.fn)] = const_cast<uint8_t*>(hits[0]);
+        const uint8_t* at = hits[0];
+        if (f.disp >= 0) {
+            int32_t rel = 0;
+            std::memcpy(&rel, at + f.disp, sizeof rel);
+            at += f.end + rel;
+        }
+        binding.functions[size_t(f.fn)] = const_cast<uint8_t*>(at);
         ++resolved;
     }
     for (const auto& f : kFields)

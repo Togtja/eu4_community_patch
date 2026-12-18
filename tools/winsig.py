@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Find byte patterns in a Windows eu4.exe without starting it.
+
+  tools/winsig.py EXE "48 8B ?? 05"              every match, as RVA and address
+  tools/winsig.py EXE "E8 ?? ?? ?? ??" --call 1 5   the target of the rel32 at +1 (next instruction at +5)
+  tools/winsig.py EXE --make 0x1419F1690          a pattern for the function at that address: its first
+                                                  instructions, with addresses ("call", "jmp", rip-relative) as
+                                                  "??", made longer until it matches only there
+  tools/winsig.py EXE --func 0x1419E1CF2          the function that address is in, from the .pdata unwind table
+                                                  (start, end); a chained entry is followed to its primary
+  tools/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
+  tools/winsig.py EXE --check src/game/windows/WindowsSigs.inc
+                                                  each row of the table: must match once; prints what it resolves to
+Patterns are as in WindowsSigs.inc: hex bytes, "??" for any byte. Only executable sections are searched.
+"""
+import argparse
+import re
+import struct
+import subprocess
+import sys
+
+BASE = 0x140000000
+
+
+def sections(data):
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    count = struct.unpack_from("<H", data, pe + 6)[0]
+    first = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+    out = []
+    for i in range(count):
+        s = first + 40 * i
+        vsize, rva, rawsize, raw = struct.unpack_from("<IIII", data, s + 8)
+        flags = struct.unpack_from("<I", data, s + 36)[0]
+        out.append((rva, vsize, raw, rawsize, flags))
+    return out
+
+
+def regex(pattern):
+    parts = []
+    for tok in pattern.split():
+        parts.append(b"." if tok == "??" else re.escape(bytes([int(tok, 16)])))
+    return re.compile(b"".join(parts), re.DOTALL)
+
+
+def find(data, secs, pattern):
+    rx = regex(pattern)
+    hits = []
+    for rva, vsize, raw, rawsize, flags in secs:
+        if not flags & 0x20000000:  # IMAGE_SCN_MEM_EXECUTE
+            continue
+        chunk = data[raw : raw + min(vsize, rawsize)]
+        for m in rx.finditer(chunk):  # non-overlapping is fine for unique patterns
+            hits.append(rva + m.start())
+    return hits
+
+
+def rel32(data, secs, rva, disp, end):
+    for srva, vsize, raw, rawsize, _ in secs:
+        if srva <= rva < srva + vsize:
+            value = struct.unpack_from("<i", data, raw + rva - srva + disp)[0]
+            return rva + end + value
+    raise ValueError(hex(rva))
+
+
+def file_offset(secs, rva):
+    for srva, vsize, raw, rawsize, _ in secs:
+        if srva <= rva < srva + min(vsize, rawsize):
+            return raw + rva - srva
+    raise ValueError(f"{BASE + rva:#x} is not in the file")
+
+
+def instructions(exe, va, count):
+    """(bytes, text) of the first count instructions at va."""
+    out = subprocess.run(["x86_64-w64-mingw32-objdump", "-d", "--no-addresses", "--show-raw-insn",
+                          f"--start-address={va:#x}", f"--stop-address={va + 16 * count:#x}", exe],
+                         capture_output=True, text=True, check=True).stdout
+    rows = []
+    for line in out.splitlines():
+        m = re.match(r"^\s*((?:[0-9a-f]{2} )+)\s*(.*)$", line)
+        if m:
+            raw = bytes(int(b, 16) for b in m.group(1).split())
+            if rows and not m.group(2):  # objdump wraps long instructions onto a second line
+                rows[-1] = (rows[-1][0] + raw, rows[-1][1])
+            else:
+                rows.append((raw, m.group(2)))
+    return rows[:count]
+
+
+def masked(raw, text):
+    """The instruction as pattern tokens, with what changes between builds as ??."""
+    toks = [f"{b:02X}" for b in raw]
+    op = text.split()[0] if text else ""
+    if "(%rip)" in text:
+        imm = 0
+        if "$" in text:  # an immediate after the displacement: its size from the encoding's length
+            m = re.search(r"\$0x([0-9a-f]+)", text)
+            imm = 1 if m and int(m.group(1), 16) < 0x80 and len(raw) <= 8 else 4
+            imm = min(imm, len(raw) - 6)
+        end = len(raw) - imm
+        toks[end - 4 : end] = ["??"] * 4
+    elif raw[:1] in (b"\xe8", b"\xe9") and len(raw) == 5:
+        toks[1:] = ["??"] * 4
+    elif raw[:1] == b"\x0f" and len(raw) == 6 and 0x80 <= raw[1] <= 0x8F:
+        toks[2:] = ["??"] * 4
+    elif op.startswith("j") and len(raw) == 2:
+        toks[1] = "??"
+    return toks
+
+
+def pdata(data, secs):
+    """(begin, end, unwind) RVAs of every function, from the exception directory."""
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    rva, size = struct.unpack_from("<II", data, pe + 24 + 112 + 3 * 8)  # data directory 3: exception
+    off = file_offset(secs, rva)
+    return [struct.unpack_from("<III", data, off + i) for i in range(0, size, 12)]
+
+
+def primary(data, secs, begin, unwind):
+    """The start of the primary entry a (possibly chained) unwind entry belongs to."""
+    for _ in range(32):
+        info = file_offset(secs, unwind & ~1)
+        if not (data[info] >> 3) & 4:  # UNW_FLAG_CHAININFO
+            break
+        codes = data[info + 2]
+        begin, _, unwind = struct.unpack_from("<III", data, info + 4 + 2 * ((codes + 1) & ~1))
+    return begin
+
+
+def containing(data, secs, rva, table=None):
+    """Start and end of the function that rva is in, following chained unwind info to the primary entry."""
+    import bisect
+    table = table or pdata(data, secs)
+    starts = [b for b, _, _ in table]
+    i = bisect.bisect_right(starts, rva) - 1
+    if i < 0 or not table[i][0] <= rva < table[i][1]:
+        return None
+    begin, end, unwind = table[i]
+    return primary(data, secs, begin, unwind), end
+
+
+ROW = re.compile(r'^EU4CP_WINDOWS_(FN|CALL|VAR)\((\w+),\s*"([^"]*)"(?:,\s*(\d+),\s*(\d+))?\)')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("exe")
+    ap.add_argument("pattern", nargs="?")
+    ap.add_argument("--call", nargs=2, type=int, metavar=("DISP", "END"))
+    ap.add_argument("--check", metavar="INC")
+    ap.add_argument("--make", metavar="ADDRESS")
+    ap.add_argument("--read", metavar="ADDRESS")
+    ap.add_argument("--func", metavar="ADDRESS")
+    a = ap.parse_args()
+    data = open(a.exe, "rb").read()
+    secs = sections(data)
+    if a.func:
+        r = containing(data, secs, int(a.func, 16) - BASE)
+        if not r:
+            sys.exit(f"{a.func} is in no function of the unwind table")
+        print(f"{BASE + r[0]:#x} (its entry ends at {BASE + r[1]:#x})")
+        return
+    if a.read:
+        va = int(a.read, 16)
+        print(f"{struct.unpack_from('<Q', data, file_offset(secs, va - BASE))[0]:#x}")
+        return
+    if a.make:
+        va = int(a.make, 16)
+        rows = instructions(a.exe, va, 40)
+        toks = []
+        for raw, text in rows:
+            toks += masked(raw, text)
+            if len(toks) >= 12 and toks[-1] != "??":
+                hits = find(data, secs, " ".join(toks))
+                if hits == [va - BASE]:
+                    print(" ".join(toks))
+                    return
+        print(f"no unique pattern within {len(rows)} instructions", file=sys.stderr)
+        sys.exit(1)
+    if a.check:
+        bad = 0
+        for line in open(a.check):
+            m = ROW.match(line.strip())
+            if not m:
+                continue
+            kind, name, pattern, disp, end = m.groups()
+            hits = find(data, secs, pattern)
+            if len(hits) != 1:
+                print(f"BAD  {name}: {len(hits)} matches")
+                bad += 1
+                continue
+            rva = hits[0] if kind == "FN" else rel32(data, secs, hits[0], int(disp), int(end))
+            print(f"ok   {name:48} {BASE + rva:#x}")
+        sys.exit(1 if bad else 0)
+    hits = find(data, secs, a.pattern)
+    for h in hits[:20]:
+        rva = rel32(data, secs, h, *a.call) if a.call else h
+        print(f"{BASE + rva:#x}  (match at {BASE + h:#x})")
+    print(f"{len(hits)} match(es)")
+
+
+if __name__ == "__main__":
+    main()
