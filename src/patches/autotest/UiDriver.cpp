@@ -5,7 +5,8 @@
 // A path is either one name, looked up in CGui's list of objects (CGui::FindObject: the first one not being deleted;
 // the list holds every widget, not only windows), or a window found that way, then child windows
 // (CFixedWindow::GetFixedWindow) and the widget last (CFixedWindow::GetButton / GetEditBox). Steps:
-//   click PATH        the button (CFixedWindow::GetButton, else GetGuiObject for the other button kinds) pressed and released as by the mouse (CButton::PressDown, CButton::Release(true)):
+//   click PATH        the button (CFixedWindow::GetButton, else GetGuiObject for the other button kinds) pressed
+//                     and released as by the mouse (CButton::PressDown, CButton::Release(true)):
 //                     Release notifies the click to the button's observers, as a real click does; waits until the
 //                     button exists and is not disabled
 //   type PATH TEXT    the edit box's text set (its CTextBuffer::SetString); TEXT is the rest of the step
@@ -67,15 +68,15 @@ struct Api {
 };
 
 // Allocated in Configure (the library's start-up may run before this file's dynamic initialisers).
-Api* g_api                = nullptr;
+Api* g_api                 = nullptr;
 std::vector<Step>* g_steps = nullptr;
 std::string* g_failure     = nullptr;
 size_t g_next              = 0;
 std::atomic<bool> g_online{false};
-bool g_selected = false;
+bool g_selected   = false;
 const char* g_why = ""; // why the current step could not run yet
 constinit Clock::time_point g_onlineAt{};
-bool g_stepStarted         = false;
+bool g_stepStarted = false;
 constinit Clock::time_point g_stepStart{};
 
 double SinceStepStart() {
@@ -137,7 +138,7 @@ void Dump(const std::string& filter) {
     auto* const* end   = *reinterpret_cast<void* const* const*>(static_cast<char*>(gui) + g_api->objects + 8);
     std::string names;
     for (auto* const* p = begin; p < end; ++p) {
-        const auto getName = *reinterpret_cast<GetNameFn*>(*static_cast<char* const*>(*p) + g_api->vGetName);
+        const auto getName      = *reinterpret_cast<GetNameFn*>(*static_cast<char* const*>(*p) + g_api->vGetName);
         const std::string* name = getName(*p);
         if (name && (filter.empty() || name->find(filter) != std::string::npos)) {
             char where[64];
@@ -222,21 +223,21 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         log::Error("autotest: ui: gui fields not known; no ui steps");
         return false;
     }
-    g_api   = new Api{g.As<void*>(GameVar::CGui_pGui),
-                    reinterpret_cast<FindObjectFn>(g.Get(GameFn::CGui_FindObject)),
-                    reinterpret_cast<GetFixedWindowFn>(g.Get(GameFn::CFixedWindow_GetFixedWindow)),
-                    reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetButton)),
-                    reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetEditBox)),
-                    reinterpret_cast<GetGuiObjectFn>(g.Get(GameFn::CFixedWindow_GetGuiObject)),
-                    reinterpret_cast<VoidFn>(g.Get(GameFn::CButton_PressDown)),
-                    reinterpret_cast<ReleaseFn>(g.Get(GameFn::CButton_Release)),
-                    reinterpret_cast<IsDisabledFn>(g.Get(GameFn::CButton_IsDisabled)),
-                    reinterpret_cast<SetStringFn>(g.Get(GameFn::CTextBuffer_SetString)),
-                    g.Offset(GameField::CGui_Objects),
-                    g.Offset(GameField::CEditBox_TextBuffer),
-                    g.Offset(GameField::CGuiObject_vGetName)};
-    g_steps   = new std::vector<Step>();
-    g_failure = new std::string();
+    g_api        = new Api{g.As<void*>(GameVar::CGui_pGui),
+                           reinterpret_cast<FindObjectFn>(g.Get(GameFn::CGui_FindObject)),
+                           reinterpret_cast<GetFixedWindowFn>(g.Get(GameFn::CFixedWindow_GetFixedWindow)),
+                           reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetButton)),
+                           reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetEditBox)),
+                           reinterpret_cast<GetGuiObjectFn>(g.Get(GameFn::CFixedWindow_GetGuiObject)),
+                           reinterpret_cast<VoidFn>(g.Get(GameFn::CButton_PressDown)),
+                           reinterpret_cast<ReleaseFn>(g.Get(GameFn::CButton_Release)),
+                           reinterpret_cast<IsDisabledFn>(g.Get(GameFn::CButton_IsDisabled)),
+                           reinterpret_cast<SetStringFn>(g.Get(GameFn::CTextBuffer_SetString)),
+                           g.Offset(GameField::CGui_Objects),
+                           g.Offset(GameField::CEditBox_TextBuffer),
+                           g.Offset(GameField::CGuiObject_vGetName)};
+    g_steps      = new std::vector<Step>();
+    g_failure    = new std::string();
     size_t start = 0;
     while (start <= steps.size()) {
         const size_t end      = std::min(steps.find(';', start), steps.size());
@@ -245,8 +246,8 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         if (one.empty())
             continue;
         Step s;
-        const size_t sp1 = std::min(one.find(' '), one.size());
-        s.verb           = one.substr(0, sp1);
+        const size_t sp1       = std::min(one.find(' '), one.size());
+        s.verb                 = one.substr(0, sp1);
         const std::string rest = Trim(one.substr(std::min(sp1 + 1, one.size())));
         if (s.verb == "wait") {
             s.seconds = std::strtod(rest.c_str(), nullptr);
