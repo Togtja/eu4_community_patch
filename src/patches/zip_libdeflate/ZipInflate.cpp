@@ -478,16 +478,19 @@ bool RunSelfTest(const GameBinding& g, const std::filesystem::path& gameDir) {
     if (!fs.init(nullptr))
         return log::Error("zip_libdeflate self-test: PHYSFS_init failed"), false;
 
-    // Each DLC zip at its own mount point, so same-named files do not hide each other.
+    // Each DLC zip at its own mount point, so same-named files do not hide each other. Steam has them in dlc/, GOG
+    // in builtin_dlc/.
     int zips = 0;
-    std::error_code ec;
-    for (auto it = std::filesystem::recursive_directory_iterator(gameDir / "dlc", ec);
-         !ec && it != std::filesystem::recursive_directory_iterator();
-         it.increment(ec)) {
-        const std::u8string path = it->path().u8string(); // PhysFS takes UTF-8 (on Windows a path is wide text)
-        if (it->path().extension() == ".zip" &&
-            fs.mount(reinterpret_cast<const char*>(path.c_str()), ("/z" + std::to_string(zips)).c_str(), 1))
-            ++zips;
+    for (const char* folder : {"dlc", "builtin_dlc"}) {
+        std::error_code ec;
+        for (auto it = std::filesystem::recursive_directory_iterator(gameDir / folder, ec);
+             !ec && it != std::filesystem::recursive_directory_iterator();
+             it.increment(ec)) {
+            const std::u8string path = it->path().u8string(); // PhysFS takes UTF-8 (on Windows a path is wide text)
+            if (it->path().extension() == ".zip" &&
+                fs.mount(reinterpret_cast<const char*>(path.c_str()), ("/z" + std::to_string(zips)).c_str(), 1))
+                ++zips;
+        }
     }
     std::vector<std::pair<std::string, int64_t>> files;
     Collect(fs, "/", files, 0);
