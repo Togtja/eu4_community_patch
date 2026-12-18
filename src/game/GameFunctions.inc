@@ -252,3 +252,4 @@ EU4CP_GAME_FN(CEU3Dialog_Dtor, "CEU3Dialog::~CEU3Dialog() - the base destructor,
 EU4CP_GAME_FN(CFrontEndState_TryContinueGame,
               "CFrontEndState::TryContinueGame(CButtonObserverGlue<CFrontEndState>&) - continues the last save, asking first "
               "when it has to")
+EU4CP_GAME_FN(CAchievementsManager_AccessInstance, "CAchievementsManager* CAchievementsManager::AccessInstance()")

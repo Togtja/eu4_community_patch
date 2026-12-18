@@ -213,7 +213,8 @@ constexpr GameFn kMenuNoRestartNeeds[]     = {GameFn::CApplication_CanRestart,
                                               GameFn::CFrontEndState_MultiPlayer,
                                               GameFn::CFrontEndState_UpdateMultiplayerButton,
                                               GameFn::NDialog_ShowConfirm,
-                                              GameFn::CApplication_Restart};
+                                              GameFn::CApplication_Restart,
+                                              GameFn::CAchievementsManager_AccessInstance};
 constexpr GameVar kMenuNoRestartVars[]     = {GameVar::CCurrentGameState_pInstance,
                                               GameVar::g_bBlockMultiplayer,
                                               GameVar::g_bInfiniteCombat,
@@ -231,7 +232,10 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwne
                                               GameField::CServer_vUpdate,
                                               GameField::CServer_vCollect,
                                               GameField::CServer_vAsyncCommands,
-                                              GameField::CGameState_MultiplayerLock};
+                                              GameField::CGameState_MultiplayerLock,
+                                              GameField::CAchievementsManager_Completed,
+                                              GameField::CAchievementsManager_LastLoaded,
+                                              GameField::CCurrentGameState_CloudSave};
 constexpr GameVar kMenuIntroVars[]         = {GameVar::NFrontend_TIME_FROZEN,
                                               GameVar::NFrontend_GUI_START_MOVE_TIME,
                                               GameVar::NFrontend_FADE_IN_DONE_TIME};

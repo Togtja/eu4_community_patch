@@ -204,3 +204,6 @@ EU4CP_GAME_FIELD(CGestureRecognizer_Fingers, "std::vector of the fingers a gestu
 EU4CP_GAME_FIELD(CGestureRecognizer_Observers, "std::vector<CGestureObserver*> of a gesture's observers")
 EU4CP_GAME_FIELD(CGui_Objects, "std::vector<CGuiObject*> of CGui's top-level objects (CGui::FindObject)")
 EU4CP_GAME_FIELD(CEditBox_TextBuffer, "CTextBuffer inside a CEditBox (CFrontendMultiplayerView::Host reads its text)")
+EU4CP_GAME_FIELD(CAchievementsManager_Completed, "std::vector<short> of the achievements this campaign unlocked")
+EU4CP_GAME_FIELD(CAchievementsManager_LastLoaded, "std::vector<short> of the achievements the last loaded save carried")
+EU4CP_GAME_FIELD(CCurrentGameState_CloudSave, "bool: the session saves to the cloud (an ironman start or a cloud load sets it)")

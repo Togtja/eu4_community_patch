@@ -4,7 +4,8 @@
 
 Makes `CApplication::CanRestart` return false (one byte, checked before it is written), so the game takes its own
 in-process path. Then it fixes what that path gets wrong: a dangling game state pointer, leftover commands, and state
-the reset keeps (console and tutorial switches, AI strength caches). Console commands that leave changes behind lock
+the reset keeps (console and tutorial switches, AI strength caches, the last campaign's achievements and the ironman
+cloud save flag). Console commands that leave changes behind lock
 multiplayer until a restart; the Multiplayer button says why and offers one. `ConsoleCommands.inc` lists how each
 command is handled.
 

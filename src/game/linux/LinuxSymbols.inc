@@ -230,3 +230,4 @@ EU4CP_LINUX_FN(CMatchmakingGuiServerItem_Select, "_ZN25CMatchmakingGuiServerItem
 EU4CP_LINUX_FN(CEU3Dialog_GetAgreeButton, "_ZNK10CEU3Dialog14GetAgreeButtonEv")
 EU4CP_LINUX_FN(CEU3Dialog_Dtor, "_ZN10CEU3DialogD2Ev")
 EU4CP_LINUX_FN(CFrontEndState_TryContinueGame, "_ZN14CFrontEndState15TryContinueGameER19CButtonObserverGlueIS_E")
+EU4CP_LINUX_FN(CAchievementsManager_AccessInstance, "_ZN20CAchievementsManager14AccessInstanceEv")

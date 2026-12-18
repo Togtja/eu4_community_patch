@@ -402,12 +402,48 @@ void ForgetOldGame() {
     log::Info("menu_no_restart: the old game's commands deleted: {} waiting, {} still arriving", waiting, received.size());
 }
 
+// What a fresh process has at the main menu besides the world (after Hamweard, hamweard#150, from EU4 Harmony):
+// - the achievements manager is a singleton, so the last campaign's unlocked achievements and the list its loaded save
+//   carried stay; a new campaign's start empties only its lists of possible ones, so its saves would carry them;
+// - the cloud flag of the game state: an ironman start from the ironman screen and a cloud load set it, only a new
+//   process clears it, and the ironman exit save reads it; a local ironman save started from the save list after a
+//   cloud campaign would write its exit save to the cloud.
+// Not done: the player tag a continued save must have (+0x80) and the Continue game info are read once, at start-up
+// (CEU4Application::FindContinueSave, the newest save); running that again at the return changed the next game (a
+// one-year round trip on the 1720 save diverged), so both stay as start-up read them.
+using AccessFn          = void* (*)();
+AccessFn g_achievements = nullptr;
+int32_t g_achCompleted = 0, g_achLoaded = 0, g_cloudSave = 0;
+
+void ForgetCampaignState() {
+    auto* manager = static_cast<char*>(g_achievements());
+    auto clear    = [manager](int32_t offset) {
+        auto* v      = reinterpret_cast<short**>(manager + offset); // std::vector<short>: begin, end, capacity
+        const auto n = v[1] - v[0];
+        v[1]         = v[0];
+        return n;
+    };
+    const auto completed = clear(g_achCompleted);
+    const auto loaded    = clear(g_achLoaded);
+    bool cloud           = false;
+    if (auto* gs = static_cast<char*>(*g_gameState)) {
+        cloud           = gs[g_cloudSave] != 0;
+        gs[g_cloudSave] = 0;
+    }
+    if (completed || loaded || cloud)
+        log::Info("menu_no_restart: forgot {} unlocked and {} loaded achievements{}",
+                  completed,
+                  loaded,
+                  cloud ? " and the cloud save flag" : "");
+}
+
 void UpdateTIDetour(void* idler) {
     if (__builtin_return_address(0) == g_staleSite) {
         auto* gs = static_cast<char*>(*g_gameState);
         idler    = gs ? *reinterpret_cast<void**>(gs + g_ownerOffset) : nullptr;
         ++g_fixed;
         ForgetOldGame();
+        ForgetCampaignState();
         log::Info("menu_no_restart: back in the main menu without a restart ({} so far)", g_fixed);
         if (!idler)
             return;
@@ -424,18 +460,22 @@ bool Install(PatchContext& ctx) {
         log::Error("menu_no_restart: CApplication::CanRestart is not the expected `mov $1,%al; ret`; not patched");
         return false;
     }
-    g_staleSite   = static_cast<const char*>(ctx.game.Get(GameFn::CInGameIdler_Idle)) +
-                    ctx.game.Offset(GameField::CInGameIdler_Idle_UpdateTIReturn);
-    g_gameState   = ctx.game.As<void*>(GameVar::CCurrentGameState_pInstance);
-    g_ownerOffset = size_t(ctx.game.Offset(GameField::CGameState_GraphicsOwner));
-    g_app         = reinterpret_cast<AppFn>(ctx.game.Get(GameFn::CApplication_AccessInstance));
-    const auto& g = ctx.game;
-    o             = {g.Offset(GameField::CEU4Application_Session),
-                     g.Offset(GameField::CSession_Server),
-                     g.Offset(GameField::CSession_Pending),
-                     g.Offset(GameField::CServer_vUpdate),
-                     g.Offset(GameField::CServer_vCollect),
-                     g.Offset(GameField::CServer_vAsyncCommands)};
+    g_staleSite    = static_cast<const char*>(ctx.game.Get(GameFn::CInGameIdler_Idle)) +
+                     ctx.game.Offset(GameField::CInGameIdler_Idle_UpdateTIReturn);
+    g_gameState    = ctx.game.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_ownerOffset  = size_t(ctx.game.Offset(GameField::CGameState_GraphicsOwner));
+    g_app          = reinterpret_cast<AppFn>(ctx.game.Get(GameFn::CApplication_AccessInstance));
+    const auto& g  = ctx.game;
+    o              = {g.Offset(GameField::CEU4Application_Session),
+                      g.Offset(GameField::CSession_Server),
+                      g.Offset(GameField::CSession_Pending),
+                      g.Offset(GameField::CServer_vUpdate),
+                      g.Offset(GameField::CServer_vCollect),
+                      g.Offset(GameField::CServer_vAsyncCommands)};
+    g_achievements = reinterpret_cast<AccessFn>(g.Get(GameFn::CAchievementsManager_AccessInstance));
+    g_achCompleted = g.Offset(GameField::CAchievementsManager_Completed);
+    g_achLoaded    = g.Offset(GameField::CAchievementsManager_LastLoaded);
+    g_cloudSave    = g.Offset(GameField::CCurrentGameState_CloudSave);
     ctx.hooks.Add(ctx.game.Get(GameFn::CEU3Idler_UpdateTI), &UpdateTIDetour, &g_updateTI, "CEU3Idler::UpdateTI");
     g_blockMultiplayer = g.As<bool>(GameVar::g_bBlockMultiplayer);
     g_lockOffset       = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
