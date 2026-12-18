@@ -18,20 +18,30 @@
 //   menu_cycles = 1   how many times to do that (each game runs menu_after days, the last one `days`)
 //   save = <file>     the save in "save games" (for menu_after: continue_game.json is pointed at it again)
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
+//   ui = ...          steps through the game's menus before the game starts (UiDriver.cpp), e.g. to host or join a
+//                     multiplayer game; the timeout also covers the menus then
+//   role = guest      multiplayer guest: never sets the speed or unpauses (the host does), only counts the days
+// In multiplayer (role = host or guest) the run also counts the "is now in sync" reports (a player joined or a game started) and
+// every player that goes out of sync (CClientWentOOSCommand::Execute); the result is "oos" when anyone did.
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/Log.h"
 #include "patches/Patches.h"
 #include "patches/autotest/AutotestScenario.h"
+#include "patches/autotest/UiDriver.h"
 
 namespace eu4cp::autotest {
 
@@ -52,6 +62,7 @@ PausedFn g_isPaused = nullptr;
 DaysFn g_totalDays  = nullptr;
 AppFn g_app         = nullptr;
 void** g_gameState  = nullptr;
+std::atomic<int> g_checksumDays{0}; // days whose checksums this game compared with the host's
 size_t g_dateOffset = 0, g_gameSpeedOffset = 0;
 
 // Only trivially constructed globals: InstallIfRequested runs from the library's start-up, which may come before this
@@ -120,24 +131,98 @@ int g_startDay  = 0;
 bool g_seenIdle = false;
 int g_unpauses  = 0;
 
+std::string* g_ui             = nullptr; // ui =
+std::string* g_role           = nullptr; // role =
+IdleFn g_frontIdle            = nullptr;
+using CommandExecuteFn        = void (*)(const void* command);
+CommandExecuteFn g_oosExecute = nullptr, g_syncExecute = nullptr;
+std::atomic<int> g_outOfSync{0}, g_syncChecks{0};
+
+bool Guest() {
+    return g_role && *g_role == "guest";
+}
+
 double Since(Clock::time_point t) {
     return std::chrono::duration<double>(Clock::now() - t).count();
 }
 
-void Finish(const std::string& outcome, const std::string& detail) {
-    g_phase = Phase::Done;
-    log::Info("autotest: {}: {}", outcome, detail);
-    ReportInstalledPatches();
-    if (std::ofstream out(*g_dir / "autotest_result.txt", std::ios::trunc); out)
-        out << outcome << "\n" << detail << "\n";
+// quit_when = PATH: after the result is written, the game keeps running until PATH exists (a multiplayer host waits
+// for its guest this way: when the host leaves, the guest's game stops), at most kLingerLimit seconds.
+std::string* g_quitWhen       = nullptr;
+constexpr double kLingerLimit = 900;
+constinit Clock::time_point g_finishedAt{};
+bool g_quitPending = false;
+
+void QuitWhenAllowed() {
+    if (!g_quitPending)
+        return;
+    std::error_code ec;
+    if (g_quitWhen && !std::filesystem::exists(*g_quitWhen, ec) && Since(g_finishedAt) < kLingerLimit)
+        return;
+    g_quitPending = false;
     if (void* app = g_app())
         g_quit(app);
 }
 
+void Finish(std::string outcome, std::string detail) {
+    g_phase = Phase::Done;
+    if (g_role) {
+        detail += "; " + std::to_string(g_checksumDays.load()) + " days checksum-compared, " +
+                  std::to_string(g_syncChecks.load()) + " in-sync reports, " + std::to_string(g_outOfSync.load()) +
+                  " out of sync";
+        if (g_outOfSync.load() > 0 && outcome == "ok")
+            outcome = "oos";
+    }
+    log::Info("autotest: {}: {}", outcome, detail);
+    ReportInstalledPatches();
+    if (std::ofstream out(*g_dir / "autotest_result.txt", std::ios::trunc); out)
+        out << outcome << "\n" << detail << "\n";
+    g_finishedAt  = Clock::now();
+    g_quitPending = true;
+    if (g_quitWhen)
+        log::Info("autotest: waiting for {} before quitting", *g_quitWhen);
+    QuitWhenAllowed();
+}
+
+// In a multiplayer run, logs the game's day and pause state every 10 s, so the two logs show who waited for whom.
+constinit Clock::time_point g_lastProgress{};
+void LogProgress(void* idler) {
+    if (!g_role || g_phase == Phase::Waiting || Since(g_lastProgress) < 10.0)
+        return;
+    const auto* gs = static_cast<const uint8_t*>(*g_gameState);
+    if (!gs)
+        return;
+    g_lastProgress  = Clock::now();
+    void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
+    log::Info("autotest: progress: day {} of the run{}",
+              g_totalDays(gs + g_dateOffset) - g_startDay,
+              gameSpeed && g_isPaused(gameSpeed) ? ", paused" : "");
+}
+
+// A host waiting for its guest keeps the game running: when the guest falls DAYS_BEHIND_PAUSE (25) days behind, the
+// game pauses for everyone, and the guest only catches up once the host unpauses, as a player would.
+void KeepRunningForGuest(void* idler) {
+    if (!g_quitPending || !g_quitWhen || Guest())
+        return;
+    void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
+    if (gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
+        g_togglePause(idler);
+        g_lastUnpause = Clock::now();
+    }
+}
+
 void IdleDetour(void* idler, bool arg) {
     g_idle(idler, arg);
-    if (g_phase == Phase::Done)
-        return;
+    LogProgress(idler);
+    if (g_phase == Phase::Done) {
+        KeepRunningForGuest(idler);
+        return QuitWhenAllowed();
+    }
+    if (ui::Configured()) {
+        ui::Tick();
+        if (!ui::Failure().empty())
+            return Finish("error", ui::Failure());
+    }
     const auto* gs = static_cast<const uint8_t*>(*g_gameState);
     if (!gs)
         return;
@@ -154,9 +239,11 @@ void IdleDetour(void* idler, bool arg) {
         }
         if (Since(g_firstIdle) < double(g_settle))
             return;
-        g_setSpeed(*g_gameState, 4); // 0-based: speed 5
-        if (gameSpeed && g_isPaused(gameSpeed))
-            g_togglePause(idler);
+        if (!Guest()) {
+            g_setSpeed(*g_gameState, 4); // 0-based: speed 5
+            if (gameSpeed && g_isPaused(gameSpeed))
+                g_togglePause(idler);
+        }
         g_phase    = Phase::Running;
         g_runStart = g_lastUnpause = Clock::now();
         g_startDay                 = today;
@@ -164,7 +251,7 @@ void IdleDetour(void* idler, bool arg) {
             RunScenario();
         if (g_console)
             RunConsole();
-        log::Info("autotest: running {} days at speed 5", g_days);
+        log::Info("autotest: running {} days{}", g_days, Guest() ? " (guest: the host sets the speed)" : " at speed 5");
         return;
     }
 
@@ -238,11 +325,207 @@ void IdleDetour(void* idler, bool arg) {
     }
     if (Since(g_processStart) > double(g_timeout))
         return Finish("timeout", std::to_string(done) + " of " + std::to_string(g_days) + " days done");
-    if (gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
+    if (!Guest() && gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
         g_togglePause(idler);
         g_lastUnpause = Clock::now();
         ++g_unpauses;
     }
+}
+
+// The main menu and the lobby: the ui steps, and the timeout while no game runs.
+// A single player run continues its save unattended, so it answers yes to a dialog the main menu opens on the way, such
+// as "One or more DLCs have now been toggled..." when the save was made with other DLCs (a GOG copy continuing a Steam
+// copy's save). Only a dialog made while the game continues the save (CFrontEndState::TryContinueGame) is answered, a
+// second after it was made, with its own agree button, unless the game has destroyed it by then. Other dialogs are left
+// alone: some of a return to the menu stay alive without their window.
+using DialogCtorFn          = void (*)(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline);
+using AgreeButtonFn         = void* (*)(const void* dialog);
+using ButtonFn              = void (*)(void* button);
+using ReleaseFn             = void (*)(void* button, bool click, const void* at);
+using DialogDtorFn          = void (*)(void* dialog);
+using TryContinueFn         = void (*)(void* state, void* glue);
+DialogCtorFn g_dialogCtor   = nullptr;
+DialogDtorFn g_dialogDtor   = nullptr;
+TryContinueFn g_tryContinue = nullptr;
+bool g_inContinue           = false;
+AgreeButtonFn g_agreeButton = nullptr;
+ButtonFn g_pressDown        = nullptr;
+ReleaseFn g_release         = nullptr;
+void* g_menuDialog          = nullptr;
+constinit Clock::time_point g_menuDialogAt{};
+
+void DialogCtorDetour(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline) {
+    g_dialogCtor(dialog, idler, text, onAgree, onDecline);
+    if (g_inContinue) {
+        g_menuDialog   = dialog;
+        g_menuDialogAt = Clock::now();
+    }
+}
+
+void TryContinueDetour(void* state, void* glue) {
+    g_inContinue = true;
+    g_tryContinue(state, glue);
+    g_inContinue = false;
+}
+
+void DialogDtorDetour(void* dialog) {
+    if (dialog == g_menuDialog)
+        g_menuDialog = nullptr;
+    g_dialogDtor(dialog);
+}
+
+void AnswerMenuDialog() {
+    if (!g_menuDialog || Since(g_menuDialogAt) < 1.0)
+        return;
+    void* button = g_agreeButton(g_menuDialog);
+    g_menuDialog = nullptr;
+    if (!button)
+        return log::Warn("autotest: a dialog opened in the menu, without an agree button");
+    const int at[2] = {0, 0};
+    g_pressDown(button);
+    g_release(button, true, at);
+    log::Info("autotest: a dialog opened in the menu; answered yes");
+}
+
+void FrontIdleDetour(void* frontEnd, bool arg) {
+    g_frontIdle(frontEnd, arg);
+    if (g_phase == Phase::Done)
+        return QuitWhenAllowed();
+    if (g_agreeButton)
+        AnswerMenuDialog();
+    if (ui::Configured())
+        ui::Tick();
+    if (!ui::Failure().empty())
+        return Finish("error", ui::Failure());
+    if (Since(g_processStart) > double(g_timeout))
+        return Finish("timeout", "still in the menu");
+}
+
+using SessionChangeFn           = void (*)(void* view, int type);
+using ConnectFn                 = bool (*)(void* session, double timeout, const char* password);
+SessionChangeFn g_sessionChange = nullptr;
+ConnectFn g_connect             = nullptr;
+
+void SessionChangeDetour(void* view, int type) {
+    log::Info("autotest: multiplayer session event {}", type);
+    g_sessionChange(view, type);
+}
+
+bool ConnectDetour(void* session, double timeout, const char* password) {
+    const bool ok = g_connect(session, timeout, password);
+    log::Info("autotest: CSession::Connect (timeout {} s): {}", timeout, ok ? "ok" : "failed");
+    return ok;
+}
+
+VoidFn g_onConnect = nullptr;
+void OnConnectDetour(void* listener) {
+    log::Info("autotest: connected to the multiplayer service");
+    ui::SetOnline();
+    g_onConnect(listener);
+}
+
+// Steps of joining a game, logged so a multiplayer run shows how far each game got. Each detour passes its arguments
+// on unchanged: every traced function takes at most four integer or pointer arguments and returns nothing.
+struct TracedStep {
+    GameFn fn;
+    const char* what;
+};
+constexpr TracedStep kJoinSteps[] = {
+    {GameFn::CMatchmakingGui_OnRefreshServersDone, "the server list is complete"},
+    {GameFn::CMatchmakingGui_OnSelect, "a listed game was selected"},
+    {GameFn::CMatchmakingGui_Join, "the server list's Join was pressed"},
+    {GameFn::CFrontendMultiplayerView_JoinDirect3, "the password dialog was opened for a game"},
+    {GameFn::CFrontendMultiplayerView_JoinNoPassword, "joining a game without a password"},
+    {GameFn::CFrontendMultiplayerView_DoJoinDirect, "the password dialog's OK was pressed"},
+    {GameFn::CFrontendMultiplayerView_ConnectToGame, "connecting to the chosen game"},
+};
+using TracedFn = void (*)(void*, void*, void*, void*);
+
+// A server list entry given its game: the name is the first field of the game's details, at +0x48 (after its
+// SNetAddress), as SetServer reads it. A "select NAME" ui step clicks the entry of that name (Select hands the list the
+// entry's own copy of the game; the record SetServer gets is gone after the refresh, and the join reads the game's name
+// from the selected game: the host's password hash is MD5(password + game name)).
+using SetServerFn       = void (*)(void* item, const void* server);
+using ItemFn            = void (*)(void* item);
+SetServerFn g_setServer = nullptr;
+ItemFn g_selectItem     = nullptr;
+
+void SetServerDetour(void* item, const void* server) {
+    g_setServer(item, server);
+    const char* name         = *reinterpret_cast<const char* const*>(static_cast<const char*>(server) + 0x48);
+    const std::string wanted = ui::WantedServer();
+    if (!wanted.empty() && name && wanted == name) {
+        log::Info("autotest: \"{}\" is in the server list; selecting it", name);
+        g_selectItem(item);
+        ui::Selected();
+    }
+}
+
+using JoinToFn    = void (*)(void* view, const void* address, const char* password);
+JoinToFn g_joinTo = nullptr;
+void JoinToDetour(void* view, const void* address, const char* password) {
+    const bool hashed = *reinterpret_cast<const uint64_t*>(static_cast<char*>(view) + 0x590) != 0;
+    log::Info("autotest: joining with a {}-character password; the game {} one",
+              password ? std::strlen(password) : 0,
+              hashed ? "has" : "has no");
+    g_joinTo(view, address, password);
+}
+
+TracedFn g_traced[std::size(kJoinSteps)]{};
+
+template<size_t I>
+void TracedDetour(void* a, void* b, void* c, void* d) {
+    log::Info("autotest: {}", kJoinSteps[I].what);
+    g_traced[I](a, b, c, d);
+}
+
+template<size_t... I>
+void AddJoinTraces(HookSet& hooks, const GameBinding& g, std::index_sequence<I...>) {
+    (
+        [&] {
+            if (g.Has(kJoinSteps[I].fn))
+                hooks.Add(g.Get(kJoinSteps[I].fn), &TracedDetour<I>, &g_traced[I], kJoinSteps[I].what);
+        }(),
+        ...);
+}
+
+void OosExecuteDetour(const void* command) {
+    g_outOfSync.fetch_add(1);
+    log::Error("autotest: a player went out of sync (CClientWentOOSCommand)");
+    g_oosExecute(command);
+}
+
+// The daily checksum comparison (each day's tick from the host carries its checksums) and a mismatch found by it.
+using MakeSyncCheckFn           = void (*)(void* handler, const void* checksums);
+using WeWentOosFn               = void (*)(void* handler, const char* what);
+MakeSyncCheckFn g_makeSyncCheck = nullptr;
+WeWentOosFn g_weWentOos         = nullptr;
+
+// The host's checksums are a std::vector of 16-byte CBasicChecksum; the game compares them only when there are as many
+// as its own (140), and otherwise returns without a word.
+void MakeSyncCheckDetour(void* handler, const void* checksums) {
+    const auto* v      = static_cast<const char* const*>(checksums);
+    const size_t parts = size_t(v[1] - v[0]) / 16;
+    if (parts > 0)
+        g_checksumDays.fetch_add(1);
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        log::Info("autotest: first daily tick from the host: {} checksum parts", parts);
+    }
+    g_makeSyncCheck(handler, checksums);
+}
+
+void WeWentOosDetour(void* handler, const char* what) {
+    log::Error("autotest: this game's checksums differ from the host's ({})", what ? what : "");
+    g_outOfSync.fetch_add(1);
+    g_weWentOos(handler, what);
+}
+
+void SyncExecuteDetour(const void* command) {
+    if (g_syncChecks.fetch_add(1) == 0)
+        log::Info("autotest: first \"is now in sync\" report");
+    g_syncExecute(command);
 }
 
 // key = value lines; returns false when the file does not exist.
@@ -281,6 +564,12 @@ bool ReadRequest(const std::filesystem::path& file) {
             v.erase(v.find_last_not_of(" \t\r") + 1);
             g_console = new std::string(v);
         }
+        if (key == "ui" || key == "role" || key == "quit_when") {
+            std::string v = line.substr(eq + 1);
+            v.erase(0, v.find_first_not_of(" \t"));
+            v.erase(v.find_last_not_of(" \t\r") + 1);
+            (key == "ui" ? g_ui : key == "role" ? g_role : g_quitWhen) = new std::string(v);
+        }
         if (key == "scenario") {
             std::string v = line.substr(eq + 1);
             v.erase(0, v.find_first_not_of(" \t"));
@@ -315,13 +604,14 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         !g.Has(GameField::CInGameIdler_GameSpeed))
         return log::Error("autotest: game state fields not known; no autotest");
 
-    g_togglePause     = reinterpret_cast<VoidFn>(g.Get(GameFn::CInGameIdler_TogglePauseNoGUI));
-    g_setSpeed        = reinterpret_cast<SpeedFn>(g.Get(GameFn::CGameState_SetGamespeed));
-    g_isPaused        = reinterpret_cast<PausedFn>(g.Get(GameFn::CGameSpeed_IsActuallyPaused));
-    g_totalDays       = reinterpret_cast<DaysFn>(g.Get(GameFn::CGregorianDate_GetTotalDays));
-    g_app             = reinterpret_cast<AppFn>(g.Get(GameFn::CApplication_AccessInstance));
-    g_quit            = reinterpret_cast<VoidFn>(g.Get(GameFn::CApplication_DoQuitNextUpdate));
-    g_gameState       = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_togglePause = reinterpret_cast<VoidFn>(g.Get(GameFn::CInGameIdler_TogglePauseNoGUI));
+    g_setSpeed    = reinterpret_cast<SpeedFn>(g.Get(GameFn::CGameState_SetGamespeed));
+    g_isPaused    = reinterpret_cast<PausedFn>(g.Get(GameFn::CGameSpeed_IsActuallyPaused));
+    g_totalDays   = reinterpret_cast<DaysFn>(g.Get(GameFn::CGregorianDate_GetTotalDays));
+    g_app         = reinterpret_cast<AppFn>(g.Get(GameFn::CApplication_AccessInstance));
+    g_quit        = reinterpret_cast<VoidFn>(g.Get(GameFn::CApplication_DoQuitNextUpdate));
+    g_gameState   = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+
     g_dateOffset      = size_t(g.Offset(GameField::CGameState_Date));
     g_gameSpeedOffset = size_t(g.Offset(GameField::CInGameIdler_GameSpeed));
 
@@ -348,6 +638,70 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
 
     auto* hooks = new HookSet(); // kept for the life of the process
     hooks->Add(g.Get(GameFn::CInGameIdler_Idle), &IdleDetour, &g_idle, "CInGameIdler::Idle");
+    if (g.Has(GameFn::CFrontEnd_Idle)) // the ui steps, the menu dialogs and the timeout while no game runs
+        hooks->Add(g.Get(GameFn::CFrontEnd_Idle), &FrontIdleDetour, &g_frontIdle, "CFrontEnd::Idle");
+    if (!g_role && g.Has(GameFn::CEU3Dialog_Ctor) && g.Has(GameFn::CEU3Dialog_Dtor) && g.Has(GameFn::CEU3Dialog_GetAgreeButton) &&
+        g.Has(GameFn::CFrontEndState_TryContinueGame) && g.Has(GameFn::CButton_PressDown) && g.Has(GameFn::CButton_Release)) {
+        g_agreeButton = reinterpret_cast<AgreeButtonFn>(g.Get(GameFn::CEU3Dialog_GetAgreeButton));
+        g_pressDown   = reinterpret_cast<ButtonFn>(g.Get(GameFn::CButton_PressDown));
+        g_release     = reinterpret_cast<ReleaseFn>(g.Get(GameFn::CButton_Release));
+        hooks->Add(g.Get(GameFn::CEU3Dialog_Ctor), &DialogCtorDetour, &g_dialogCtor, "CEU3Dialog::CEU3Dialog");
+        hooks->Add(g.Get(GameFn::CEU3Dialog_Dtor), &DialogDtorDetour, &g_dialogDtor, "CEU3Dialog::~CEU3Dialog");
+        hooks->Add(g.Get(GameFn::CFrontEndState_TryContinueGame),
+                   &TryContinueDetour,
+                   &g_tryContinue,
+                   "CFrontEndState::TryContinueGame");
+    }
+    if (g_ui) {
+        if (!g.Has(GameFn::CFrontEnd_Idle) || !ui::Configure(*g_ui, g))
+            return log::Error("autotest: ui steps not available; no autotest");
+        if (g.Has(GameFn::CNakamaClientListener_onConnect))
+            hooks->Add(g.Get(GameFn::CNakamaClientListener_onConnect),
+                       &OnConnectDetour,
+                       &g_onConnect,
+                       "CNakamaClientListener::onConnect");
+    }
+    if (g_role) {
+        if (*g_role != "host" && *g_role != "guest")
+            return log::Error("autotest: role must be host or guest; no autotest");
+        if (!g.Has(GameFn::CClientWentOOSCommand_Execute) || !g.Has(GameFn::CCheckSyncResponseCommand_Execute))
+            return log::Error("autotest: sync commands not found; no autotest");
+        hooks->Add(g.Get(GameFn::CClientWentOOSCommand_Execute),
+                   &OosExecuteDetour,
+                   &g_oosExecute,
+                   "CClientWentOOSCommand::Execute");
+        AddJoinTraces(*hooks, g, std::make_index_sequence<std::size(kJoinSteps)>{});
+        if (g.Has(GameFn::CFrontendMultiplayerView_DoJoinDirectTo))
+            hooks->Add(g.Get(GameFn::CFrontendMultiplayerView_DoJoinDirectTo),
+                       &JoinToDetour,
+                       &g_joinTo,
+                       "CFrontendMultiplayerView::DoJoinDirect(address, password)");
+        if (g.Has(GameFn::CMatchmakingGuiServerItem_SetServer) && g.Has(GameFn::CMatchmakingGuiServerItem_Select)) {
+            g_selectItem = reinterpret_cast<ItemFn>(g.Get(GameFn::CMatchmakingGuiServerItem_Select));
+            hooks->Add(g.Get(GameFn::CMatchmakingGuiServerItem_SetServer),
+                       &SetServerDetour,
+                       &g_setServer,
+                       "CMatchmakingGuiServerItem::SetServer");
+        }
+        if (g.Has(GameFn::CFrontendMultiplayerView_OnSessionChange) && g.Has(GameFn::CSession_Connect)) {
+            hooks->Add(g.Get(GameFn::CFrontendMultiplayerView_OnSessionChange),
+                       &SessionChangeDetour,
+                       &g_sessionChange,
+                       "CFrontendMultiplayerView::OnSessionChange");
+            hooks->Add(g.Get(GameFn::CSession_Connect), &ConnectDetour, &g_connect, "CSession::Connect");
+        }
+        hooks->Add(g.Get(GameFn::CCheckSyncResponseCommand_Execute),
+                   &SyncExecuteDetour,
+                   &g_syncExecute,
+                   "CCheckSyncResponseCommand::Execute");
+        if (g.Has(GameFn::COOSHandler_MakeSyncCheck) && g.Has(GameFn::COOSHandler_WeWentOOS)) {
+            hooks->Add(g.Get(GameFn::COOSHandler_MakeSyncCheck),
+                       &MakeSyncCheckDetour,
+                       &g_makeSyncCheck,
+                       "COOSHandler::MakeSyncCheck");
+            hooks->Add(g.Get(GameFn::COOSHandler_WeWentOOS), &WeWentOosDetour, &g_weWentOos, "COOSHandler::WeWentOOS");
+        }
+    }
     if (!hooks->Ok() || !hooks->Install())
         return log::Error("autotest: hook not installed; no autotest");
     log::Info("autotest: requested: {} days at speed 5, timeout {} s{}{}",

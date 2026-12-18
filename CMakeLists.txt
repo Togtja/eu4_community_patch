@@ -75,7 +75,8 @@ set(EU4CP_SHARED_SOURCES
   src/patches/tradition_refresh/Tradition.cpp
   src/patches/fix_support_independence_crash/FixSupportIndependence.cpp
   src/patches/autotest/Autotest.cpp
-  src/patches/autotest/AutotestScenario.cpp)
+  src/patches/autotest/AutotestScenario.cpp
+  src/patches/autotest/UiDriver.cpp)
 
 # Platform layer: implements platform/Platform.h and ResolveBinding() for one OS.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

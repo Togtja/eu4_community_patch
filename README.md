@@ -40,6 +40,11 @@ Code quality: `tools/lint.sh` checks the style (clang-format, `.clang-format`), 
 `.clang-tidy`) and runs Cppcheck; `tools/lint.sh --fix` reformats first. It needs clang-format, clang-tidy and
 cppcheck, and a configured `build/`.
 
+Tests in the game, without clicks: `tools/autotest.sh [--copy steam|gog] <save> [days]` starts the game with the
+library, continues the save, runs it at speed 5 and quits. `tools/mp_test.sh [days]` runs a passworded multiplayer
+game between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
+reports any player that went out of sync. It needs a GOG copy logged in once to a second Paradox account.
+
 Then in Steam: EU4 → Properties → General → Launch options:
 
 ```

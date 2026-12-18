@@ -5,6 +5,9 @@
 #                     <save file in "save games"> [days] [timeout seconds]
 #
 # WRAP="heaptrack -o /path/out" (environment): run the game under a wrapper such as heaptrack.
+# --copy steam|gog: which installation to start (default steam; gog: EU4_GOG_DIR, default
+# ~/personal/games/EU4_GOG/linux/data/noarch/game, with its own user folder ".../Europa Universalis IV GOG").
+# --userdir DIR: use DIR as the game's user folder (saves, settings, eu4cp/), passed on as -userdir=DIR.
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
 # --save-as NAME: at the end, save as "save games/NAME.eu4" and quit once it is written.
@@ -12,7 +15,10 @@
 # game starts; with it two runs of the same save give the same game).
 #
 # --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
-# --scenario runs a test scenario when the run starts (src/patches/AutotestScenario.cpp), e.g.
+# --ui "step; step" drives the game's menus instead of continuing the save (src/patches/autotest/UiDriver.cpp), e.g.
+# to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed);
+# --quit-when FILE keeps the game running after the result until FILE exists (a host waiting for its guest).
+# --scenario runs a test scenario when the run starts (src/patches/autotest/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
 #
 # --set changes one eu4cp.ini setting for this run only (as written in the file, e.g. --set
@@ -29,15 +35,23 @@ CONSOLE=""
 MENU_AFTER=""
 MENU_CYCLES=""
 SAVE_AS=""
+UI=""
+ROLE=""
+QUIT_WHEN=""
 GAME_ARGS=()
 while true; do
   case "${1:-}" in
     --set) SETS+=("$2"); shift 2 ;;
+    --copy) COPY="$2"; shift 2 ;;
+    --userdir) USERDIR="$2"; shift 2 ;;
     --scenario) SCENARIO="$2"; shift 2 ;;
     --console) CONSOLE="$2"; shift 2 ;;
     --menu-after) MENU_AFTER="$2"; shift 2 ;;
     --menu-cycles) MENU_CYCLES="$2"; shift 2 ;;
     --save-as) SAVE_AS="$2"; shift 2 ;;
+    --ui) UI="$2"; shift 2 ;;
+    --role) ROLE="$2"; shift 2 ;;
+    --quit-when) QUIT_WHEN="$2"; shift 2 ;;
     --args) read -r -a GAME_ARGS <<< "$2"; shift 2 ;;
     *) break ;;
   esac
@@ -45,13 +59,25 @@ done
 SAVE="${1:?usage: autotest.sh <save file> [days] [timeout]}"
 DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
-U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV"
-GAME="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
+COPY="${COPY:-steam}"
+case "$COPY" in
+  steam) U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV"
+         GAME="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
+         COPY_ENV=(SteamAppId=236850 SteamGameId=236850) ;;
+  gog)   U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV GOG"
+         GAME="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG/linux/data/noarch/game}"
+         COPY_ENV=() ;;
+  *) echo "--copy: steam or gog" >&2; exit 2 ;;
+esac
+if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
 LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so}"  # EU4CP_LIB: test another build
 [ -f "$LIB" ] || { echo "no $LIB: build first" >&2; exit 2; }
 D="$U/eu4cp"
 [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
-if pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
+if [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
+mkdir -p "$D"
+INI_EXISTED=1
+[ -f "$D/eu4cp.ini" ] || { INI_EXISTED=""; : > "$D/eu4cp.ini"; }  # a first run here: the patch fills in its defaults
 
 BACKUP=""
 if [ -f "$U/continue_game.json" ]; then
@@ -62,7 +88,9 @@ INI_BACKUP="$(mktemp)"
 cp "$D/eu4cp.ini" "$INI_BACKUP"
 restore() {
   if [ -n "$BACKUP" ]; then cp "$BACKUP" "$U/continue_game.json"; rm -f "$BACKUP"; fi
-  cp "$INI_BACKUP" "$D/eu4cp.ini"; rm -f "$INI_BACKUP"
+  # Without a file before the run, remove the one made for it: the next start writes the defaults again.
+  if [ -n "$INI_EXISTED" ]; then cp "$INI_BACKUP" "$D/eu4cp.ini"; else rm -f "$D/eu4cp.ini"; fi
+  rm -f "$INI_BACKUP"
   rm -f "$D/autotest.ini"
 }
 trap restore EXIT
@@ -92,10 +120,15 @@ printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$MENU_AFTER" ] && printf 'menu_after = %s\n' "$MENU_AFTER" >> "$D/autotest.ini"
 [ -n "$MENU_CYCLES" ] && printf 'menu_cycles = %s\n' "$MENU_CYCLES" >> "$D/autotest.ini"
 [ -n "$SAVE_AS" ] && printf 'save_as = %s\n' "$SAVE_AS" >> "$D/autotest.ini"
+[ -n "$UI" ] && printf 'ui = %s\n' "$UI" >> "$D/autotest.ini"
+[ -n "$ROLE" ] && printf 'role = %s\n' "$ROLE" >> "$D/autotest.ini"
+[ -n "$QUIT_WHEN" ] && printf 'quit_when = %s\n' "$QUIT_WHEN" >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
-(cd "$GAME" && SteamAppId=236850 SteamGameId=236850 LD_PRELOAD="$LIB" exec ${WRAP:-} ./eu4 -continuelastsave "${GAME_ARGS[@]}") \
+START=(-continuelastsave)
+[ -n "$ROLE" ] && START=(-skiplauncher)  # a multiplayer run starts from the menu; others continue the save (ui steps too)
+(cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
   >/dev/null 2>&1 &
 GAME_PID=$!
 END=$((SECONDS + TIMEOUT + 120))

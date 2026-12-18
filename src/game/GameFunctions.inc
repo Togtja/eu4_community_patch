@@ -209,3 +209,46 @@ EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier,
               "void UpdateCenterOfTradeGlobalModifier(CCountry&) (only its address range is used)")
 EU4CP_GAME_FN(CGraphicalModifier_DeletingDestructor, "CGraphicalModifier::~CGraphicalModifier() [deleting]")
 EU4CP_GAME_FN(CInstantTextBox_Destructor, "CInstantTextBox::~CInstantTextBox() [base]")
+EU4CP_GAME_FN(CFrontEnd_Idle, "void CFrontEnd::Idle(bool) - the main menu's and the lobby's per-frame update")
+EU4CP_GAME_FN(CGui_FindObject, "CGuiObject* CGui::FindObject(CString&) - a top-level object by name")
+EU4CP_GAME_FN(CFixedWindow_GetFixedWindow, "CFixedWindow* CFixedWindow::GetFixedWindow(const CString&, bool) - a child window")
+EU4CP_GAME_FN(CFixedWindow_GetButton, "CButton* CFixedWindow::GetButton(const char*) const - a child button")
+EU4CP_GAME_FN(CFixedWindow_GetEditBox, "CEditBox* CFixedWindow::GetEditBox(const char*) - a child edit box")
+EU4CP_GAME_FN(CButton_PressDown, "void CButton::PressDown() - the button pressed, as by the mouse")
+EU4CP_GAME_FN(CButton_Release, "void CButton::Release(bool click, const CPoint<int>&) - released: notifies the click")
+EU4CP_GAME_FN(CButton_IsDisabled, "bool CButton::IsDisabled() const")
+EU4CP_GAME_FN(CTextBuffer_SetString, "void CTextBuffer::SetString(const CString&) - an edit box's text")
+EU4CP_GAME_FN(CClientWentOOSCommand_Execute, "void CClientWentOOSCommand::Execute() const - a player went out of sync")
+EU4CP_GAME_FN(CCheckSyncResponseCommand_Execute, "void CCheckSyncResponseCommand::Execute() const - a sync check answered")
+EU4CP_GAME_FN(CFrontendMultiplayerView_OnSessionChange,
+              "void CFrontendMultiplayerView::OnSessionChange(ESessionInfoType) - the menu told of a session event")
+EU4CP_GAME_FN(CSession_Connect, "bool CSession::Connect(double, const char*) - a session starts hosting or connecting")
+EU4CP_GAME_FN(CNakamaClientListener_onConnect,
+              "void CNakamaClientListener::onConnect() - connected to Paradox's multiplayer service")
+EU4CP_GAME_FN(CFixedWindow_GetGuiObject,
+              "CGuiObject* CFixedWindow::GetGuiObject(const CString&) const - any child widget by name")
+EU4CP_GAME_FN(CMatchmakingGui_OnRefreshServersDone, "void CMatchmakingGui::OnRefreshServersDone() - the server list is complete")
+EU4CP_GAME_FN(CMatchmakingGui_OnSelect, "void CMatchmakingGui::OnSelect(const SMatchmakingServer&) - a listed game was selected")
+EU4CP_GAME_FN(CMatchmakingGui_Join, "void CMatchmakingGui::Join() - the server list's Join button")
+EU4CP_GAME_FN(CFrontendMultiplayerView_JoinDirect3,
+              "void CFrontendMultiplayerView::JoinDirect(const SNetAddress&, const CString&, const CString&) - opens the "
+              "password dialog for a game")
+EU4CP_GAME_FN(CFrontendMultiplayerView_JoinNoPassword,
+              "void CFrontendMultiplayerView::JoinNoPassword(const SNetAddress&) - joins a game without a password")
+EU4CP_GAME_FN(CFrontendMultiplayerView_ConnectToGame,
+              "void CFrontendMultiplayerView::ConnectToGame() - connects to the chosen game")
+EU4CP_GAME_FN(CFrontendMultiplayerView_DoJoinDirect, "void CFrontendMultiplayerView::DoJoinDirect() - the join dialog's OK")
+EU4CP_GAME_FN(
+    CFrontendMultiplayerView_DoJoinDirectTo,
+    "void CFrontendMultiplayerView::DoJoinDirect(const SNetAddress&, const char* password) - checks the password and joins")
+EU4CP_GAME_FN(COOSHandler_MakeSyncCheck,
+              "void COOSHandler::MakeSyncCheck(const CArray<CBasicChecksum>&) - compares the host's checksums of a day with ours")
+EU4CP_GAME_FN(COOSHandler_WeWentOOS, "void COOSHandler::WeWentOOS(const char*) - our checksums differ from the host's")
+EU4CP_GAME_FN(CMatchmakingGuiServerItem_SetServer,
+              "void CMatchmakingGuiServerItem::SetServer(const SMatchmakingServer&) - a server list entry gets its game")
+EU4CP_GAME_FN(CMatchmakingGuiServerItem_Select, "void CMatchmakingGuiServerItem::Select() - a click on a server list entry")
+EU4CP_GAME_FN(CEU3Dialog_GetAgreeButton, "CButton* CEU3Dialog::GetAgreeButton() const - a dialog's OK or Yes")
+EU4CP_GAME_FN(CEU3Dialog_Dtor, "CEU3Dialog::~CEU3Dialog() - the base destructor, also run by the deleting one")
+EU4CP_GAME_FN(CFrontEndState_TryContinueGame,
+              "CFrontEndState::TryContinueGame(CButtonObserverGlue<CFrontEndState>&) - continues the last save, asking first "
+              "when it has to")

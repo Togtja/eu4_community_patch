@@ -202,3 +202,5 @@ EU4CP_GAME_FIELD(CGuiObject_Gestures,
                  "std::vector<SGestureRecognizerProxy> of the gestures a widget owns (~CGuiObject deletes them)")
 EU4CP_GAME_FIELD(CGestureRecognizer_Fingers, "std::vector of the fingers a gesture tracks")
 EU4CP_GAME_FIELD(CGestureRecognizer_Observers, "std::vector<CGestureObserver*> of a gesture's observers")
+EU4CP_GAME_FIELD(CGui_Objects, "std::vector<CGuiObject*> of CGui's top-level objects (CGui::FindObject)")
+EU4CP_GAME_FIELD(CEditBox_TextBuffer, "CTextBuffer inside a CEditBox (CFrontendMultiplayerView::Host reads its text)")
