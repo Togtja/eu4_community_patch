@@ -212,12 +212,15 @@ static void TestGameBinary(const fs::path& gameDir) {
     }
     // Every Linux symbol of the binding table must exist in the shipped executable.
     std::vector<std::string_view> wanted;
+    size_t none = 0; // ids the table marks as having no Linux symbol, each with its reason
 #define EU4CP_LINUX_FN(id, mangled) wanted.emplace_back(mangled);
 #define EU4CP_LINUX_VAR(id, mangled) wanted.emplace_back(mangled);
+#define EU4CP_LINUX_NONE(id) ++none;
 #include "game/linux/LinuxSymbols.inc"
 #undef EU4CP_LINUX_FN
 #undef EU4CP_LINUX_VAR
-    CHECK(wanted.size() == size_t(GameFn::Count) + size_t(GameVar::Count));
+#undef EU4CP_LINUX_NONE
+    CHECK(wanted.size() + none == size_t(GameFn::Count) + size_t(GameVar::Count));
     std::unordered_map<std::string, platform::linux_elf::Symbol> found;
     std::string error;
     CHECK(platform::linux_elf::FindSymbols(exe, wanted, found, error));

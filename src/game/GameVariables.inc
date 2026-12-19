@@ -30,6 +30,10 @@ EU4CP_GAME_VAR(s_bDisableDLC, 1, "bool s_bDisableDLC: console disable_dlc")
 EU4CP_GAME_VAR(CStaticModifier_vtable,
                0xb0,
                "vtable for CStaticModifier (objects point at +0x10; slot 1 is the deleting destructor)")
+EU4CP_GAME_VAR(CModifier_ElementsVtable,
+               0x20,
+               "the vtable of CModifier::_Elements (CPdxHybridArray, 8 elements inline), set by the constructor; "
+               "slot 2 frees the element data (self-test only, where the constructor is inlined: Windows)")
 EU4CP_GAME_VAR(CModifier_Definitions,
                0x18,
                "CModifier::_Definitions: a vector of the modifier types (0x60 bytes each); its first word is the array")

@@ -20,3 +20,25 @@ EU4CP_WINDOWS_FIELD(ZipEntry_GeneralBits, 0x44)
 EU4CP_WINDOWS_FIELD(ZipEntry_CompressionMethod, 0x46)
 EU4CP_WINDOWS_FIELD(ZipEntry_CompressedSize, 0x50)
 EU4CP_WINDOWS_FIELD(ZipEntry_UncompressedSize, 0x58)
+
+// CModifier (0xC0 bytes; operator+=, Clear, ~CModifier, GetValue at 0x1408E5E00): bool _bDense +0x10; the name, an
+// MSVC string, +0x18; std::vector<const CModifier*> _Added +0x38; _Elements, a CPdxHybridArray with its vtable at
+// +0x50, data +0x58, capacity +0x60, count +0x64 and 8 elements inline at +0x68; the owned list +0xA8.
+EU4CP_WINDOWS_FIELD(CModifier_bDense, 0x10)
+EU4CP_WINDOWS_FIELD(CModifier_AddedBegin, 0x38)
+EU4CP_WINDOWS_FIELD(CModifier_AddedEnd, 0x40)
+EU4CP_WINDOWS_FIELD(CModifier_AddedCap, 0x48)
+EU4CP_WINDOWS_FIELD(CModifier_Elements, 0x50)
+EU4CP_WINDOWS_FIELD(CModifier_ElementsData, 0x58)
+EU4CP_WINDOWS_FIELD(CModifier_ElementsCapacity, 0x60)
+EU4CP_WINDOWS_FIELD(CModifier_ElementsSize, 0x64)
+// CCountryCachedData::GetModifiers: this + 8 is returned; its first int is 1 while being calculated (EU4Perf's
+// CCD_Modifiers).
+EU4CP_WINDOWS_FIELD(CCountryCachedData_Modifiers, 0x08)
+EU4CP_WINDOWS_FIELD(CCountryModifiers_State, 0x00)
+// CUnit::GetTotalNumOfCannons (0x140D52DB0): the call of operator+= at 0x140D52EB0 (the country's cached modifiers,
+// GetModifiers() + 8), returning to 0x140D52EB5.
+EU4CP_WINDOWS_FIELD(CUnit_GetTotalNumOfCannons_CountryMergeReturn, 0x105)
+// CModifier::GetValue: _Definitions + type * 0x60 + 0x40 -> the value object (null = plain value), as on Linux.
+EU4CP_WINDOWS_FIELD(ModifierDefinition_Size, 0x60)
+EU4CP_WINDOWS_FIELD(ModifierDefinition_Transformer, 0x40)

@@ -18,8 +18,8 @@
 
 namespace {
 
-using MainFn  = int(WINAPI*)(HINSTANCE, HINSTANCE, LPSTR, int);
-using EntryFn = DWORD(WINAPI*)(void*);
+using MainFn               = int(WINAPI*)(HINSTANCE, HINSTANCE, LPSTR, int);
+using EntryFn              = DWORD(WINAPI*)(void*);
 constexpr size_t kJumpSize = 12; // mov rax, imm64; jmp rax
 void* g_target             = nullptr;
 uint8_t g_saved[kJumpSize];

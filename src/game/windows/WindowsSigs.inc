@@ -1,9 +1,11 @@
+// clang-format off: each pattern stays on one line, as tools/winsig.py --check reads them.
 // Windows GameBinding rows: each function by a byte pattern that occurs once in eu4.exe's code ("??" = any byte).
 //   EU4CP_WINDOWS_FN(id, pattern): the function starts where the pattern matches.
 // Patterns for the functions EU4Perf also uses come from its src/SigTable.inc (GPL-3.0), made from the GOG eu4.exe
 // 1.37.5 and checked there against the Steam one.
 //   EU4CP_WINDOWS_CALL(id, pattern, disp, end): the target of the call whose rel32 is at +disp, the next instruction
 //   at +end.
+//   EU4CP_WINDOWS_VAR(id, pattern, disp, end): a variable, the address of a rip-relative operand, worked out the same way.
 
 // --- zip_libdeflate: PhysFS 3.0.1's ZIP archiver ---
 // ZIP_read: EU4Perf's Physfs_ZipRead; also slot 0x10 of the ZIP Io template (Bellows' zip_io_read_slot).
@@ -44,3 +46,28 @@ EU4CP_WINDOWS_FN(PHYSFS_enumerateFiles, "40 53 48 83 EC 30 48 8B D9 0F 57 C0")
 EU4CP_WINDOWS_FN(PHYSFS_freeList, "48 85 C9 74 ?? 57 48 83 EC 20 48 8B 01")
 // PHYSFS_stat: both arguments (9), then the path on the stack below 256 bytes; called by EnumerateFilesRecursive.
 EU4CP_WINDOWS_FN(PHYSFS_stat, "40 55 41 56 41 57 48 83 EC 30 48 8D 6C 24 20 48 89 5D 30 48 89 75 38 48 89 7D 40 48 8B 05 ?? ?? ?? ?? 48 33 C5")
+
+// --- modifiers_fast ---
+// CModifier::operator+= (EU4Perf's Modifier_AddAssign; Bellows' modifier_merge). Its code here grows the element
+// array inline: operator new[], then slot 2 of the array's vtable, then the new data and capacity.
+EU4CP_WINDOWS_FN(CModifier_AddAssign, "40 55 41 55 48 83 EC 48 4C 63 4A 64 45 33 C0 4C 89 7C 24 20 4C 8B EA 45 33 FF 44 89 44 24 60 4C 89 4C 24 68 48 8B E9 4D 85 C9 0F 8E ?? ?? ?? ?? 48 89 7C 24 38 4D 8D 50 FF 48 89 5C 24 70 48 89 74 24 40 4C 89 64 24 30 4C 89 74 24 28 0F 1F 00 41 80 7D 10 00")
+// Its two calls: _Added's reallocating insert (MSVC's _Emplace_reallocate(vector, where, value)), and the game's
+// operator new[] (EU4Perf's Operator_NewArray).
+EU4CP_WINDOWS_CALL(CModifier_AddedGrowInsert, "4C 8D 44 24 60 E8 ?? ?? ?? ?? 48 8B C5 48 83 C4 48 41 5D 5D C3 CC CC CC CC 48 89 5C 24 10", 6, 10)
+EU4CP_WINDOWS_CALL(Game_OperatorNewArray, "E8 ?? ?? ?? ?? 48 63 55 64 4C 8B F0 4C 8B 45 58 48 85 D2 7E ?? 48 8D 48 04 4C 2B C0 0F 1F 00", 1, 5)
+// CCountryCachedData::GetModifiers (EU4Perf's CountryCachedData_GetModifiers; Bellows' country_modifiers_read).
+EU4CP_WINDOWS_FN(CCountryCachedData_GetModifiers, "48 89 5C 24 10 48 89 7C 24 18 55 48 8D 6C 24 B0")
+// ~CModifier (EU4Perf's Modifier_Dtor, Bellows' modifier_destroy): the owned list at +0xA8, the elements, _Added,
+// the name. Its second instruction group sets the element array's vtable.
+EU4CP_WINDOWS_FN(CModifier_Destruct, "40 53 48 83 EC 20 48 8B D9 48 81 C1 A8 00 00 00 E8 ?? ?? ?? ?? 48 8B 4B 58")
+EU4CP_WINDOWS_FN(CModifier_Destructor, "40 53 48 83 EC 20 48 8B D9 48 81 C1 A8 00 00 00 E8 ?? ?? ?? ?? 48 8B 4B 58")
+EU4CP_WINDOWS_VAR(CModifier_ElementsVtable, "40 53 48 83 EC 20 48 8B D9 48 81 C1 A8 00 00 00 E8 ?? ?? ?? ?? 48 8B 4B 58 48 8D 05 ?? ?? ?? ??", 28, 32)
+// CModifier::Clear (Bellows' modifier_clear): count 0, a dense list sized again to 0x287 elements of
+// _MODIFIER_NONE_, _Added and the owned list emptied.
+EU4CP_WINDOWS_FN(CModifier_Clear, "40 53 48 83 EC 20 33 C0 48 8B D9 89 41 64")
+// CModifier::_Definitions: the table CModifier::GetValue reads (EU4Perf's ModifierDefs_pData).
+EU4CP_WINDOWS_VAR(CModifier_Definitions, "48 8B 05 ?? ?? ?? ?? 48 C1 E1 05 48 8B 4C 01 40 48 85 C9 74 1A", 3, 7)
+// CUnit::GetTotalNumOfCannons (EU4Perf's Unit_GetTotalNumOfCannons; Bellows' cannon_count): builds each ship's list
+// itself (GetAllModifiers is inlined); its += of the country's cached modifiers is the call at +0x100.
+EU4CP_WINDOWS_FN(CUnit_GetTotalNumOfCannons, "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D8 48 81 EC 28 01 00 00 33 F6")
+// clang-format on

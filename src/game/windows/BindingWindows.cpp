@@ -17,19 +17,24 @@ namespace {
 
 // disp < 0: the function starts where the pattern matches. Otherwise the pattern holds a call (or jmp) whose
 // rel32 is at +disp and whose next instruction is at +end; the function is its target.
-struct WindowsFn {
+// A function (fn) or a variable (var; fn is Count then). disp >= 0: the address is the target of the rel32 at +disp,
+// relative to the next instruction at +end (a call's target, a rip-relative operand's address).
+struct WindowsRow {
     GameFn fn;
+    GameVar var;
     const char* pattern;
     int disp;
     int end;
 };
-constexpr WindowsFn kFunctions[] = {
-#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, pattern, -1, 0},
-#define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, pattern, disp, end},
+constexpr WindowsRow kRows[] = {
+#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, GameVar::Count, pattern, -1, 0},
+#define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, GameVar::Count, pattern, disp, end},
+#define EU4CP_WINDOWS_VAR(id, pattern, disp, end) {GameFn::Count, GameVar::id, pattern, disp, end},
 #include "game/windows/WindowsSigs.inc"
+#undef EU4CP_WINDOWS_VAR
 #undef EU4CP_WINDOWS_CALL
 #undef EU4CP_WINDOWS_FN
-    {GameFn::Count, nullptr, -1, 0}, // end; keeps the table non-empty
+    {GameFn::Count, GameVar::Count, nullptr, -1, 0}, // end; keeps the table non-empty
 };
 
 struct WindowsField {
@@ -124,19 +129,21 @@ std::vector<const uint8_t*> Find(const Pattern& p, const std::vector<std::span<c
 size_t ResolveBinding(GameBinding& binding) {
     const auto code = CodeSections();
     size_t resolved = 0;
-    for (const auto& f : kFunctions) {
-        if (f.fn == GameFn::Count)
+    for (const auto& f : kRows) {
+        if (!f.pattern)
             continue;
+        const bool isFn    = f.fn != GameFn::Count;
+        const auto name    = isFn ? GameFnId(f.fn) : GameVarId(f.var);
         const auto pattern = Parse(f.pattern);
         if (!pattern) {
-            log::Error("binding: the pattern of {} cannot be read", GameFnId(f.fn));
+            log::Error("binding: the pattern of {} cannot be read", name);
             continue;
         }
         const auto hits = Find(*pattern, code);
         if (hits.size() != 1) {
-            log::Warn("binding: function {} ({}): its pattern matches {} places",
-                      GameFnId(f.fn),
-                      GameFnSignature(f.fn),
+            log::Warn("binding: {} {}: its pattern matches {} places",
+                      isFn ? "function" : "variable",
+                      name,
                       hits.empty() ? "no" : "several");
             continue;
         }
@@ -146,25 +153,34 @@ size_t ResolveBinding(GameBinding& binding) {
             std::memcpy(&rel, at + f.disp, sizeof rel);
             at += f.end + rel;
         }
-        binding.functions[size_t(f.fn)] = const_cast<uint8_t*>(at);
+        if (isFn)
+            binding.functions[size_t(f.fn)] = const_cast<uint8_t*>(at);
+        else
+            binding.variables[size_t(f.var)] = const_cast<uint8_t*>(at);
         ++resolved;
     }
     for (const auto& f : kFields)
         if (f.field != GameField::Count)
             binding.fields[size_t(f.field)] = f.offset;
-    size_t noPattern = 0, noOffset = 0;
+    size_t noPattern = 0, noVarPattern = 0, noOffset = 0;
     for (size_t i = 0; i < size_t(GameFn::Count); ++i) {
         bool mapped = false;
-        for (const auto& f : kFunctions)
+        for (const auto& f : kRows)
             mapped |= f.fn != GameFn::Count && size_t(f.fn) == i;
         noPattern += mapped ? 0 : 1;
+    }
+    for (size_t i = 0; i < size_t(GameVar::Count); ++i) {
+        bool mapped = false;
+        for (const auto& f : kRows)
+            mapped |= f.var != GameVar::Count && size_t(f.var) == i;
+        noVarPattern += mapped ? 0 : 1;
     }
     for (size_t i = 0; i < size_t(GameField::Count); ++i)
         noOffset += binding.fields[i] < 0 ? 1 : 0;
     // One line, not one per id: most have no Windows row yet (PLAN.md phase 3).
     log::Info("binding: {} function(s) and {} variable(s) have no Windows pattern yet, {} field(s) no offset",
               noPattern,
-              size_t(GameVar::Count),
+              noVarPattern,
               noOffset);
     return resolved;
 }

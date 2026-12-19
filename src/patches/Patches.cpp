@@ -19,14 +19,11 @@ constexpr GameVar kFrameIntervalVars[] = {GameVar::gGameSpeedRenderInterval};
 constexpr GameFn kFrameIntervalNeeds[] = {GameFn::CGameState_RenderFrameIfNeeded, GameFn::SDL_PumpEvents, GameFn::SDL_PeepEvents};
 constexpr GameField kFrameIntervalFields[] = {GameField::CGameState_GameSpeed};
 
+// The merge itself. The cannon count's parts and the element append differ by build (inlined on Windows):
+// modifiers_fast::Install picks what the binding has.
 constexpr GameFn kModifiersNeeds[]     = {GameFn::CModifier_AddAssign,
-                                          GameFn::CModifier_ElementsEmplaceBack,
                                           GameFn::CModifier_AddedGrowInsert,
-                                          GameFn::CCountryCachedData_GetModifiers,
-                                          GameFn::CSubUnit_GetAllModifiers,
-                                          GameFn::CUnit_GetTotalNumOfCannons,
-                                          GameFn::CShip_GetCannons,
-                                          GameFn::CModifier_Destructor};
+                                          GameFn::CCountryCachedData_GetModifiers};
 constexpr GameVar kModifiersVars[]     = {GameVar::CModifier_Definitions};
 constexpr GameField kModifiersFields[] = {GameField::CModifier_bDense,
                                           GameField::CModifier_AddedBegin,
@@ -38,8 +35,6 @@ constexpr GameField kModifiersFields[] = {GameField::CModifier_bDense,
                                           GameField::CModifier_ElementsSize,
                                           GameField::CCountryCachedData_Modifiers,
                                           GameField::CCountryModifiers_State,
-                                          GameField::CUnit_GetTotalNumOfCannons_AllModifiersReturn,
-                                          GameField::CSubUnit_GetAllModifiers_CountryMergeReturn,
                                           GameField::ModifierDefinition_Size,
                                           GameField::ModifierDefinition_Transformer};
 

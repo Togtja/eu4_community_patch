@@ -8,6 +8,7 @@
                                                   "??", made longer until it matches only there
   tools/winsig.py EXE --func 0x1419E1CF2          the function that address is in, from the .pdata unwind table
                                                   (start, end); a chained entry is followed to its primary
+  tools/winsig.py EXE --parts 0x1408E9650         every unwind entry (piece) of the function starting there
   tools/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
   tools/winsig.py EXE --check src/game/windows/WindowsSigs.inc
                                                   each row of the table: must match once; prints what it resolves to
@@ -150,9 +151,16 @@ def main():
     ap.add_argument("--make", metavar="ADDRESS")
     ap.add_argument("--read", metavar="ADDRESS")
     ap.add_argument("--func", metavar="ADDRESS")
+    ap.add_argument("--parts", metavar="ADDRESS")
     a = ap.parse_args()
     data = open(a.exe, "rb").read()
     secs = sections(data)
+    if a.parts:
+        start = int(a.parts, 16) - BASE
+        for b, e, u in pdata(data, secs):
+            if primary(data, secs, b, u) == start:
+                print(f"{BASE + b:#x} {BASE + e:#x}")
+        return
     if a.func:
         r = containing(data, secs, int(a.func, 16) - BASE)
         if not r:

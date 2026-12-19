@@ -16,6 +16,10 @@ EU4CP_LINUX_FN(CModifier_Construct, "_ZN9CModifierC2Ev")
 EU4CP_LINUX_FN(CModifier_Destruct, "_ZN9CModifierD2Ev")
 EU4CP_LINUX_FN(CModifier_MakeDenseAndClear, "_ZN9CModifier17MakeDenseAndClearEv")
 EU4CP_LINUX_FN(CModifier_SetValue, "_ZN9CModifier8SetValueE12ModifierType11CFixedPoint")
+EU4CP_LINUX_FN(CModifier_Clear, "_ZN9CModifier5ClearEv")
+// operator new[] comes from libstdc++ here (an undefined symbol of the executable); Linux has the out-of-line
+// EmplaceBack, which grows with it, so the patch never needs it.
+EU4CP_LINUX_NONE(Game_OperatorNewArray)
 EU4CP_LINUX_FN(CCountryCachedData_GetModifiers, "_ZNK18CCountryCachedData12GetModifiersEv")
 
 EU4CP_LINUX_FN(CApplication_Init, "_ZN12CApplication4InitEv")
@@ -148,6 +152,8 @@ EU4CP_LINUX_FN(CSubUnit_GetAllModifiers, "_ZNK8CSubUnit15GetAllModifiersEbb")
 EU4CP_LINUX_FN(CUnit_GetTotalNumOfCannons, "_ZNK5CUnit20GetTotalNumOfCannonsEv")
 EU4CP_LINUX_FN(CShip_GetCannons, "_ZNK5CShip10GetCannonsERK9CModifierP7CString")
 EU4CP_LINUX_FN(CModifier_Destructor, "_ZN9CModifierD2Ev")
+// The constructor is out of line here (CModifier_Construct), so the self-test never builds an object itself.
+EU4CP_LINUX_NONE(CModifier_ElementsVtable)
 EU4CP_LINUX_VAR(CModifier_Definitions, "_ZN9CModifier12_DefinitionsE")
 EU4CP_LINUX_VAR(CConsoleCmdManager_pInstance, "_ZN18CConsoleCmdManager10_pInstanceE")
 EU4CP_LINUX_VAR(g_bEnableFrameSmoothLogging, "g_bEnableFrameSmoothLogging")

@@ -97,6 +97,30 @@ T& At(const void* object, int32_t offset) {
     return *reinterpret_cast<T*>(static_cast<char*>(const_cast<void*>(object)) + offset);
 }
 
+// CPdxHybridArray<SModifierElement>::EmplaceBack where the build has no copy of its own (Windows: operator+= and
+// SetValue have it inline). The steps of that inline code: at a full array, grow to max(2 * capacity, count + 1) with
+// the game's operator new[], copy, free the old data with the array's own slot 2 (it keeps the count), then append.
+using NewArrayFn      = void* (*)(uint64_t bytes);
+NewArrayFn g_newArray = nullptr;
+
+// The game's EmplaceBack takes (ModifierType&, CFixedPoint&): the same type as g_emplaceBack, so not const.
+void InlineEmplaceBack(void* array, int32_t* type, int32_t* value) { // NOLINT(readability-non-const-parameter)
+    Element*& data   = At<Element*>(array, L.data - L.elements);
+    int32_t& cap     = At<int32_t>(array, L.capacity - L.elements);
+    const auto count = At<int32_t>(array, L.size - L.elements);
+    if (count + 1 > cap) {
+        const int32_t grown = std::max(cap * 2, count + 1);
+        auto* fresh         = static_cast<Element*>(g_newArray(sizeof(Element) * uint64_t(uint32_t(grown))));
+        if (count > 0)
+            std::memcpy(fresh, data, sizeof(Element) * size_t(count));
+        (*reinterpret_cast<void (***)(void*)>(array))[2](array);
+        data = fresh;
+        cap  = grown;
+    }
+    data[count]                             = {*type, *value};
+    At<int32_t>(array, L.size - L.elements) = count + 1;
+}
+
 // type -> position of its first element in the destination; an entry is valid when its stamp is the current
 // generation, so a new destination costs no clearing.
 struct Index {
@@ -245,7 +269,8 @@ GetAllModifiersFn g_getAllModifiers = nullptr;
 GetCannonsFn g_getCannons           = nullptr;
 ModifierDtorFn g_modifierDtor       = nullptr;
 const void* g_cannonsReturn         = nullptr; // in CUnit::GetTotalNumOfCannons, after its GetAllModifiers call
-const void* g_countryMergeReturn    = nullptr; // in CSubUnit::GetAllModifiers, after the country's +=
+const void* g_countryMergeReturn    = nullptr; // after the country's += (in GetAllModifiers, else in the count)
+bool g_cannonDirect                 = false;   // that += is in GetTotalNumOfCannons itself (GetAllModifiers inlined)
 char* const* g_definitions          = nullptr; // CModifier::_Definitions (an array of 0x60-byte entries)
 int32_t g_definitionSize = 0, g_definitionTransformer = 0;
 bool g_cannonVerify = false;
@@ -343,14 +368,32 @@ void* GetAllModifiersDetour(void* result, const void* subUnit, bool a, bool b) {
     return result;
 }
 
-void* AddAssignDetour(void* self, const void* other) {
-    if (t_cannonOnly && __builtin_return_address(0) == g_countryMergeReturn) {
-        if (CannonAddAssign(self, other)) {
-            g_cannonFiltered.fetch_add(1, std::memory_order_relaxed);
-            return self;
+// The country's += in a ship's cannon count: true if reduced to the cannon types. Where GetAllModifiers is inlined,
+// that += is reached only from the count, so this is where the call is counted and the definitions checked.
+bool CannonMerge(void* self, const void* other) {
+    if (g_cannonDirect) {
+        if (g_cannonOff.load(std::memory_order_relaxed))
+            return false;
+        g_cannonCalls.fetch_add(1, std::memory_order_relaxed);
+        if (!CannonTypesPlain()) {
+            g_cannonFull.fetch_add(1, std::memory_order_relaxed);
+            return false;
         }
-        g_cannonFull.fetch_add(1, std::memory_order_relaxed);
     }
+    else if (!t_cannonOnly) {
+        return false;
+    }
+    if (CannonAddAssign(self, other)) {
+        g_cannonFiltered.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    g_cannonFull.fetch_add(1, std::memory_order_relaxed);
+    return false;
+}
+
+void* AddAssignDetour(void* self, const void* other) {
+    if (__builtin_return_address(0) == g_countryMergeReturn && CannonMerge(self, other))
+        return self;
     if (FastAddAssign(self, other))
         return self;
     return g_original(self, other);
@@ -365,6 +408,50 @@ struct SelfTestFns {
     void (*makeDense)(void*);
     void (*setValue)(void*, int32_t type, const int32_t* value);
 };
+
+// Where the constructor, MakeDenseAndClear and SetValue are inlined (Windows), the self-test does their part: the
+// object as the inlined constructor leaves it (zeroed, the element array's vtable, its 8 elements inline after the
+// count), the dense flag then the game's Clear, and SetValue's rule (the dense slot below _MODIFIER_NONE_, else the
+// first element of the type, else a new one).
+void* g_elementsVtable = nullptr;
+void (*g_clear)(void*) = nullptr;
+
+void OwnConstruct(void* m) { // m is zeroed (NewModifier)
+    At<void*>(m, L.elements)   = g_elementsVtable;
+    At<Element*>(m, L.data)    = reinterpret_cast<Element*>(static_cast<char*>(m) + L.data + 16);
+    At<int32_t>(m, L.capacity) = 8;
+}
+void OwnMakeDense(void* m) {
+    At<bool>(m, L.dense) = true;
+    g_clear(m);
+}
+void OwnSetValue(void* m, int32_t type, const int32_t* value) {
+    if (type == kNone)
+        return;
+    Element* d = At<Element*>(m, L.data);
+    if (type < kNone && At<bool>(m, L.dense)) {
+        d[type] = {type, *value};
+        return;
+    }
+    for (int32_t j = 0; j < At<int32_t>(m, L.size); ++j)
+        if (d[j].type == type) {
+            d[j].value = *value;
+            return;
+        }
+    int32_t t = type, v = *value;
+    g_emplaceBack(&At<char>(m, L.elements), &t, &v);
+}
+
+// What CShip::GetCannons reads of a type: the dense slot, else the first element of the type.
+int32_t CannonValue(const void* m, int32_t type) {
+    const Element* d = At<Element*>(m, L.data);
+    if (At<bool>(m, L.dense))
+        return d[type].value;
+    for (int32_t j = 0; j < At<int32_t>(m, L.size); ++j)
+        if (d[j].type == type)
+            return d[j].value;
+    return 0;
+}
 
 struct Rng {
     uint64_t s = 0x9E3779B97F4A7C15ull;
@@ -440,12 +527,19 @@ bool Same(const void* a, const void* b, std::string& why) {
 }
 
 bool RunSelfTest(const GameBinding& game) {
-    const SelfTestFns f{
+    SelfTestFns f{
         reinterpret_cast<void (*)(void*)>(game.Get(GameFn::CModifier_Construct)),
         reinterpret_cast<void (*)(void*)>(game.Get(GameFn::CModifier_Destruct)),
         reinterpret_cast<void (*)(void*)>(game.Get(GameFn::CModifier_MakeDenseAndClear)),
         reinterpret_cast<void (*)(void*, int32_t, const int32_t*)>(game.Get(GameFn::CModifier_SetValue)),
     };
+    if (!f.construct && game.Has(GameVar::CModifier_ElementsVtable) && game.Has(GameFn::CModifier_Clear)) {
+        g_elementsVtable = game.Get(GameVar::CModifier_ElementsVtable);
+        g_clear          = reinterpret_cast<void (*)(void*)>(game.Get(GameFn::CModifier_Clear));
+        f.construct      = &OwnConstruct;
+        f.makeDense      = &OwnMakeDense;
+        f.setValue       = &OwnSetValue;
+    }
     if (!f.construct || !f.destruct || !f.makeDense || !f.setValue) {
         log::Error("modifiers_fast self-test: a CModifier helper is missing");
         return false;
@@ -465,7 +559,7 @@ bool RunSelfTest(const GameBinding& game) {
     };
     constexpr int kScenarioCount = int(std::size(kScenarios));
     constexpr int kCases         = 6000;
-    int fast = 0, failures = 0;
+    int fast = 0, cannonFast = 0, failures = 0;
     using Clock = std::chrono::steady_clock;
     Clock::duration gameTime[kScenarioCount]{}, ourTime[kScenarioCount]{};
     Rng r{12345};
@@ -477,8 +571,10 @@ bool RunSelfTest(const GameBinding& game) {
         const uint64_t dstSeed   = r.Next() | uint64_t(c) << 32;
         void* a                  = NewModifier(f);
         void* b                  = NewModifier(f);
+        void* cannon             = NewModifier(f); // the cannon count's merge: only the 8 values the count reads
         Fill(f, a, dstSeed, dstDense, scenario.dstSize);
         Fill(f, b, dstSeed, dstDense, scenario.dstSize);
+        Fill(f, cannon, dstSeed, dstDense, scenario.dstSize);
 
         // One to four sources added in a row, each into both destinations: the game's code into `a`, ours into `b`.
         const int adds = 1 + int(r.Below(4));
@@ -497,9 +593,23 @@ bool RunSelfTest(const GameBinding& game) {
             auto t1 = Clock::now();
             fast += FastAddAssign(b, src) ? 1 : (g_original(b, src), 0);
             auto t2 = Clock::now();
+            cannonFast += CannonAddAssign(cannon, src) ? 1 : (g_original(cannon, src), 0);
             gameTime[sc] += t1 - t0;
             ourTime[sc] += t2 - t1;
         }
+        if (!selfAdd)
+            for (int32_t type : kCannonTypes)
+                if (CannonValue(a, type) != CannonValue(cannon, type)) {
+                    ++failures;
+                    log::Error("modifiers_fast self-test: case {} ({}): cannon type {:#x} is {} after the cannon "
+                               "merge, {} after the game's",
+                               c,
+                               scenario.name,
+                               type,
+                               CannonValue(cannon, type),
+                               CannonValue(a, type));
+                    break;
+                }
         std::string why;
         if (!Same(a, b, why)) {
             ++failures;
@@ -519,6 +629,7 @@ bool RunSelfTest(const GameBinding& game) {
         }
         DeleteModifier(f, a);
         DeleteModifier(f, b);
+        DeleteModifier(f, cannon);
         for (void* s : sources)
             DeleteModifier(f, s);
     }
@@ -529,9 +640,11 @@ bool RunSelfTest(const GameBinding& game) {
     const auto ms = [](Clock::duration d) {
         return std::chrono::duration<double, std::milli>(d).count();
     };
-    log::Info("modifiers_fast self-test: {} cases identical to the game's operator+= ({} additions on the fast path)",
+    log::Info("modifiers_fast self-test: {} cases identical to the game's operator+= ({} additions on the fast path); "
+              "the cannon merge gives the game's 8 cannon values in every case ({} reduced merges)",
               kCases,
-              fast);
+              fast,
+              cannonFast);
     for (int k = 0; k < kScenarioCount; ++k)
         log::Info("modifiers_fast self-test:   {:28} game {:7.2f} ms, patch {:7.2f} ms ({:.1f}x)",
                   kScenarios[k].name,
@@ -580,6 +693,49 @@ void Report() {
               g_cannonDiffer.load());
 }
 
+// Where the count calls GetAllModifiers (Linux), that call is hooked and marks the thread while it runs; where
+// GetAllModifiers is inlined (Windows), the country's += is in the count itself, so its return address is enough.
+static void InstallCannonCount(PatchContext& ctx) {
+    const auto& g           = ctx.game;
+    g_definitions           = g.As<char*>(GameVar::CModifier_Definitions);
+    g_definitionSize        = g.Offset(GameField::ModifierDefinition_Size);
+    g_definitionTransformer = g.Offset(GameField::ModifierDefinition_Transformer);
+    const auto* cannons     = static_cast<const uint8_t*>(g.Get(GameFn::CUnit_GetTotalNumOfCannons));
+    void* const addAssign   = g.Get(GameFn::CModifier_AddAssign);
+    if (cannons && g.Has(GameFn::CSubUnit_GetAllModifiers) && g.Has(GameFn::CShip_GetCannons) &&
+        g.Has(GameFn::CModifier_Destructor) && g.Has(GameField::CUnit_GetTotalNumOfCannons_AllModifiersReturn) &&
+        g.Has(GameField::CSubUnit_GetAllModifiers_CountryMergeReturn)) {
+        g_cannonVerify  = ctx.config.GetBool("modifiers_fast", "cannon_verify");
+        g_getCannons    = reinterpret_cast<GetCannonsFn>(g.Get(GameFn::CShip_GetCannons));
+        g_modifierDtor  = reinterpret_cast<ModifierDtorFn>(g.Get(GameFn::CModifier_Destructor));
+        void* all       = g.Get(GameFn::CSubUnit_GetAllModifiers);
+        g_cannonsReturn = cannons + g.Offset(GameField::CUnit_GetTotalNumOfCannons_AllModifiersReturn);
+        g_countryMergeReturn =
+            static_cast<const uint8_t*>(all) + g.Offset(GameField::CSubUnit_GetAllModifiers_CountryMergeReturn);
+        if (!CallsBefore(g_cannonsReturn, all) || !CallsBefore(g_countryMergeReturn, addAssign)) {
+            g_countryMergeReturn = nullptr;
+            log::Error("modifiers_fast: the cannon count's calls are not where expected; cannon_count not installed");
+            return;
+        }
+        ctx.hooks.Add(all, &GetAllModifiersDetour, &g_getAllModifiers, "CSubUnit::GetAllModifiers");
+        return;
+    }
+    if (cannons && g.Has(GameField::CUnit_GetTotalNumOfCannons_CountryMergeReturn)) {
+        const void* ret = cannons + g.Offset(GameField::CUnit_GetTotalNumOfCannons_CountryMergeReturn);
+        if (!CallsBefore(ret, addAssign)) {
+            log::Error("modifiers_fast: the cannon count's += is not where expected; cannon_count not installed");
+            return;
+        }
+        g_cannonDirect       = true;
+        g_countryMergeReturn = ret;
+        if (ctx.config.GetBool("modifiers_fast", "cannon_verify"))
+            log::Warn("modifiers_fast: cannon_verify needs CSubUnit::GetAllModifiers, which this build inlines; the "
+                      "self-test (EU4CP_SELFTEST=modifiers) checks the cannon merge instead");
+        return;
+    }
+    log::Warn("modifiers_fast: this build's cannon count is not known; cannon_count left to the game");
+}
+
 bool Install(PatchContext& ctx) {
     static_assert(sizeof(Element) == 8);
     const auto& g = ctx.game;
@@ -592,8 +748,18 @@ bool Install(PatchContext& ctx) {
                      g.Offset(GameField::CModifier_ElementsCapacity),
                      g.Offset(GameField::CModifier_ElementsSize)};
     g_original    = reinterpret_cast<AddAssignFn>(g.Get(GameFn::CModifier_AddAssign));
-    g_emplaceBack = reinterpret_cast<EmplaceBackFn>(g.Get(GameFn::CModifier_ElementsEmplaceBack));
     g_growInsert  = reinterpret_cast<GrowInsertFn>(g.Get(GameFn::CModifier_AddedGrowInsert));
+    if (g.Has(GameFn::CModifier_ElementsEmplaceBack)) {
+        g_emplaceBack = reinterpret_cast<EmplaceBackFn>(g.Get(GameFn::CModifier_ElementsEmplaceBack));
+    }
+    else if (g.Has(GameFn::Game_OperatorNewArray)) {
+        g_newArray    = reinterpret_cast<NewArrayFn>(g.Get(GameFn::Game_OperatorNewArray));
+        g_emplaceBack = &InlineEmplaceBack;
+    }
+    else {
+        log::Error("modifiers_fast: neither EmplaceBack nor operator new[] is known; not installed");
+        return false;
+    }
 
     // Before the hook: g_original is still the game's untouched function.
     if (SelfTestRequested() && !RunSelfTest(g))
@@ -605,25 +771,8 @@ bool Install(PatchContext& ctx) {
     // The detour calls the original through the trampoline once installed; the runtime installs right after this.
     g_original = trampoline;
 
-    if (ctx.config.GetBool("modifiers_fast", "cannon_count")) {
-        g_cannonVerify          = ctx.config.GetBool("modifiers_fast", "cannon_verify");
-        g_getCannons            = reinterpret_cast<GetCannonsFn>(g.Get(GameFn::CShip_GetCannons));
-        g_modifierDtor          = reinterpret_cast<ModifierDtorFn>(g.Get(GameFn::CModifier_Destructor));
-        g_definitions           = g.As<char*>(GameVar::CModifier_Definitions);
-        g_definitionSize        = g.Offset(GameField::ModifierDefinition_Size);
-        g_definitionTransformer = g.Offset(GameField::ModifierDefinition_Transformer);
-        void* all               = g.Get(GameFn::CSubUnit_GetAllModifiers);
-        g_cannonsReturn         = static_cast<const uint8_t*>(g.Get(GameFn::CUnit_GetTotalNumOfCannons)) +
-                                  g.Offset(GameField::CUnit_GetTotalNumOfCannons_AllModifiersReturn);
-        g_countryMergeReturn =
-            static_cast<const uint8_t*>(all) + g.Offset(GameField::CSubUnit_GetAllModifiers_CountryMergeReturn);
-        if (!CallsBefore(g_cannonsReturn, all) || !CallsBefore(g_countryMergeReturn, g.Get(GameFn::CModifier_AddAssign))) {
-            log::Error("modifiers_fast: the cannon count's calls are not where expected; cannon_count not installed");
-        }
-        else {
-            ctx.hooks.Add(all, &GetAllModifiersDetour, &g_getAllModifiers, "CSubUnit::GetAllModifiers");
-        }
-    }
+    if (ctx.config.GetBool("modifiers_fast", "cannon_count"))
+        InstallCannonCount(ctx);
 
     g_cachedModifiers = g.Offset(GameField::CCountryCachedData_Modifiers);
     g_modifiersState  = g.Offset(GameField::CCountryModifiers_State);

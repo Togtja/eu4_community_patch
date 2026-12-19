@@ -21,6 +21,7 @@ struct LinuxVar {
     const char* symbol;
 };
 
+#define EU4CP_LINUX_NONE(id) // an id this build has no symbol for (the table says why)
 #define EU4CP_LINUX_VAR(id, symbol)
 constexpr LinuxFn kFunctions[] = {
 #define EU4CP_LINUX_FN(id, symbol) {GameFn::id, symbol},
@@ -36,6 +37,7 @@ constexpr LinuxVar kVariables[] = {
 #undef EU4CP_LINUX_VAR
 };
 #undef EU4CP_LINUX_FN
+#undef EU4CP_LINUX_NONE
 
 struct LinuxField {
     GameField field;

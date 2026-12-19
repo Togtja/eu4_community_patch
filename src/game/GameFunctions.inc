@@ -16,6 +16,10 @@ EU4CP_GAME_FN(CModifier_Construct, "CModifier::CModifier() (self-test only)")
 EU4CP_GAME_FN(CModifier_Destruct, "CModifier::~CModifier(), non-deleting (self-test only)")
 EU4CP_GAME_FN(CModifier_MakeDenseAndClear, "void CModifier::MakeDenseAndClear() (self-test only)")
 EU4CP_GAME_FN(CModifier_SetValue, "void CModifier::SetValue(ModifierType, CFixedPoint) (self-test only)")
+// Where MSVC inlined EmplaceBack, the constructor, MakeDenseAndClear and SetValue (Windows), the patch does their
+// part itself with these.
+EU4CP_GAME_FN(CModifier_Clear, "void CModifier::Clear() (self-test only)")
+EU4CP_GAME_FN(Game_OperatorNewArray, "void* operator new[](size_t), the game's (what the inlined EmplaceBack grows with)")
 EU4CP_GAME_FN(CCountryCachedData_GetModifiers, "const CCountryModifiers* CCountryCachedData::GetModifiers() const")
 
 // Start-up phases (measure: time to the main menu)
