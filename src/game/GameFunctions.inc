@@ -103,12 +103,12 @@ EU4CP_GAME_FN(CCountry_MonthlyUpdateSerial, "void CCountry::MonthlyUpdateSerial(
 
 // autotest (tools/autotest.sh)
 EU4CP_GAME_FN(CInGameIdler_Idle, "void CInGameIdler::Idle(bool) - every frame in a game, main thread")
-EU4CP_GAME_FN(CInGameIdler_TogglePauseNoGUI, "void CInGameIdler::TogglePauseNoGUI()")
+// TogglePauseNoGUI is CGameSpeed::AwaitPause (a flag) then TogglePauseCommon(false); Windows inlines it, so the
+// autotest does those two steps itself. GetTotalDays and DoQuitNextUpdate are inlined too: hours / 24, a flag.
+EU4CP_GAME_FN(CInGameIdler_TogglePauseCommon, "void CInGameIdler::TogglePauseCommon(bool from_gui)")
 EU4CP_GAME_FN(CGameState_SetGamespeed, "void CGameState::SetGamespeed(int) - 0-based, 4 = speed 5")
 EU4CP_GAME_FN(CGameSpeed_IsActuallyPaused, "bool CGameSpeed::IsActuallyPaused() const")
-EU4CP_GAME_FN(CGregorianDate_GetTotalDays, "int CGregorianDate::GetTotalDays() const")
 EU4CP_GAME_FN(CApplication_AccessInstance, "CApplication& CApplication::AccessInstance()")
-EU4CP_GAME_FN(CApplication_DoQuitNextUpdate, "void CApplication::DoQuitNextUpdate() - the game's clean exit")
 
 // autotest scenario (test only)
 EU4CP_GAME_FN(CCountryDataBase_GetTag, "CCountryTag CCountryDataBase::GetTag(const char*, bool) const")

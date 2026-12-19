@@ -42,3 +42,15 @@ EU4CP_WINDOWS_FIELD(CUnit_GetTotalNumOfCannons_CountryMergeReturn, 0x105)
 // CModifier::GetValue: _Definitions + type * 0x60 + 0x40 -> the value object (null = plain value), as on Linux.
 EU4CP_WINDOWS_FIELD(ModifierDefinition_Size, 0x60)
 EU4CP_WINDOWS_FIELD(ModifierDefinition_Transformer, 0x40)
+
+// autotest. The game state's date (hours) +0x1DD0 (Linux +0x1DA0; TogglePauseCommon reads both at the same place);
+// the idler's CGameSpeed* +0x408; AwaitPause's flag +0x18 (the inlined TogglePauseNoGUI at 0x140B78580); the
+// application's quit flag +0x83 (the inlined DoQuitNextUpdate).
+EU4CP_WINDOWS_FIELD(CGameState_Date, 0x1dd0)
+EU4CP_WINDOWS_FIELD(CInGameIdler_GameSpeed, 0x408)
+EU4CP_WINDOWS_FIELD(CGameSpeed_AwaitPause, 0x18)
+EU4CP_WINDOWS_FIELD(CApplication_QuitNextUpdate, 0x83)
+
+// session tracking. CInGameIdler::OnAltF4 (idler vtable slot +0x10) tests this flag, then disconnects the session with
+// 3000, as Linux's tests +0x1B19.
+EU4CP_WINDOWS_FIELD(CInGameIdler_Multiplayer, 0x19e1)

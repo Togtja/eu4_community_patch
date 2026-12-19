@@ -4,7 +4,8 @@ A runtime patch for vanilla **Europa Universalis IV 1.37.5** (`491d`): performan
 bugs. No game files are changed, so the checksum, ironman and achievements are unaffected. Multiplayer is supported
 when every player runs the patch with the same settings (in progress, see [PLAN.md](PLAN.md)).
 
-Status: **early development**, native Linux build only (Windows planned).
+Status: **early development**. Native Linux works; the Windows build (`version.dll`, cross-built with MinGW-w64)
+loads in the GOG Windows game and runs `modifiers_fast` and `zip_libdeflate` so far.
 
 Each patch lives in `src/patches/<name>/` with a short README on how it works.
 
@@ -44,8 +45,10 @@ Code quality: `tools/lint.sh` checks the style (clang-format, `.clang-format`), 
 `.clang-tidy`) and runs Cppcheck; `tools/lint.sh --fix` reformats first. It needs clang-format, clang-tidy and
 cppcheck, and a configured `build/`.
 
-Tests in the game, without clicks: `tools/autotest.sh [--copy steam|gog] <save> [days]` starts the game with the
-library, continues the save, runs it at speed 5 and quits. `tools/mp_test.sh [days]` runs a passworded multiplayer
+Tests in the game, without clicks: `tools/autotest.sh [--copy steam|gog|win] <save> [days]` starts the game with the
+library, continues the save, runs it at speed 5 and quits. `--copy win` runs the GOG Windows game under Wine
+(setup in `tools/wine_env.sh`); that copy has no DLCs, so it uses saves without them (`*_nodlc.eu4`, made by the GOG
+Linux copy with `--save-as`). `tools/mp_test.sh [days]` runs a passworded multiplayer
 game between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
 reports any player that went out of sync. It needs a GOG copy logged in once to a second Paradox account.
 

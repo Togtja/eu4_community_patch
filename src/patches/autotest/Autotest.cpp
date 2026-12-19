@@ -4,7 +4,7 @@
 // named in continue_game.json). At start-up the library reads that file and deletes it at once, so the next normal
 // launch is never an autotest. Once the save is loaded and the in-game idler runs, the autotest sets speed 5,
 // unpauses (again whenever something pauses it), and after `days` game days logs the result, writes
-// autotest_result.txt and asks the game to quit (CApplication::DoQuitNextUpdate, the game's own clean exit). If no
+// autotest_result.txt and asks the game to quit (what CApplication::DoQuitNextUpdate does, the game's own clean exit). If no
 // game is running after `timeout` seconds, or the days are not reached in time, it quits too and says so.
 //
 // autotest.ini:
@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -50,23 +51,41 @@ namespace eu4cp::autotest {
 
 namespace {
 
-using Clock    = std::chrono::steady_clock;
-using IdleFn   = void (*)(void* idler, bool arg);
-using VoidFn   = void (*)(void* self);
-using SpeedFn  = void (*)(void* gameState, int speed);
-using PausedFn = bool (*)(const void* gameSpeed);
-using DaysFn   = int (*)(const void* date);
-using AppFn    = void* (*)();
+using Clock         = std::chrono::steady_clock;
+using IdleFn        = void (*)(void* idler, bool arg);
+using VoidFn        = void (*)(void* self);
+using SpeedFn       = void (*)(void* gameState, int speed);
+using PausedFn      = bool (*)(const void* gameSpeed);
+using TogglePauseFn = void (*)(void* idler, bool fromGui);
 
-IdleFn g_idle        = nullptr;
-VoidFn g_togglePause = nullptr, g_quit = nullptr;
-SpeedFn g_setSpeed  = nullptr;
-PausedFn g_isPaused = nullptr;
-DaysFn g_totalDays  = nullptr;
-AppFn g_app         = nullptr;
-void** g_gameState  = nullptr;
+IdleFn g_idle                     = nullptr;
+TogglePauseFn g_togglePauseCommon = nullptr;
+SpeedFn g_setSpeed                = nullptr;
+PausedFn g_isPaused               = nullptr;
+void** g_gameState                = nullptr;
+void** g_application              = nullptr;
+size_t g_awaitPauseOffset = 0, g_quitOffset = 0;
 std::atomic<int> g_checksumDays{0}; // days whose checksums this game compared with the host's
 size_t g_dateOffset = 0, g_gameSpeedOffset = 0;
+
+// What three small game functions do, here because Windows inlines them:
+// CInGameIdler::TogglePauseNoGUI: CGameSpeed::AwaitPause (a flag), then TogglePauseCommon(false).
+void TogglePause(void* idler) {
+    if (auto* speed = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset))
+        speed[g_awaitPauseOffset] = 1;
+    g_togglePauseCommon(idler, false);
+}
+// CGregorianDate::GetTotalDays: the date counts hours (from year -5000); only differences are used here.
+int Today(const uint8_t* gameState) {
+    int32_t hours = 0;
+    std::memcpy(&hours, gameState + g_dateOffset, sizeof hours);
+    return hours / 24;
+}
+// CApplication::DoQuitNextUpdate on CApplication::AccessInstance(): a flag the next frame acts on.
+void QuitNextUpdate() {
+    if (auto* app = static_cast<uint8_t*>(*g_application))
+        app[g_quitOffset] = 1;
+}
 
 // Only trivially constructed globals: InstallIfRequested runs from the library's start-up, which may come before this
 // file's dynamic initialisers.
@@ -119,10 +138,46 @@ long g_menuCycles      = 1; // menu_cycles =
 long g_menuDone        = 0;
 const void* g_oldIdler = nullptr; // the game's idler before the exit to menu (it runs Idle once more)
 
-using EndGameFn                   = void (*)(void* idler);
-using LocalSaveFn                 = int (*)(std::string* name, bool, bool, bool, bool, const std::vector<std::string>* folder);
-EndGameFn g_endGame               = nullptr;
-LocalSaveFn g_localSave           = nullptr;
+using EndGameFn = void (*)(void* idler);
+// The CString argument is passed by value: on both ABIs that is the address of a copy. Linux's CString is this
+// library's std::string; the Windows game's is MSVC's, built by GameString below. An empty vector is three null
+// pointers in both.
+#ifdef _WIN32
+struct GameString {
+    union {
+        char inline_[16];
+        char* heap;
+    };
+    size_t size, capacity;
+};
+#else
+using GameString = std::string;
+#endif
+using LocalSaveFn                = int (*)(GameString* name, bool, bool, bool, bool, const void* folder);
+EndGameFn g_endGame              = nullptr;
+LocalSaveFn g_localSave          = nullptr;
+using NewFn                      = void* (*)(size_t);
+[[maybe_unused]] NewFn g_gameNew = nullptr;
+
+// MSVC's std::string holding `text`: up to 15 characters inline, else in the game's own heap, as the callee moves
+// the buffer out and frees it with the game's operator delete.
+GameString MakeGameString(const std::string& text) {
+#ifdef _WIN32
+    GameString s{};
+    s.size   = text.size();
+    char* to = s.inline_;
+    if (text.size() < sizeof s.inline_)
+        s.capacity = sizeof s.inline_ - 1;
+    else {
+        s.capacity = text.size();
+        to = s.heap = static_cast<char*>(g_gameNew(text.size() + 1));
+    }
+    std::memcpy(to, text.c_str(), text.size() + 1);
+    return s;
+#else
+    return text;
+#endif
+}
 bool* g_continue                  = nullptr;
 std::filesystem::path* g_saveFile = nullptr; // being written (save_as)
 uintmax_t g_saveSize              = 0;
@@ -177,6 +232,16 @@ constexpr double kLingerLimit = 900;
 constinit Clock::time_point g_finishedAt{};
 bool g_quitPending = false;
 
+// A request this build cannot run: logged, and written as an "error" result at once, so tools/autotest.sh stops the
+// game instead of waiting for its timeout.
+template<class... Args>
+void Refuse(std::format_string<Args...> reason, Args&&... args) {
+    const std::string text = std::format(reason, std::forward<Args>(args)...);
+    log::Error("autotest: {}; no autotest", text);
+    if (std::ofstream out(*g_dir / "autotest_result.txt", std::ios::binary | std::ios::trunc); out)
+        out << "error\n" << text << "\n";
+}
+
 void QuitWhenAllowed() {
     if (!g_quitPending)
         return;
@@ -184,8 +249,7 @@ void QuitWhenAllowed() {
     if (g_quitWhen && !std::filesystem::exists(*g_quitWhen, ec) && Since(g_finishedAt) < kLingerLimit)
         return;
     g_quitPending = false;
-    if (void* app = g_app())
-        g_quit(app);
+    QuitNextUpdate();
 }
 
 void Finish(std::string outcome, std::string detail) {
@@ -198,7 +262,7 @@ void Finish(std::string outcome, std::string detail) {
     }
     log::Info("autotest: {}: {}", outcome, detail);
     ReportInstalledPatches();
-    if (std::ofstream out(*g_dir / "autotest_result.txt", std::ios::trunc); out)
+    if (std::ofstream out(*g_dir / "autotest_result.txt", std::ios::binary | std::ios::trunc); out)
         out << outcome << "\n" << detail << "\n";
     g_finishedAt  = Clock::now();
     g_quitPending = true;
@@ -218,7 +282,7 @@ void LogProgress(void* idler) {
     g_lastProgress  = Clock::now();
     void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
     log::Info("autotest: progress: day {} of the run{}",
-              g_totalDays(gs + g_dateOffset) - g_startDay,
+              Today(gs) - g_startDay,
               gameSpeed && g_isPaused(gameSpeed) ? ", paused" : "");
 }
 
@@ -229,7 +293,7 @@ void KeepRunningForGuest(void* idler) {
         return;
     void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
     if (gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
-        g_togglePause(idler);
+        TogglePause(idler);
         g_lastUnpause = Clock::now();
     }
 }
@@ -249,7 +313,7 @@ void IdleDetour(void* idler, bool arg) {
     const auto* gs = static_cast<const uint8_t*>(*g_gameState);
     if (!gs)
         return;
-    const int today = g_totalDays(gs + g_dateOffset);
+    const int today = Today(gs);
     void* gameSpeed = *reinterpret_cast<void**>(static_cast<uint8_t*>(idler) + g_gameSpeedOffset);
 
     if (g_phase == Phase::Waiting) {
@@ -267,7 +331,7 @@ void IdleDetour(void* idler, bool arg) {
         if (!Guest()) {
             g_setSpeed(*g_gameState, 4); // 0-based: speed 5
             if (gameSpeed && g_isPaused(gameSpeed))
-                g_togglePause(idler);
+                TogglePause(idler);
         }
         g_phase    = Phase::Running;
         g_runStart = g_lastUnpause = Clock::now();
@@ -336,12 +400,12 @@ void IdleDetour(void* idler, bool arg) {
     }
     if (done >= g_days && g_saveAs) {
         if (gameSpeed && !g_isPaused(gameSpeed))
-            g_togglePause(idler);
+            TogglePause(idler);
         g_saveFile = new std::filesystem::path(g_dir->parent_path() / "save games" / (*g_saveAs + ".eu4"));
         std::error_code ec;
         std::filesystem::remove(*g_saveFile, ec);
-        std::string name = *g_saveAs;
-        const std::vector<std::string> folder;
+        GameString name = MakeGameString(*g_saveAs);
+        const std::array<void*, 3> folder{}; // an empty std::vector<CString>
         const int status = g_localSave(&name, false, true, false, false, &folder);
         log::Info("autotest: {} days done (day {}); saving as {} (status {})", done, today, *g_saveAs, status);
         g_phase      = Phase::Saving;
@@ -359,7 +423,7 @@ void IdleDetour(void* idler, bool arg) {
     if (Since(g_processStart) > double(g_timeout))
         return Finish("timeout", std::to_string(done) + " of " + std::to_string(g_days) + " days done");
     if (!Guest() && gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
-        g_togglePause(idler);
+        TogglePause(idler);
         g_lastUnpause = Clock::now();
         ++g_unpauses;
     }
@@ -371,7 +435,7 @@ void IdleDetour(void* idler, bool arg) {
 // copy's save). Only a dialog made while the game continues the save (CFrontEndState::TryContinueGame) is answered, a
 // second after it was made, with its own agree button, unless the game has destroyed it by then. Other dialogs are left
 // alone: some of a return to the menu stay alive without their window.
-using DialogCtorFn          = void (*)(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline);
+using DialogCtorFn          = void* (*)(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline);
 using AgreeButtonFn         = void* (*)(const void* dialog);
 using ButtonFn              = void (*)(void* button);
 using ReleaseFn             = void (*)(void* button, bool click, const void* at);
@@ -387,12 +451,13 @@ ReleaseFn g_release         = nullptr;
 void* g_menuDialog          = nullptr;
 constinit Clock::time_point g_menuDialogAt{};
 
-void DialogCtorDetour(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline) {
-    g_dialogCtor(dialog, idler, text, onAgree, onDecline);
+void* DialogCtorDetour(void* dialog, void* idler, const void* text, const void* onAgree, const void* onDecline) {
+    void* result = g_dialogCtor(dialog, idler, text, onAgree, onDecline); // `this` on MSVC, as in Runtime.cpp
     if (g_inContinue) {
         g_menuDialog   = dialog;
         g_menuDialogAt = Clock::now();
     }
+    return result;
 }
 
 void TryContinueDetour(void* state, void* glue) {
@@ -659,44 +724,42 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
     std::filesystem::remove(dataDir / "autotest_result.txt", ec);
 
     for (GameFn fn : {GameFn::CInGameIdler_Idle,
-                      GameFn::CInGameIdler_TogglePauseNoGUI,
+                      GameFn::CInGameIdler_TogglePauseCommon,
                       GameFn::CGameState_SetGamespeed,
-                      GameFn::CGameSpeed_IsActuallyPaused,
-                      GameFn::CGregorianDate_GetTotalDays,
-                      GameFn::CApplication_AccessInstance,
-                      GameFn::CApplication_DoQuitNextUpdate})
+                      GameFn::CGameSpeed_IsActuallyPaused})
         if (!g.Has(fn))
-            return log::Error("autotest: {} not found; no autotest", GameFnId(fn));
-    if (!g.Has(GameVar::CCurrentGameState_pInstance) || !g.Has(GameField::CGameState_Date) ||
-        !g.Has(GameField::CInGameIdler_GameSpeed))
-        return log::Error("autotest: game state fields not known; no autotest");
+            return Refuse("{} not found", GameFnId(fn));
+    if (!g.Has(GameVar::CCurrentGameState_pInstance) || !g.Has(GameVar::pApplicationInstance) ||
+        !g.Has(GameField::CGameState_Date) || !g.Has(GameField::CInGameIdler_GameSpeed) ||
+        !g.Has(GameField::CGameSpeed_AwaitPause) || !g.Has(GameField::CApplication_QuitNextUpdate))
+        return Refuse("game state fields not known");
 
-    g_togglePause = reinterpret_cast<VoidFn>(g.Get(GameFn::CInGameIdler_TogglePauseNoGUI));
-    g_setSpeed    = reinterpret_cast<SpeedFn>(g.Get(GameFn::CGameState_SetGamespeed));
-    g_isPaused    = reinterpret_cast<PausedFn>(g.Get(GameFn::CGameSpeed_IsActuallyPaused));
-    g_totalDays   = reinterpret_cast<DaysFn>(g.Get(GameFn::CGregorianDate_GetTotalDays));
-    g_app         = reinterpret_cast<AppFn>(g.Get(GameFn::CApplication_AccessInstance));
-    g_quit        = reinterpret_cast<VoidFn>(g.Get(GameFn::CApplication_DoQuitNextUpdate));
-    g_gameState   = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_togglePauseCommon = reinterpret_cast<TogglePauseFn>(g.Get(GameFn::CInGameIdler_TogglePauseCommon));
+    g_setSpeed          = reinterpret_cast<SpeedFn>(g.Get(GameFn::CGameState_SetGamespeed));
+    g_isPaused          = reinterpret_cast<PausedFn>(g.Get(GameFn::CGameSpeed_IsActuallyPaused));
+    g_gameState         = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_application       = g.As<void*>(GameVar::pApplicationInstance);
+    g_awaitPauseOffset  = size_t(g.Offset(GameField::CGameSpeed_AwaitPause));
+    g_quitOffset        = size_t(g.Offset(GameField::CApplication_QuitNextUpdate));
 
     g_dateOffset      = size_t(g.Offset(GameField::CGameState_Date));
     g_gameSpeedOffset = size_t(g.Offset(GameField::CInGameIdler_GameSpeed));
 
     if (g_searchContinue) { // what -continuelastsave sets in main, without the save it names: the newest is continued
         if (!g.Has(GameVar::g_bContinue))
-            return log::Error("autotest: cannot continue without -continuelastsave; no autotest");
+            return Refuse("cannot continue without -continuelastsave");
         *g.As<bool>(GameVar::g_bContinue) = true;
     }
     if (g_menuAfter > 0) {
         if (!g.Has(GameFn::CInGameIdler_EndGame) || !g.Has(GameVar::g_bContinue))
-            return log::Error("autotest: exit to menu not available; no autotest");
+            return Refuse("exit to menu not available");
         g_endGame  = reinterpret_cast<EndGameFn>(g.Get(GameFn::CInGameIdler_EndGame));
         g_continue = g.As<bool>(GameVar::g_bContinue);
     }
     if (g_desyncAfter > 0) {
         if (!g.Has(GameFn::CCountryDataBase_GetTag) || !g.Has(GameVar::CCountryDataBase_pInstance) ||
             !g.Has(GameField::CCountry_Prestige))
-            return log::Error("autotest: desync not available; no autotest");
+            return Refuse("desync not available");
         g_getTag       = reinterpret_cast<GetTagFn>(g.Get(GameFn::CCountryDataBase_GetTag));
         g_countryDb    = g.As<void*>(GameVar::CCountryDataBase_pInstance);
         g_countriesOff = size_t(g.Offset(GameField::CCountryDataBase_Countries));
@@ -704,7 +767,12 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
     }
     if (g_saveAs) {
         if (!g.Has(GameFn::EU4SaveGameHelper_HandleLocalSave))
-            return log::Error("autotest: cannot save; no autotest");
+            return Refuse("cannot save");
+#ifdef _WIN32
+        if (!g.Has(GameFn::Game_OperatorNewArray))
+            return Refuse("cannot save");
+        g_gameNew = reinterpret_cast<NewFn>(g.Get(GameFn::Game_OperatorNewArray));
+#endif
         g_localSave = reinterpret_cast<LocalSaveFn>(g.Get(GameFn::EU4SaveGameHelper_HandleLocalSave));
     }
 
@@ -712,7 +780,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         SetScenario(*g_scenario, g);
     if (g_console) {
         if (!g.Has(GameFn::CConsoleCmdManager_Execute) || !g.Has(GameVar::CConsoleCmdManager_pInstance))
-            return log::Error("autotest: cannot run console commands; no autotest");
+            return Refuse("cannot run console commands");
         g_consoleExecute = reinterpret_cast<ConsoleExecuteFn>(g.Get(GameFn::CConsoleCmdManager_Execute));
         g_consoleManager = g.As<void*>(GameVar::CConsoleCmdManager_pInstance);
     }
@@ -735,7 +803,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
     }
     if (g_ui) {
         if (!g.Has(GameFn::CFrontEnd_Idle) || !ui::Configure(*g_ui, g))
-            return log::Error("autotest: ui steps not available; no autotest");
+            return Refuse("ui steps not available");
         if (g.Has(GameFn::CNakamaClientListener_onConnect))
             hooks->Add(g.Get(GameFn::CNakamaClientListener_onConnect),
                        &OnConnectDetour,
@@ -744,9 +812,9 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
     }
     if (g_role) {
         if (*g_role != "host" && *g_role != "guest")
-            return log::Error("autotest: role must be host or guest; no autotest");
+            return Refuse("role must be host or guest");
         if (!g.Has(GameFn::CClientWentOOSCommand_Execute) || !g.Has(GameFn::CCheckSyncResponseCommand_Execute))
-            return log::Error("autotest: sync commands not found; no autotest");
+            return Refuse("sync commands not found");
         hooks->Add(g.Get(GameFn::CClientWentOOSCommand_Execute),
                    &OosExecuteDetour,
                    &g_oosExecute,
@@ -778,7 +846,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         if (g.Has(GameFn::CalcChecksums) && g.Has(GameFn::CDailyTickCommand_Execute) && g.Has(GameVar::CBasicChecksum_vtable)) {
             g_calcChecksums  = reinterpret_cast<CalcChecksumsFn>(g.Get(GameFn::CalcChecksums));
             g_checksumVtable = static_cast<const char*>(g.Get(GameVar::CBasicChecksum_vtable)) + 0x10;
-            g_syncFile       = new std::ofstream(*g_dir / "autotest_sync.txt", std::ios::trunc);
+            g_syncFile       = new std::ofstream(*g_dir / "autotest_sync.txt", std::ios::binary | std::ios::trunc);
             hooks->Add(g.Get(GameFn::CDailyTickCommand_Execute), &DailyTickDetour, &g_dailyTick, "CDailyTickCommand::Execute");
         }
         if (g.Has(GameFn::COOSHandler_MakeSyncCheck) && g.Has(GameFn::COOSHandler_WeWentOOS)) {
@@ -790,7 +858,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         }
     }
     if (!hooks->Ok() || !hooks->Install())
-        return log::Error("autotest: hook not installed; no autotest");
+        return Refuse("hook not installed");
     log::Info("autotest: requested: {} days at speed 5, timeout {} s{}{}",
               g_days,
               g_timeout,

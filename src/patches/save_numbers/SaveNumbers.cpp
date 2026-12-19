@@ -48,9 +48,10 @@ double Ms(Clock::duration d) {
 
 constexpr int kInt = 0xC, kFixed = 0xD, kUInt = 0x14;
 
-using CtorIntFn         = void (*)(void* token, int value);
-using CtorUIntFn        = void (*)(void* token, unsigned value);
-using CtorFixedFn       = void (*)(void* token, const int32_t* value);
+// Constructors: they return `this` on MSVC (the caller may use it), nothing on Linux (the value is then ignored).
+using CtorIntFn         = void* (*)(void* token, int value);
+using CtorUIntFn        = void* (*)(void* token, unsigned value);
+using CtorFixedFn       = void* (*)(void* token, const int32_t* value);
 using WriteFn           = void (*)(void* writer, const void* token);
 using IsDynamicFn       = bool (*)(int token);
 CtorIntFn g_ctorInt     = nullptr;
@@ -90,21 +91,23 @@ char* PutSigned(char* p, int64_t v) {
     return PutUnsigned(p, uint64_t(v));
 }
 
-void CtorIntDetour(void* token, int value) {
+void* CtorIntDetour(void* token, int value) {
     char* text              = &At<char>(token, g_text);
     *PutSigned(text, value) = '\0'; // "%d"
     At<int>(token, 0)       = kInt;
     At<bool>(token, g_flag) = false;
+    return token;
 }
 
-void CtorUIntDetour(void* token, unsigned value) {
+void* CtorUIntDetour(void* token, unsigned value) {
     char* text                = &At<char>(token, g_text);
     *PutUnsigned(text, value) = '\0'; // "%u"
     At<int>(token, 0)         = kUInt;
     At<bool>(token, g_flag)   = false;
+    return token;
 }
 
-void CtorFixedDetour(void* token, const int32_t* value) {
+void* CtorFixedDetour(void* token, const int32_t* value) {
     const int32_t v = *value;
     const int32_t q = v / 1000; // truncated, as the game's multiply-shift
     int32_t r       = v - q * 1000;
@@ -122,6 +125,7 @@ void CtorFixedDetour(void* token, const int32_t* value) {
     *p                      = '\0';
     At<int>(token, 0)       = kFixed;
     At<bool>(token, g_flag) = false;
+    return token;
 }
 
 // --- parsing: the game's value for texts in the constructors' form --------------------------------------------------

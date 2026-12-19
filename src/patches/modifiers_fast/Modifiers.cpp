@@ -276,7 +276,10 @@ int32_t g_definitionSize = 0, g_definitionTransformer = 0;
 bool g_cannonVerify = false;
 std::atomic<bool> g_cannonOff{false};
 std::atomic<uint64_t> g_cannonCalls{0}, g_cannonFiltered{0}, g_cannonFull{0}, g_cannonChecked{0}, g_cannonDiffer{0};
-thread_local bool t_cannonOnly EU4CP_FAST_TLS = false;
+thread_local bool t_cannonOnly EU4CP_FAST_TLS     = false;
+thread_local bool t_cannonFullOnly EU4CP_FAST_TLS = false; // direct mode's verify: this count runs unreduced
+using TotalCannonsFn                              = int (*)(const void* unit);
+TotalCannonsFn g_totalCannons                     = nullptr;
 
 bool CannonTypesPlain() {
     const char* defs = *g_definitions;
@@ -372,7 +375,7 @@ void* GetAllModifiersDetour(void* result, const void* subUnit, bool a, bool b) {
 // that += is reached only from the count, so this is where the call is counted and the definitions checked.
 bool CannonMerge(void* self, const void* other) {
     if (g_cannonDirect) {
-        if (g_cannonOff.load(std::memory_order_relaxed))
+        if (t_cannonFullOnly || g_cannonOff.load(std::memory_order_relaxed))
             return false;
         g_cannonCalls.fetch_add(1, std::memory_order_relaxed);
         if (!CannonTypesPlain()) {
@@ -389,6 +392,18 @@ bool CannonMerge(void* self, const void* other) {
     }
     g_cannonFull.fetch_add(1, std::memory_order_relaxed);
     return false;
+}
+
+// Direct mode's cannon_verify: each count runs twice, as the game does and reduced; the game's value is returned.
+int TotalCannonsVerifyDetour(const void* unit) {
+    t_cannonFullOnly = true;
+    const int game   = g_totalCannons(unit);
+    t_cannonFullOnly = false;
+    const int ours   = g_totalCannons(unit);
+    g_cannonChecked.fetch_add(1, std::memory_order_relaxed);
+    if (game != ours && g_cannonDiffer.fetch_add(1) < 5)
+        log::Error("modifiers_fast: cannon count differs ({} cannons, the game's list gives {})", ours, game);
+    return game;
 }
 
 void* AddAssignDetour(void* self, const void* other) {
@@ -729,8 +744,10 @@ static void InstallCannonCount(PatchContext& ctx) {
         g_cannonDirect       = true;
         g_countryMergeReturn = ret;
         if (ctx.config.GetBool("modifiers_fast", "cannon_verify"))
-            log::Warn("modifiers_fast: cannon_verify needs CSubUnit::GetAllModifiers, which this build inlines; the "
-                      "self-test (EU4CP_SELFTEST=modifiers) checks the cannon merge instead");
+            ctx.hooks.Add(const_cast<uint8_t*>(cannons),
+                          &TotalCannonsVerifyDetour,
+                          &g_totalCannons,
+                          "CUnit::GetTotalNumOfCannons");
         return;
     }
     log::Warn("modifiers_fast: this build's cannon count is not known; cannon_count left to the game");

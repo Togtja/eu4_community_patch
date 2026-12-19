@@ -70,4 +70,29 @@ EU4CP_WINDOWS_VAR(CModifier_Definitions, "48 8B 05 ?? ?? ?? ?? 48 C1 E1 05 48 8B
 // CUnit::GetTotalNumOfCannons (EU4Perf's Unit_GetTotalNumOfCannons; Bellows' cannon_count): builds each ship's list
 // itself (GetAllModifiers is inlined); its += of the country's cached modifiers is the call at +0x100.
 EU4CP_WINDOWS_FN(CUnit_GetTotalNumOfCannons, "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D8 48 81 EC 28 01 00 00 33 F6")
+
+// --- autotest: save_as ---
+// EU4SaveGameHelper::HandleLocalSave(CString, 4 bools, const vector<CString>&): copies LocalSavePreset, moves the name
+// in, sets the four bools, saves, then the in-game menu step, as on Linux.
+EU4CP_WINDOWS_FN(EU4SaveGameHelper_HandleLocalSave, "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 55 57 41 56 48 8B EC 48 83 EC 70 41 0F B6 F9")
+
+// --- session tracking (src/core/Runtime.cpp) ---
+// CInGameIdler::CInGameIdler: the function that stores the idler vtable 0x141CA1088 (Tongs' game session).
+EU4CP_WINDOWS_FN(CInGameIdler_Ctor, "48 8B C4 48 89 58 18 48 89 50 10 48 89 48 08 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 78 FC FF FF")
+
+// --- autotest ---
+// CInGameIdler::Idle and CFrontEnd::Idle: slot +0x20 of their vtables (0x141CA1088, Tongs' game session; 0x141D43318,
+// Hamweard's frontend tick slot), after MSVC's single destructor slot (Linux: +0x28 after its two).
+EU4CP_WINDOWS_FN(CInGameIdler_Idle, "48 8B C4 88 50 10 55 53 56 57 41 54")
+EU4CP_WINDOWS_FN(CFrontEnd_Idle, "48 8B C4 48 89 58 10 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FD FF FF")
+// Tongs' toggle_pause: TogglePauseCommon(idler, bool), the game speed at idler + 0x408 as on Linux.
+EU4CP_WINDOWS_FN(CInGameIdler_TogglePauseCommon, "48 89 5C 24 10 55 56 57 48 83 EC 50 0F B6 EA")
+// SetGamespeed: clamps to 0..4 and stores it at game state + 0x1E08 (Tongs' speed_of_root).
+EU4CP_WINDOWS_FN(CGameState_SetGamespeed, "48 81 EC 88 00 00 00 41 B8 04 00 00 00")
+// Tongs' is_paused: the pause byte +0x48, then multiplayer and the pause requests, as Linux's IsActuallyPaused.
+EU4CP_WINDOWS_FN(CGameSpeed_IsActuallyPaused, "40 53 48 83 EC 20 80 79 48 00 48 8B D9 74 ?? 33 C0")
+// CShutdownClientCommand::Execute (Linux's shape: not in multiplayer -> DoQuitNextUpdate, inlined here as
+// movb $1, 0x83(app)): CCurrentGameState::_pInstance, then pApplicationInstance.
+EU4CP_WINDOWS_VAR(CCurrentGameState_pInstance, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 00 1E 00 00 48 8B 01 FF 90 80 00 00 00 80 78 54 00 75 14 80 78 55 00 75 0E 48 8B 05 ?? ?? ?? ?? C6 80 83 00 00 00 01", 7, 11)
+EU4CP_WINDOWS_VAR(pApplicationInstance, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 00 1E 00 00 48 8B 01 FF 90 80 00 00 00 80 78 54 00 75 14 80 78 55 00 75 0E 48 8B 05 ?? ?? ?? ?? C6 80 83 00 00 00 01", 42, 46)
 // clang-format on

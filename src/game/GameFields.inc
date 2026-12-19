@@ -96,6 +96,8 @@ EU4CP_GAME_FIELD(CGameState_MonthlyUpdate_CountryReturn,
                  "code offset in CGameState::MonthlyUpdate just after its call of CCountry::MonthlyUpdateSerial")
 
 // autotest
+EU4CP_GAME_FIELD(CGameSpeed_AwaitPause, "bool CGameSpeed: set by AwaitPause (TogglePauseNoGUI's first step)")
+EU4CP_GAME_FIELD(CApplication_QuitNextUpdate, "bool CApplication: DoQuitNextUpdate sets it; the game quits cleanly next frame")
 EU4CP_GAME_FIELD(CInGameIdler_GameSpeed, "CGameSpeed* CInGameIdler (CInGameIdler::TogglePauseNoGUI)")
 
 // estates_monthly_validity

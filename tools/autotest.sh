@@ -5,8 +5,10 @@
 #                     <save file in "save games"> [days] [timeout seconds]
 #
 # WRAP="heaptrack -o /path/out" (environment): run the game under a wrapper such as heaptrack.
-# --copy steam|gog: which installation to start (default steam; gog: EU4_GOG_DIR, default
-# ~/personal/games/EU4_GOG/linux/data/noarch/game, with its own user folder ".../Europa Universalis IV GOG").
+# --copy steam|gog|win: which installation to start (default steam; gog: EU4_GOG_DIR, default
+# ~/personal/games/EU4_GOG/linux/data/noarch/game, with its own user folder ".../Europa Universalis IV GOG"; win: the
+# GOG Windows game under Wine with build-win/version.dll, set up as tools/wine_env.sh says, its user folder in the
+# Wine prefix).
 # --userdir DIR: use DIR as the game's user folder (saves, settings, eu4cp/), passed on as -userdir=DIR.
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
@@ -73,14 +75,24 @@ case "$COPY" in
   gog)   U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV GOG"
          GAME="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG/linux/data/noarch/game}"
          COPY_ENV=() ;;
-  *) echo "--copy: steam or gog" >&2; exit 2 ;;
+  win)   . "$(dirname "$0")/wine_env.sh"
+         U="$WIN_USER"
+         GAME="$WIN_GAME"
+         COPY_ENV=() ;;
+  *) echo "--copy: steam, gog or win" >&2; exit 2 ;;
 esac
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
-LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so}"  # EU4CP_LIB: test another build
+if [ "$COPY" = win ]; then
+  LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build-win/version.dll}"
+else
+  LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so}"  # EU4CP_LIB: test another build
+fi
 [ -f "$LIB" ] || { echo "no $LIB: build first" >&2; exit 2; }
 D="$U/eu4cp"
 [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
-if [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
+if [ "$COPY" = win ]; then
+  pgrep -f 'eu4\.exe' >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
+elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 mkdir -p "$D"
 INI_EXISTED=1
 [ -f "$D/eu4cp.ini" ] || { INI_EXISTED=""; : > "$D/eu4cp.ini"; }  # a first run here: the patch fills in its defaults
@@ -96,6 +108,7 @@ cp "$D/eu4cp.ini" "$INI_BACKUP"
 mute_start
 restore() {
   mute_stop
+  [ "$COPY" = win ] && wine_screen_stop
   if [ -n "$BACKUP" ]; then cp "$BACKUP" "$U/continue_game.json"; rm -f "$BACKUP"; fi
   # Without a file before the run, remove the one made for it: the next start writes the defaults again.
   if [ -n "$INI_EXISTED" ]; then cp "$INI_BACKUP" "$D/eu4cp.ini"; else rm -f "$D/eu4cp.ini"; fi
@@ -117,6 +130,8 @@ for kv in "${SETS[@]}"; do
   if grep -qE "^${k//./\\.} = " "$D/eu4cp.ini"; then
     sed -i -E "s|^${k//./\\.} = .*|$k = $v|" "$D/eu4cp.ini"
   else  # a setting this build has but the file doesn't yet: the patch also finds a key in another section
+    echo "warning: $k is not in eu4cp.ini (a patch's options are named patch.option, e.g." \
+      "modifiers_fast.cannon_verify); added for this run" >&2
     grep -qx '\[autotest_set\]' "$D/eu4cp.ini" || printf '\n[autotest_set]\n' >> "$D/eu4cp.ini"
     printf '%s = %s\n' "$k" "$v" >> "$D/eu4cp.ini"
   fi
@@ -144,12 +159,21 @@ if [ -n "${SEARCH_CONTINUE:-}" ]; then
   touch "$U/save games/$SAVE"
   printf 'search_continue = 1\n' >> "$D/autotest.ini"
 fi  # a multiplayer run starts from the menu; others continue the save (ui steps too)
-(cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
-  >/dev/null 2>&1 &
+if [ "$COPY" = win ]; then
+  wine_install_dll "$LIB"
+  wine_screen_start
+  (cd "$GAME" && WINEDEBUG=-all exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
+else
+  (cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
+    >/dev/null 2>&1 &
+fi
 GAME_PID=$!
 END=$((SECONDS + TIMEOUT + 120))
+stop_game() { if [ "$COPY" = win ]; then wineserver -k 2>/dev/null || true; else kill "$GAME_PID"; fi; }
 while kill -0 "$GAME_PID" 2>/dev/null; do
-  [ $SECONDS -lt $END ] || { echo "EU4 still running after the timeout; stopping it" >&2; kill "$GAME_PID"; break; }
+  [ $SECONDS -lt $END ] || { echo "EU4 still running after the timeout; stopping it" >&2; stop_game; break; }
+  # The patch refused the request (written as an "error" result at start): nothing will end the game.
+  if [ "$(head -1 "$D/autotest_result.txt" 2>/dev/null)" = error ]; then echo "the patch refused the test; stopping EU4" >&2; stop_game; break; fi
   sleep 2
 done
 STATUS=0

@@ -155,12 +155,14 @@ void InstallPatches(const GameBinding& game,
 
 // The kind of each game started (single or multiplayer): opens or closes the simulation patches' gates. Always
 // installed, so the log tells which kind of game ran.
-using IdlerCtorFn         = void (*)(void*, void*, void*, void*, const void*, const void*);
+// An MSVC constructor returns `this` (the caller uses it); an Itanium one returns nothing, and the value is ignored.
+using IdlerCtorFn         = void* (*)(void*, void*, void*, void*, const void*, const void*);
 IdlerCtorFn g_idlerCtor   = nullptr;
 size_t g_idlerMultiplayer = 0;
-void IdlerCtorDetour(void* self, void* graphics, void* gui, void* app, const void* config, const void* camera) {
-    g_idlerCtor(self, graphics, gui, app, config, camera);
+void* IdlerCtorDetour(void* self, void* graphics, void* gui, void* app, const void* config, const void* camera) {
+    void* result = g_idlerCtor(self, graphics, gui, app, config, camera);
     session::StartGame(*(static_cast<const uint8_t*>(self) + g_idlerMultiplayer) != 0);
+    return result;
 }
 
 void InstallSessionTracking(const GameBinding& game) {
