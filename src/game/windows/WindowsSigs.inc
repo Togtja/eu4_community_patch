@@ -105,4 +105,12 @@ EU4CP_WINDOWS_FN(STriggerNode_FromTrigger, "48 89 4C 24 08 53 55 56 57 41 56 48 
 EU4CP_WINDOWS_FN(STriggerNode_ChildSetDestruct, "40 53 48 83 EC 20 48 8B D9 48 83 C1 20 E8 ?? ?? ?? ?? 48 8B 53 10")
 // ReadProfile's insert: (map, pair<iterator, bool>* out, const STriggerNode& key); copies the key into a 0x60 node.
 EU4CP_WINDOWS_FN(TriggerProfile_TryEmplace, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 40 49 8B D8 48 8B F2 48 8B E9 4D 8B 58 10")
+// --- music_parallel: EU4Perf's LoadAssetsAudio, AudioMusicOpen and Ret_AudioMusicCreate_Open patterns.
+EU4CP_WINDOWS_FN(NAssetFactoryAudio_LoadAssetsAudio, "48 89 5C 24 ?? 4C 89 4C 24 ?? 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 44 0F B6 F2 48 8B F1 0F 57 C0")
+EU4CP_WINDOWS_FN(AudioMusicOpen, "48 89 5C 24 ?? 48 89 74 24 ?? 55 57 41 54 41 56 41 57 48 8D 6C 24 ?? 48 81 EC ?? ?? ?? ?? 0F B6 DA 48 8B F1 B9 50 03 00 00")
+// AudioMusicCreate (ctx, desc): the function holding that call site.
+EU4CP_WINDOWS_FN(AudioMusicCreate, "4C 8B DC 55 41 55 48 83 EC 78 33 C0")
+// After its AudioMusicOpen call: if the file is not null, ov_clear(file), then operator delete(file, 0x350).
+EU4CP_WINDOWS_CALL(AudioMusic_ovClear, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 15 48 8B C8 E8 ?? ?? ?? ?? BA 50 03 00 00 48 8B CF E8 ?? ?? ?? ??", 17, 21)
+EU4CP_WINDOWS_CALL(Game_OperatorDeleteSized, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 15 48 8B C8 E8 ?? ?? ?? ?? BA 50 03 00 00 48 8B CF E8 ?? ?? ?? ??", 30, 34)
 // clang-format on

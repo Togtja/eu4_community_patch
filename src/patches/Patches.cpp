@@ -86,14 +86,12 @@ constexpr GameField kTraditionFields[]  = {GameField::CGameState_Loader,
                                            GameField::CCountry_MonthlyUpdate_ArmyTraditionReturn,
                                            GameField::CCountry_MonthlyUpdate_NavyTraditionReturn,
                                            GameField::CCountry_MonthlyUpdate_CalculateModifierReturn};
-constexpr GameFn kMusicNeeds[]          = {GameFn::AudioMusicCreate,
-                                           GameFn::AudioMusicOpen,
-                                           GameFn::AudioMusicClose,
-                                           GameFn::NAssetFactoryAudio_LoadAssetsAudio};
-constexpr GameField kMusicFields[]      = {GameField::SMusicDesc_Path,
-                                           GameField::SMusicDesc_Size,
-                                           GameField::SMusicDesc_ResultBegin,
-                                           GameField::SMusicDesc_ResultEnd};
+// Also AudioMusicClose, or what it is inlined as: music_parallel::Install checks.
+constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::NAssetFactoryAudio_LoadAssetsAudio};
+constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path,
+                                      GameField::SMusicDesc_Size,
+                                      GameField::SMusicDesc_ResultBegin,
+                                      GameField::SMusicDesc_ResultEnd};
 
 // Also CTriggerDataBase::OptimizeTriggers, or InitGame where that is inlined: trigger_ranks::Install checks.
 constexpr GameFn kTriggerNeeds[]     = {GameFn::CTriggerOptimizer_GetProfileGuidedRank};

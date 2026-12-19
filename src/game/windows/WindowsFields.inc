@@ -73,3 +73,11 @@ EU4CP_WINDOWS_FIELD(TriggerOptimizer_ProfileCount, 0x58)
 EU4CP_WINDOWS_FIELD(TriggerOptimizer_Size, 0x90)
 EU4CP_WINDOWS_FIELD(TriggerProfileNode_Key, 0x10)
 EU4CP_WINDOWS_FIELD(TriggerProfileNode_Rank, 0x58)
+
+// music_parallel. AudioMusicCreate copies 0xe0 bytes of the desc to entity+0x10 (name at +0); AudioMusicOpen opens
+// desc+0x40 and writes +0xc8 (PCM total), +0xd0 (ms), +0xd8 (channels), +0xdc (rate); it allocates its file with 0x350.
+EU4CP_WINDOWS_FIELD(SMusicDesc_Path, 0x40)
+EU4CP_WINDOWS_FIELD(SMusicDesc_Size, 0xe0)
+EU4CP_WINDOWS_FIELD(SMusicDesc_ResultBegin, 0xc8)
+EU4CP_WINDOWS_FIELD(SMusicDesc_ResultEnd, 0xe0)
+EU4CP_WINDOWS_FIELD(AudioMusicFile_Size, 0x350)

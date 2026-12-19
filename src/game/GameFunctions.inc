@@ -50,6 +50,9 @@ EU4CP_GAME_FN(PHYSFS_stat, "int PHYSFS_stat(const char*, PHYSFS_Stat*) (self-tes
 EU4CP_GAME_FN(AudioMusicCreate, "CAudioMusic* AudioMusicCreate(AudioContextAUDIO*, const SMusicDesc*)")
 EU4CP_GAME_FN(AudioMusicOpen, "AudioMusicFileAUDIOFILE* AudioMusicOpen(SMusicDesc*, bool inMemory)")
 EU4CP_GAME_FN(AudioMusicClose, "void AudioMusicClose(AudioMusicFileAUDIOFILE*) (null: nothing)")
+// Windows inlines AudioMusicClose in AudioMusicCreate as these two (if the file is not null).
+EU4CP_GAME_FN(AudioMusic_ovClear, "int ov_clear(OggVorbis_File*), on the file AudioMusicOpen returns")
+EU4CP_GAME_FN(Game_OperatorDeleteSized, "void operator delete(void*, size_t), the game's")
 EU4CP_GAME_FN(NAssetFactoryAudio_LoadAssetsAudio,
               "void NAssetFactoryAudio::LoadAssetsAudio(AudioContextAUDIO*, bool, const char*, const char*, const "
               "CArray<CString>&, const char*)")

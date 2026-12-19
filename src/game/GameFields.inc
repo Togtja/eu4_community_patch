@@ -42,6 +42,7 @@ EU4CP_GAME_FIELD(SMusicDesc_Path, "char SMusicDesc::path[]")
 EU4CP_GAME_FIELD(SMusicDesc_Size, "sizeof(SMusicDesc) as AudioMusicCreate copies it")
 EU4CP_GAME_FIELD(SMusicDesc_ResultBegin, "first byte AudioMusicOpen writes")
 EU4CP_GAME_FIELD(SMusicDesc_ResultEnd, "one past the last byte AudioMusicOpen writes")
+EU4CP_GAME_FIELD(AudioMusicFile_Size, "sizeof the file AudioMusicOpen returns (where AudioMusicClose is inlined)")
 
 // Triggers. CTrigger: children array, their count, token. STriggerNode: token, then an unordered_set of
 // unique_ptr<STriggerNode> children. CTriggerOptimizer: _Profile, an unordered_map<STriggerNode, uint64>.

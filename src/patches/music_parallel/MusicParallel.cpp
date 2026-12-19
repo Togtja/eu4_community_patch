@@ -61,11 +61,14 @@ using OpenFn   = void* (*)(void* desc, bool inMemory);
 using CloseFn  = void (*)(void* file);
 using LoadFn   = void (*)(void*, bool, const char*, const char*, const void*, const char*);
 
-CreateFn g_create        = nullptr;
-OpenFn g_open            = nullptr;
-CloseFn g_close          = nullptr;
-LoadFn g_load            = nullptr;
-const void* g_openReturn = nullptr; // the instruction after AudioMusicCreate's call to AudioMusicOpen
+CreateFn g_create               = nullptr;
+OpenFn g_open                   = nullptr;
+CloseFn g_close                 = nullptr; // the game's AudioMusicClose, or InlinedClose
+int (*g_ovClear)(void*)         = nullptr;
+void (*g_delete)(void*, size_t) = nullptr;
+size_t g_fileSize               = 0;
+LoadFn g_load                   = nullptr;
+const void* g_openReturn        = nullptr; // the instruction after AudioMusicCreate's call to AudioMusicOpen
 
 size_t g_nameMax = 0x40, g_descSize = 0xe8, g_resultBegin = 0xc8, g_resultEnd = 0xe8;
 int g_workerCount = 4;
@@ -202,6 +205,14 @@ void LoadDetour(void* a1, bool a2, const char* a3, const char* a4, const void* a
     g_checks->clear();
 }
 
+// AudioMusicClose where the game inlines it (Windows): the same two steps.
+void InlinedClose(void* file) {
+    if (!file)
+        return;
+    g_ovClear(file);
+    g_delete(file, g_fileSize);
+}
+
 // The return address of the one direct call (E8 rel32) from `caller` to `callee` within its first `span` bytes.
 const void* FindCallReturn(const void* caller, const void* callee, size_t span) {
     const uint8_t* p  = static_cast<const uint8_t*>(caller);
@@ -246,6 +257,14 @@ bool Install(PatchContext& ctx) {
     g_create      = reinterpret_cast<CreateFn>(g.Get(GameFn::AudioMusicCreate));
     g_open        = reinterpret_cast<OpenFn>(g.Get(GameFn::AudioMusicOpen));
     g_close       = reinterpret_cast<CloseFn>(g.Get(GameFn::AudioMusicClose));
+    if (!g_close) {
+        g_ovClear  = reinterpret_cast<int (*)(void*)>(g.Get(GameFn::AudioMusic_ovClear));
+        g_delete   = reinterpret_cast<void (*)(void*, size_t)>(g.Get(GameFn::Game_OperatorDeleteSized));
+        g_fileSize = size_t(std::max(g.Offset(GameField::AudioMusicFile_Size), 0));
+        if (!g_ovClear || !g_delete || g_fileSize == 0)
+            return log::Error("music_parallel: neither AudioMusicClose nor what it is inlined as is bound"), false;
+        g_close = &InlinedClose;
+    }
     g_nameMax     = size_t(g.Offset(GameField::SMusicDesc_Path));
     g_descSize    = size_t(g.Offset(GameField::SMusicDesc_Size));
     g_resultBegin = size_t(g.Offset(GameField::SMusicDesc_ResultBegin));
