@@ -92,7 +92,10 @@ if [ -f "$U/continue_game.json" ]; then
 fi
 INI_BACKUP="$(mktemp)"
 cp "$D/eu4cp.ini" "$INI_BACKUP"
+. "$(dirname "$0")/mute.sh"
+mute_start
 restore() {
+  mute_stop
   if [ -n "$BACKUP" ]; then cp "$BACKUP" "$U/continue_game.json"; rm -f "$BACKUP"; fi
   # Without a file before the run, remove the one made for it: the next start writes the defaults again.
   if [ -n "$INI_EXISTED" ]; then cp "$INI_BACKUP" "$D/eu4cp.ini"; else rm -f "$D/eu4cp.ini"; fi
