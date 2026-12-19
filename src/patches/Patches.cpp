@@ -241,18 +241,16 @@ constexpr GameVar kMenuIntroVars[]         = {GameVar::NFrontend_TIME_FROZEN,
                                               GameVar::NFrontend_GUI_START_MOVE_TIME,
                                               GameVar::NFrontend_FADE_IN_DONE_TIME};
 
+// zlibVersion, deflateSetDictionary and crc32 too where the game has them (not Windows): save_compress::Install.
 constexpr GameFn kSaveNeeds[]     = {GameFn::CZipArchive_WriteDeflateCompressed,
                                      GameFn::CZipArchive_AddFile,
                                      GameFn::CGameStateSaveTask_Run,
-                                     GameFn::zlib_zlibVersion,
                                      GameFn::zlib_deflateInit2_,
                                      GameFn::zlib_deflate,
                                      GameFn::zlib_deflateEnd,
-                                     GameFn::zlib_deflateSetDictionary,
                                      GameFn::zlib_inflateInit2_,
                                      GameFn::zlib_inflate,
-                                     GameFn::zlib_inflateEnd,
-                                     GameFn::zlib_crc32};
+                                     GameFn::zlib_inflateEnd};
 constexpr GameField kSaveFields[] = {GameField::CFile_vRead,
                                      GameField::CFile_vWriteData,
                                      GameField::CFile_vSeekStart,

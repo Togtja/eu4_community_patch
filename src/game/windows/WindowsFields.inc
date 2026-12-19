@@ -81,3 +81,12 @@ EU4CP_WINDOWS_FIELD(SMusicDesc_Size, 0xe0)
 EU4CP_WINDOWS_FIELD(SMusicDesc_ResultBegin, 0xc8)
 EU4CP_WINDOWS_FIELD(SMusicDesc_ResultEnd, 0xe0)
 EU4CP_WINDOWS_FIELD(AudioMusicFile_Size, 0x350)
+
+// save_compress. The save's memory file (vtable 0x141da6c70): Read +0x20 (bool), WriteData +0x50, SeekStart +0x60
+// (bool), GetSize +0x88 (int); CZipArchive's _pFile at +0. CGameStateSaveTask::operator() is 0x1405ce0c0..0x1405cf09c.
+EU4CP_WINDOWS_FIELD(CFile_vRead, 0x20)
+EU4CP_WINDOWS_FIELD(CFile_vWriteData, 0x50)
+EU4CP_WINDOWS_FIELD(CFile_vSeekStart, 0x60)
+EU4CP_WINDOWS_FIELD(CFile_vGetSize, 0x88)
+EU4CP_WINDOWS_FIELD(CZipArchive_File, 0x00)
+EU4CP_WINDOWS_FIELD(CGameStateSaveTask_RunSize, 0xfdc)

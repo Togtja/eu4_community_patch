@@ -69,25 +69,25 @@ double Ms(Clock::duration d) {
     return std::chrono::duration<double, std::milli>(d).count();
 }
 
-// zlib 1.2.8's z_stream on LP64 (uLong 64-bit): 112 bytes, as the game passes to deflateInit2_. A Windows build
-// (uLong 32-bit) has another layout.
+// zlib 1.2.8's z_stream, uLong being unsigned long: 64-bit on Linux (112 bytes), 32-bit on Windows (88 bytes). The game
+// passes that size to deflateInit2_, and zlib refuses another.
 struct ZStream {
     const uint8_t* next_in;
-    uint32_t avail_in;
-    uint64_t total_in;
+    unsigned avail_in;
+    unsigned long total_in;
     uint8_t* next_out;
-    uint32_t avail_out;
-    uint64_t total_out;
+    unsigned avail_out;
+    unsigned long total_out;
     const char* msg;
     void* state;
     void* zalloc;
     void* zfree;
     void* opaque;
     int data_type;
-    uint64_t adler;
-    uint64_t reserved;
+    unsigned long adler;
+    unsigned long reserved;
 };
-static_assert(sizeof(ZStream) == 112 && offsetof(ZStream, total_out) == 0x28, "zlib 1.2.8 z_stream, LP64");
+static_assert(sizeof(ZStream) == (sizeof(long) == 8 ? 112 : 88), "zlib 1.2.8 z_stream");
 
 constexpr int Z_OK = 0, Z_STREAM_END = 1, Z_SYNC_FLUSH = 2, Z_FINISH = 4, Z_BUF_ERROR = -5;
 constexpr int kWindowBits = -15, kMemLevel = 9, kDeflated = 8; // as the game's WriteDeflateCompressed
@@ -103,11 +103,18 @@ struct Zlib {
     int (*inflateInit2_)(ZStream*, int, const char*, int)                     = nullptr;
     int (*inflate)(ZStream*, int)                                             = nullptr;
     int (*inflateEnd)(ZStream*)                                               = nullptr;
-    unsigned long (*crc32)(unsigned long, const uint8_t*, unsigned)           = nullptr;
+    unsigned long (*crc32)(unsigned long, const uint8_t*, unsigned)           = nullptr; // self-test only
 };
-Zlib z;
+Zlib z; // version, deflateSetDictionary and crc32 may be missing: the Windows build has none of them
 
-using WriteFn       = unsigned (*)(void* self, void* src, uint8_t* scratch, unsigned long scratchSize, uint32_t* crc, int level);
+// What the init functions are given: zlib checks its first character and the z_stream size. Where zlibVersion is
+// missing (Windows), the game itself passes "1.2.3" (its headers'); its deflate banner says 1.2.8.
+const char* ZlibVersion() {
+    return z.version ? z.version() : "1.2.8";
+}
+
+// scratchSize: the game reads all 64 bits of it on both systems.
+using WriteFn       = unsigned (*)(void* self, void* src, uint8_t* scratch, uint64_t scratchSize, uint32_t* crc, int level);
 using AddFileFn     = uint64_t (*)(void* self, void* file, const void* name, uint64_t method, uint64_t level);
 WriteFn g_write     = nullptr;
 AddFileFn g_addFile = nullptr;
@@ -121,8 +128,8 @@ Fn Virtual(void* obj, size_t slot) {
     std::memcpy(&fn, vtable + slot, sizeof(fn));
     return fn;
 }
-size_t FileSize(void* f) {
-    return Virtual<size_t (*)(void*)>(f, g_vSize)(f);
+size_t FileSize(void* f) { // an int on Windows: only the low 32 bits are its value (saves are far smaller)
+    return Virtual<uint32_t (*)(void*)>(f, g_vSize)(f);
 }
 bool FileSeek(void* f, int pos) {
     return Virtual<bool (*)(void*, int)>(f, g_vSeek)(f, pos);
@@ -130,11 +137,13 @@ bool FileSeek(void* f, int pos) {
 bool FileRead(void* f, void* dst, int n) {
     return Virtual<bool (*)(void*, void*, int)>(f, g_vRead)(f, dst, n);
 }
-void FileWrite(void* f, const void* p, unsigned long n) {
-    Virtual<void (*)(void*, const void*, unsigned long)>(f, g_vWrite)(f, p, n);
+void FileWrite(void* f, const void* p, uint64_t n) {
+    Virtual<void (*)(void*, const void*, uint64_t)>(f, g_vWrite)(f, p, n);
 }
 
 std::vector<const void*> g_saveCallReturns; // the instructions after CGameStateSaveTask's calls to AddFile
+// ... and after its direct calls to WriteDeflateCompressed, where an AddFile is inlined in it (Windows: one).
+std::vector<const void*> g_directReturns;
 int g_workers = 4;
 bool g_verify = false;
 
@@ -152,13 +161,15 @@ double g_inMb = 0, g_outMb = 0, g_ms = 0, g_gameMs = 0;
 // --- the parallel deflate --------------------------------------------------------------------------------------
 
 // One chunk of `data` [begin, end) as part of a raw deflate stream: primed with the 32 KiB before it, ended with a sync
-// flush or, for the last chunk, Z_FINISH. Appends to `out`. False on a zlib error.
+// flush or, for the last chunk, Z_FINISH. Appends to `out`. False on a zlib error. Without deflateSetDictionary
+// (Windows) the chunk is not primed: still one valid stream (no back-reference crosses a chunk start), ~0.9% larger
+// (a 76 MB gamestate at level 3).
 bool DeflateChunk(std::span<const uint8_t> data, size_t begin, size_t end, int level, std::vector<uint8_t>& out) {
     ZStream s{};
-    if (z.deflateInit2_(&s, level, kDeflated, kWindowBits, kMemLevel, 0, z.version(), int(sizeof(ZStream))) != Z_OK)
+    if (z.deflateInit2_(&s, level, kDeflated, kWindowBits, kMemLevel, 0, ZlibVersion(), int(sizeof(ZStream))) != Z_OK)
         return false;
     bool ok = true;
-    if (begin > 0) {
+    if (begin > 0 && z.deflateSetDictionary) {
         const size_t dict = std::min(kDict, begin);
         ok                = z.deflateSetDictionary(&s, data.data() + begin - dict, unsigned(dict)) == Z_OK;
     }
@@ -223,7 +234,7 @@ bool DeflateParallel(std::span<const uint8_t> data, int level, int workers, std:
 // The game's zlib inflate of a raw stream: true if it ends exactly and gives back `expected`.
 bool InflatesTo(std::span<const uint8_t> stream, std::span<const uint8_t> expected) {
     ZStream s{};
-    if (z.inflateInit2_(&s, kWindowBits, z.version(), int(sizeof(ZStream))) != Z_OK)
+    if (z.inflateInit2_(&s, kWindowBits, ZlibVersion(), int(sizeof(ZStream))) != Z_OK)
         return false;
     std::vector<uint8_t> got(expected.size() + 1); // one spare byte: more output than expected is a failure
     s.next_in     = stream.data();
@@ -263,8 +274,12 @@ bool ReadWhole(void* src, std::vector<uint8_t>& buf) {
     return FileSeek(src, 0) && FileRead(src, buf.data(), int(size));
 }
 
-unsigned WriteDetour(void* self, void* src, uint8_t* scratch, unsigned long scratchSize, uint32_t* crc, int level) {
-    if (t_inSave == 0 || !src || !crc)
+bool DirectSaveCall(const void* ret) {
+    return std::ranges::find(g_directReturns, ret) != g_directReturns.end();
+}
+
+unsigned WriteDetour(void* self, void* src, uint8_t* scratch, uint64_t scratchSize, uint32_t* crc, int level) {
+    if ((t_inSave == 0 && !DirectSaveCall(EU4CP_RETURN_ADDRESS())) || !src || !crc)
         return g_write(self, src, scratch, scratchSize, crc, level);
     static std::vector<uint8_t> input, stream; // reused: an autosave every few seconds at speed 5
     static std::mutex busy;
@@ -360,8 +375,8 @@ struct FakeFile {
     log::Error("save_compress self-test: an unexpected CFile virtual function was called");
     std::abort();
 }
-size_t FakeSize(void* f) {
-    return static_cast<FakeFile*>(f)->bytes->size();
+uint32_t FakeSize(void* f) {
+    return uint32_t(static_cast<FakeFile*>(f)->bytes->size());
 }
 bool FakeSeek(void* f, int pos) {
     auto* x = static_cast<FakeFile*>(f);
@@ -378,7 +393,7 @@ bool FakeRead(void* f, void* dst, int n) {
     x->pos += size_t(n);
     return true;
 }
-void FakeWrite(void* f, const void* p, unsigned long n) {
+void FakeWrite(void* f, const void* p, uint64_t n) {
     auto* x = static_cast<FakeFile*>(f);
     x->bytes->insert(x->bytes->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
 }
@@ -460,7 +475,7 @@ bool RunSelfTest(const std::filesystem::path& gameDir) {
         gameMs += Ms(t1 - t0), ourMs += Ms(t2 - t1);
         gameMb += gameOut.size() / 1e6, ourMb += ourOut.size() / 1e6, inMb += data.size() / 1e6;
 
-        const uint32_t zlibCrc = uint32_t(z.crc32(0, data.data(), unsigned(data.size())));
+        const uint32_t zlibCrc = z.crc32 ? uint32_t(z.crc32(0, data.data(), unsigned(data.size()))) : crcGame;
         bool byPatch; // the patch's own stream, not its fallback to the game's function
         {
             std::scoped_lock s(g_lock);
@@ -555,7 +570,7 @@ bool Install(PatchContext& ctx) {
     z.inflate              = reinterpret_cast<decltype(z.inflate)>(g.Get(GameFn::zlib_inflate));
     z.inflateEnd           = reinterpret_cast<decltype(z.inflateEnd)>(g.Get(GameFn::zlib_inflateEnd));
     z.crc32                = reinterpret_cast<decltype(z.crc32)>(g.Get(GameFn::zlib_crc32));
-    if (std::string_view(z.version()) != "1.2.8")
+    if (z.version && std::string_view(z.version()) != "1.2.8")
         return log::Error("save_compress: the game's zlib is {}, not 1.2.8", z.version()), false;
 
     g_vRead       = size_t(g.Offset(GameField::CFile_vRead));
@@ -570,8 +585,13 @@ bool Install(PatchContext& ctx) {
     g_saveCallReturns = FindCallReturns(g.Get(GameFn::CGameStateSaveTask_Run),
                                         g.Get(GameFn::CZipArchive_AddFile),
                                         size_t(g.Offset(GameField::CGameStateSaveTask_RunSize)));
-    if (g_saveCallReturns.size() != 4)
-        return log::Error("save_compress: expected 4 calls to AddFile in the save task, found {}", g_saveCallReturns.size()),
+    g_directReturns   = FindCallReturns(g.Get(GameFn::CGameStateSaveTask_Run),
+                                        g.Get(GameFn::CZipArchive_WriteDeflateCompressed),
+                                        size_t(g.Offset(GameField::CGameStateSaveTask_RunSize)));
+    if (g_saveCallReturns.size() + g_directReturns.size() != 4) // meta, gamestate, ai, rnw
+        return log::Error("save_compress: expected 4 parts in the save task, found {} AddFile and {} direct calls",
+                          g_saveCallReturns.size(),
+                          g_directReturns.size()),
                false;
 
     g_verify          = ctx.config.GetBool("save_compress", "verify");

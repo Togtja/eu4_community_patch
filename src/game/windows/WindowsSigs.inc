@@ -113,4 +113,16 @@ EU4CP_WINDOWS_FN(AudioMusicCreate, "4C 8B DC 55 41 55 48 83 EC 78 33 C0")
 // After its AudioMusicOpen call: if the file is not null, ov_clear(file), then operator delete(file, 0x350).
 EU4CP_WINDOWS_CALL(AudioMusic_ovClear, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 15 48 8B C8 E8 ?? ?? ?? ?? BA 50 03 00 00 48 8B CF E8 ?? ?? ?? ??", 17, 21)
 EU4CP_WINDOWS_CALL(Game_OperatorDeleteSized, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 15 48 8B C8 E8 ?? ?? ?? ?? BA 50 03 00 00 48 8B CF E8 ?? ?? ?? ??", 30, 34)
+// --- save_compress: EU4Perf's GameStateSaveTask_Run (above), Zip_AddFile and Zip_WriteDeflateCompressed patterns.
+EU4CP_WINDOWS_FN(CZipArchive_AddFile, "48 89 5C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 55 41 54 41 55 41 56 41 57 48 8B EC 48 81 EC ?? ?? ?? ?? 41 8B F1 49 8B F8 4C 8B F2")
+EU4CP_WINDOWS_FN(CZipArchive_WriteDeflateCompressed, "48 8B C4 48 89 58 10 48 89 68 18 48 89 70 20 48 89 48 08 57 41 54 41 55 41 56 41 57 48 81 EC ?? ?? ?? ?? 33 DB C7 44 24 ?? 58 00 00 00")
+// zlib 1.2.8 (its banners). deflateInit2_, deflate, deflateEnd: WriteDeflateCompressed's calls; inflateInit2_ (the
+// "1" and 0x58 checks, a 0x1be8 inflate_state), inflate, inflateEnd: CZipArchive's reader's (0x141532be0). No
+// zlibVersion, deflateSetDictionary or crc32 (the CRC is inlined).
+EU4CP_WINDOWS_FN(zlib_deflateInit2_, "40 53 56 41 54 41 55 41 57 48 83 EC 20 48 8B 84 24 80 00 00 00")
+EU4CP_WINDOWS_FN(zlib_deflate, "40 53 57 41 56 48 83 EC 20 44 8B F2")
+EU4CP_WINDOWS_FN(zlib_deflateEnd, "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 48 85 C9 0F 84 ?? ?? ?? ?? 48 8B 51 28")
+EU4CP_WINDOWS_FN(zlib_inflateInit2_, "40 53 57 48 83 EC 28 8B FA 48 8B D9")
+EU4CP_WINDOWS_FN(zlib_inflate, "89 54 24 10 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 58 44 8B F2")
+EU4CP_WINDOWS_FN(zlib_inflateEnd, "40 53 48 83 EC 20 48 8B D9 48 85 C9 74 ?? 48 8B 51 28")
 // clang-format on
