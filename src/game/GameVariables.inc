@@ -9,6 +9,8 @@ EU4CP_GAME_VAR(NFrontend_GUI_START_MOVE_TIME,
                "float NDefines::NFrontend::GUI_START_MOVE_TIME (menu intro: panels start sliding in)")
 EU4CP_GAME_VAR(NFrontend_FADE_IN_DONE_TIME, 4, "float NDefines::NFrontend::FADE_IN_DONE_TIME (menu intro: fade-in ends)")
 EU4CP_GAME_VAR(CCountryDataBase_pInstance, 8, "CCountryDataBase* CCountryDataBase::_pInstance")
+// Where CSupportIndependenceAction's constructor is inlined (autotest scenario only): its vtable.
+EU4CP_GAME_VAR(CSupportIndependenceAction_Vtable, 8, "CSupportIndependenceAction's vtable")
 EU4CP_GAME_VAR(pApplicationInstance, 8, "CApplication* pApplicationInstance (CApplication::AccessInstance returns it)")
 EU4CP_GAME_VAR(CCurrentGameState_pInstance,
                8,

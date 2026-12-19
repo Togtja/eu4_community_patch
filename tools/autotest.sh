@@ -91,7 +91,7 @@ fi
 D="$U/eu4cp"
 [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
 if [ "$COPY" = win ]; then
-  pgrep -f 'eu4\.exe' >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
+  pgrep -x eu4.exe >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
 elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 mkdir -p "$D"
 INI_EXISTED=1
@@ -113,7 +113,7 @@ restore() {
   # Without a file before the run, remove the one made for it: the next start writes the defaults again.
   if [ -n "$INI_EXISTED" ]; then cp "$INI_BACKUP" "$D/eu4cp.ini"; else rm -f "$D/eu4cp.ini"; fi
   rm -f "$INI_BACKUP"
-  rm -f "$D/autotest.ini"
+  rm -f "$D/autotest.ini" "${STARTED:-}"
 }
 trap restore EXIT
 
@@ -162,16 +162,24 @@ fi  # a multiplayer run starts from the menu; others continue the save (ui steps
 if [ "$COPY" = win ]; then
   wine_install_dll "$LIB"
   wine_screen_start
-  (cd "$GAME" && WINEDEBUG=-all exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
+  (cd "$GAME" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
 else
   (cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
     >/dev/null 2>&1 &
 fi
 GAME_PID=$!
+STARTED="$(mktemp)"  # crash reports newer than this are this run's
 END=$((SECONDS + TIMEOUT + 120))
 stop_game() { if [ "$COPY" = win ]; then wineserver -k 2>/dev/null || true; else kill "$GAME_PID"; fi; }
 while kill -0 "$GAME_PID" 2>/dev/null; do
   [ $SECONDS -lt $END ] || { echo "EU4 still running after the timeout; stopping it" >&2; stop_game; break; }
+  # The game crashed: its crash reporter waits for a click, so stop it (the report's stack trace goes in the output).
+  CRASH=$(find "$U/crashes" -mindepth 1 -maxdepth 1 -type d -newer "$STARTED" 2>/dev/null | head -1 || true)
+  if [ -n "$CRASH" ]; then
+    echo "EU4 crashed ($CRASH); stopping it" >&2
+    sed -n '/^Unhandled/p; /^Stack Trace/,/^$/p' "$CRASH/exception.txt" 2>/dev/null | head -14 >&2
+    sleep 3; stop_game; break
+  fi
   # The patch refused the request (written as an "error" result at start): nothing will end the game.
   if [ "$(head -1 "$D/autotest_result.txt" 2>/dev/null)" = error ]; then echo "the patch refused the test; stopping EU4" >&2; stop_game; break; fi
   sleep 2

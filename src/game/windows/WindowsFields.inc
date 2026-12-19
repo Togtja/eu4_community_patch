@@ -93,3 +93,14 @@ EU4CP_WINDOWS_FIELD(CGameStateSaveTask_RunSize, 0xfdc)
 
 // speed5_frame_interval: RenderFrameIfNeeded indexes the interval table with this (speed - 1).
 EU4CP_WINDOWS_FIELD(CGameState_GameSpeed, 0x1e08)
+
+// fix_support_independence_crash (OnDisable's supporters loop).
+EU4CP_WINDOWS_FIELD(CCountry_CachedData, 0x28c0)
+EU4CP_WINDOWS_FIELD(CCountry_CasusBellis, 0x23c8)
+EU4CP_WINDOWS_FIELD(CDependency_OnDisable_SubjectRefreshReturn, 0x134)
+
+// autotest scenario (support_annex): OnDisable's supporters loop and the inlined GetTag lookups.
+EU4CP_WINDOWS_FIELD(CCountry_IndependenceSupporters, 0x19a0)
+EU4CP_WINDOWS_FIELD(CCountryDataBase_Countries, 0x118)
+EU4CP_WINDOWS_FIELD(CCountryDataBase_TagBuckets, 0x148)
+EU4CP_WINDOWS_FIELD(CDiplomaticAction_Response, 0x34)

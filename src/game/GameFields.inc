@@ -108,12 +108,18 @@ EU4CP_GAME_FIELD(CCountry_DailyUpdateSerial_EstatesReturn,
 
 // autotest scenario (test only)
 EU4CP_GAME_FIELD(CCountryDataBase_Countries, "CCountry** CCountryDataBase: countries by tag index")
+EU4CP_GAME_FIELD(CDiplomaticAction_Response,
+                 "int CDiplomaticAction: the answer (2 accepted; CSupportIndependenceAction::ExecuteDerived)")
+// Where CCountryDataBase::GetTag is inlined (autotest scenario only): its hash table, 64 buckets of 0x18 bytes
+// ({CCountryTag* tags, int, int count}) by the sum of the tag's 3 letters upper-cased.
+EU4CP_GAME_FIELD(CCountryDataBase_TagBuckets, "CCountryDataBase: GetTag's 64 buckets")
 EU4CP_GAME_FIELD(
     CCountry_IndependenceSupporters,
     "list CCountry: countries supporting its independence (node: tag index at +4, next at +0x10; built by RefreshKnowledge)")
 
 // fix_support_independence_crash
 EU4CP_GAME_FIELD(CCountry_CachedData, "CCountryCachedData CCountry (CCountry::DailyUpdateSerial: CalcThreat)")
+EU4CP_GAME_FIELD(CCountry_CasusBellis, "CCountryCasusBellis* CCountry (what UpdateCasusBellis forwards to)")
 EU4CP_GAME_FIELD(
     CDependency_OnDisable_SubjectRefreshReturn,
     "code offset in CDependency::OnDisable(bool, bool) just after RefreshKnowledge of the subject inside the supporters loop")

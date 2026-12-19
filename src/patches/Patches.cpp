@@ -56,24 +56,24 @@ constexpr GameField kZipFields[] = {GameField::PhysfsIo_Opaque,
                                     GameField::ZipEntry_CompressedSize,
                                     GameField::ZipEntry_UncompressedSize};
 
-constexpr GameFn kDiplomacyNeeds[]      = {GameFn::CCountry_CheckDiplomacyChange, GameFn::CGregorianDate_GetDayOfMonth};
-constexpr GameVar kDiplomacyVars[]      = {GameVar::CCurrentGameState_pInstance};
-constexpr GameField kDiplomacyFields[]  = {GameField::CGameState_Date, GameField::CGameState_Loader};
-constexpr GameFn kDeadTagsNeeds[]       = {GameFn::CCountry_MonthlyUpdateSerial, GameFn::CGameState_MonthlyUpdate};
-constexpr GameField kDeadTagsFields[]   = {GameField::CGameState_Loader,
-                                           GameField::CCountry_NumOwnedProvinces,
-                                           GameField::CCountry_TagType,
-                                           GameField::CGameState_MonthlyUpdate_CountryReturn};
-constexpr GameFn kEstatesNeeds[]        = {GameFn::CCountry_UpdateEstates,
-                                           GameFn::CEstateType_IsValidForCountry,
-                                           GameFn::CCountry_HasEstate,
-                                           GameFn::CCountry_DailyUpdateSerial};
-constexpr GameField kEstatesFields[]    = {GameField::CGameState_Loader,
-                                           GameField::CCountry_Tag,
-                                           GameField::CCountry_DailyUpdateSerial_EstatesReturn};
+constexpr GameFn kDiplomacyNeeds[]     = {GameFn::CCountry_CheckDiplomacyChange, GameFn::CGregorianDate_GetDayOfMonth};
+constexpr GameVar kDiplomacyVars[]     = {GameVar::CCurrentGameState_pInstance};
+constexpr GameField kDiplomacyFields[] = {GameField::CGameState_Date, GameField::CGameState_Loader};
+constexpr GameFn kDeadTagsNeeds[]      = {GameFn::CCountry_MonthlyUpdateSerial, GameFn::CGameState_MonthlyUpdate};
+constexpr GameField kDeadTagsFields[]  = {GameField::CGameState_Loader,
+                                          GameField::CCountry_NumOwnedProvinces,
+                                          GameField::CCountry_TagType,
+                                          GameField::CGameState_MonthlyUpdate_CountryReturn};
+constexpr GameFn kEstatesNeeds[]       = {GameFn::CCountry_UpdateEstates,
+                                          GameFn::CEstateType_IsValidForCountry,
+                                          GameFn::CCountry_HasEstate,
+                                          GameFn::CCountry_DailyUpdateSerial};
+constexpr GameField kEstatesFields[]   = {GameField::CGameState_Loader,
+                                          GameField::CCountry_Tag,
+                                          GameField::CCountry_DailyUpdateSerial_EstatesReturn};
+// Also CCountry::UpdateCasusBellis, or what it forwards to where it is inlined: Install checks.
 constexpr GameFn kSupportFixNeeds[]     = {GameFn::CDependency_OnDisable,
                                            GameFn::CCountry_RefreshKnowledge,
-                                           GameFn::CCountry_UpdateCasusBellis,
                                            GameFn::CCountryCachedData_CalcDiploRelations};
 constexpr GameField kSupportFixFields[] = {GameField::CCountry_CachedData, GameField::CDependency_OnDisable_SubjectRefreshReturn};
 constexpr GameFn kTraditionNeeds[]      = {GameFn::CCountry_SetArmyTradition,

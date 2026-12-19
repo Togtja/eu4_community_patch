@@ -20,6 +20,7 @@
 //
 // A bug fix: on by default in single player; in multiplayer only with multiplayer = 1 (every player then has it).
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -38,6 +39,8 @@ OnDisableFn g_onDisable            = nullptr;
 RefreshFn g_refresh                = nullptr;
 UpdateCbFn g_updateCb              = nullptr;
 CalcFn g_calcDiplo                 = nullptr;
+UpdateCbFn g_updateCbInner         = nullptr; // where CCountry::UpdateCasusBellis is inlined: what it forwards to
+size_t g_casusBellis               = 0;
 const void* g_subjectRefreshReturn = nullptr;
 size_t g_cachedData                = 0;
 const session::Gate* g_gate        = nullptr;
@@ -59,7 +62,10 @@ void OnDisableDetour(void* dependency, bool a, bool b) {
     if (!subject)
         return;
     g_refresh(subject, kFileline);
-    g_updateCb(subject, true, nullptr);
+    if (g_updateCb)
+        g_updateCb(subject, true, nullptr);
+    else // as the inlined CCountry::UpdateCasusBellis
+        g_updateCbInner(*reinterpret_cast<void**>(static_cast<uint8_t*>(subject) + g_casusBellis), true, nullptr);
     g_calcDiplo(static_cast<uint8_t*>(subject) + g_cachedData);
     g_calls.fetch_add(1, std::memory_order_relaxed);
 }
@@ -87,10 +93,16 @@ bool Install(PatchContext& ctx) {
     const GameBinding& g = ctx.game;
     if (!ctx.gate)
         return false;
-    g_gate          = ctx.gate;
-    g_updateCb      = reinterpret_cast<UpdateCbFn>(g.Get(GameFn::CCountry_UpdateCasusBellis));
-    g_calcDiplo     = reinterpret_cast<CalcFn>(g.Get(GameFn::CCountryCachedData_CalcDiploRelations));
-    g_cachedData    = size_t(g.Offset(GameField::CCountry_CachedData));
+    g_gate       = ctx.gate;
+    g_updateCb   = reinterpret_cast<UpdateCbFn>(g.Get(GameFn::CCountry_UpdateCasusBellis));
+    g_calcDiplo  = reinterpret_cast<CalcFn>(g.Get(GameFn::CCountryCachedData_CalcDiploRelations));
+    g_cachedData = size_t(g.Offset(GameField::CCountry_CachedData));
+    if (!g_updateCb) {
+        g_updateCbInner = reinterpret_cast<UpdateCbFn>(g.Get(GameFn::CCountryCasusBellis_UpdateCasusBellis));
+        g_casusBellis   = size_t(std::max(g.Offset(GameField::CCountry_CasusBellis), 0));
+        if (!g_updateCbInner || g_casusBellis == 0)
+            return log::Error("fix_support_independence_crash: no casus belli update is bound"), false;
+    }
     const auto* ret = static_cast<const uint8_t*>(g.Get(GameFn::CDependency_OnDisable)) +
                       g.Offset(GameField::CDependency_OnDisable_SubjectRefreshReturn);
     if (!CallsAt(ret, g.Get(GameFn::CCountry_RefreshKnowledge))) {

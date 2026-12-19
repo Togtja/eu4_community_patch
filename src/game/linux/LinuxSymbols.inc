@@ -118,9 +118,13 @@ EU4CP_LINUX_FN(CSupportIndependenceAction_Ctor, "_ZN26CSupportIndependenceAction
 EU4CP_LINUX_FN(CSupportIndependenceAction_ExecuteDerived, "_ZNK26CSupportIndependenceAction14ExecuteDerivedEv")
 EU4CP_LINUX_FN(CCountry_Annex, "_ZN8CCountry5AnnexE11CCountryTagbbbbbb")
 EU4CP_LINUX_VAR(CCountryDataBase_pInstance, "_ZN16CCountryDataBase10_pInstanceE")
+// The constructor is out of line here: the scenario calls it.
+EU4CP_LINUX_NONE(CSupportIndependenceAction_Vtable)
 EU4CP_LINUX_FN(CDependency_OnDisable, "_ZN11CDependency9OnDisableEbb")
 EU4CP_LINUX_FN(CCountry_RefreshKnowledge, "_ZN8CCountry16RefreshKnowledgeEPKc")
 EU4CP_LINUX_FN(CCountry_UpdateCasusBellis, "_ZN8CCountry17UpdateCasusBellisEbPKc")
+// CCountry::UpdateCasusBellis is out of line here: the patch calls it.
+EU4CP_LINUX_NONE(CCountryCasusBellis_UpdateCasusBellis)
 EU4CP_LINUX_FN(CCountryCachedData_CalcDiploRelations, "_ZN18CCountryCachedData18CalcDiploRelationsEv")
 EU4CP_LINUX_FN(VFSMountBaseDir, "_Z15VFSMountBaseDirv")
 EU4CP_LINUX_FN(CAchievementsManager_SetValidated, "_ZN20CAchievementsManager12SetValidatedEb")

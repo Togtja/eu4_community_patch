@@ -141,4 +141,19 @@ EU4CP_WINDOWS_RVA(gGameSpeedRenderInterval, "F3 41 0F 59 B4 85 ?? ?? ?? ?? 48 8B
 EU4CP_WINDOWS_FN(SDL_PumpEvents, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 09 48 8B C8 FF 90 68 01 00 00")
 EU4CP_WINDOWS_FN(SDL_PeepEvents, "40 53 55 41 55 41 57 48 83 EC 68 8B 05 ?? ?? ?? ?? 45 8B E9")
 EU4CP_WINDOWS_FN(CGameState_RenderFrameIfNeeded, "48 8B C4 48 89 58 10 4C 89 40 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B0")
+// --- fix_support_independence_crash. CDependency::OnDisable(bool, bool): its supporters loop refreshes the supporter
+// ("relation.cpp:1247") and the subject (":1248") with CCountry::RefreshKnowledge, then updates both countries' casus
+// bellis (CCountryCasusBellis::UpdateCasusBellis on country+0x23c8, the forwarder inlined) and diplomatic relations
+// (CCountryCachedData::CalcDiploRelations on country+0x28c0); all four by those calls.
+EU4CP_WINDOWS_FN(CDependency_OnDisable, "48 89 5C 24 08 48 89 74 24 18 48 89 7C 24 20 88 54 24 10 55 41 54 41 55 41 56 41 57 48 8D AC 24 40 FF FF FF")
+EU4CP_WINDOWS_FN(CCountry_RefreshKnowledge, "48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 10 FE FF FF 48 81 EC F0 02 00 00 0F 29 B4 24 E0 02 00 00")
+EU4CP_WINDOWS_FN(CCountryCachedData_CalcDiploRelations, "48 89 5C 24 18 56 57 41 56 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 33 FF")
+EU4CP_WINDOWS_FN(CCountryCasusBellis_UpdateCasusBellis, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 40 49 8B F8")
+// --- autotest scenario (support_annex). The country database (OnDisable's start reads it, and +0x118, the countries);
+// CCountry::Annex (it passes the string "CCountry::Annex"); CSupportIndependenceAction::ExecuteDerived (slot 9 of the
+// vtable, it passes "SUPPORTINDEPENDENCEACCEPT"); the vtable from one of the inlined constructors (type 0x165).
+EU4CP_WINDOWS_VAR(CCountryDataBase_pInstance, "48 89 5C 24 08 48 89 74 24 18 48 89 7C 24 20 88 54 24 10 55 41 54 41 55 41 56 41 57 48 8D AC 24 40 FF FF FF 48 81 EC C0 01 00 00 45 0F B6 E0 44 0F B6 FA 4C 8B F1 4C 8B 15 ?? ?? ?? ?? 4D 8B 8A 18 01 00 00", 57, 61)
+EU4CP_WINDOWS_VAR(CSupportIndependenceAction_Vtable, "C7 44 24 38 65 01 00 00 4C 89 65 87 4C 89 65 8F 4C 8B 6F 08 4C 89 6D 97 89 5D 9F 89 5D A3 C7 45 A7 FF FF FF FF 33 F6 89 75 AB 66 C7 45 AF 01 00 89 75 B3 48 8D 05 ?? ?? ?? ??", 54, 58)
+EU4CP_WINDOWS_FN(CCountry_Annex, "48 89 5C 24 20 44 88 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 FE FF FF")
+EU4CP_WINDOWS_FN(CSupportIndependenceAction_ExecuteDerived, "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 98 48 81 EC 68 01 00 00 4C 8B E1 48 8B 1D ?? ?? ?? ?? 80 BB 66 1E 00 00 07")
 // clang-format on

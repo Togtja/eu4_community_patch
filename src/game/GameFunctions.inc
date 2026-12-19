@@ -140,6 +140,8 @@ EU4CP_GAME_FN(CCountry_CalculateModifier, "void CCountry::CalculateModifier(cons
 EU4CP_GAME_FN(CDependency_OnDisable, "void CDependency::OnDisable(bool, bool)")
 EU4CP_GAME_FN(CCountry_RefreshKnowledge, "void CCountry::RefreshKnowledge(const char*)")
 EU4CP_GAME_FN(CCountry_UpdateCasusBellis, "void CCountry::UpdateCasusBellis(bool, const char*)")
+// What CCountry::UpdateCasusBellis forwards to, on CCountry_CasusBellis (Windows inlines the forwarder).
+EU4CP_GAME_FN(CCountryCasusBellis_UpdateCasusBellis, "void CCountryCasusBellis::UpdateCasusBellis(bool, const char*)")
 EU4CP_GAME_FN(CCountryCachedData_CalcDiploRelations, "void CCountryCachedData::CalcDiploRelations()")
 // settings_menu
 EU4CP_GAME_FN(VFSMountBaseDir, "void VFSMountBaseDir()")
