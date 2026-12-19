@@ -95,7 +95,8 @@ constexpr GameField kMusicFields[]      = {GameField::SMusicDesc_Path,
                                            GameField::SMusicDesc_ResultBegin,
                                            GameField::SMusicDesc_ResultEnd};
 
-constexpr GameFn kTriggerNeeds[] = {GameFn::CTriggerDataBase_OptimizeTriggers, GameFn::CTriggerOptimizer_GetProfileGuidedRank};
+// Also CTriggerDataBase::OptimizeTriggers, or InitGame where that is inlined: trigger_ranks::Install checks.
+constexpr GameFn kTriggerNeeds[]     = {GameFn::CTriggerOptimizer_GetProfileGuidedRank};
 constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::CTrigger_ChildCount,
                                         GameField::CTrigger_Token,
@@ -344,15 +345,16 @@ const PatchDef kPatches[] = {
     },
     {
         // From EU4Perf (neonbones52): startup_triggers.
-        .key         = "trigger_ranks",
-        .topic       = "startup",
-        .description = "Sort the game's trigger checks faster while loading; same order",
-        .cls         = PatchClass::Local,
-        .defaultOn   = true,
-        .needs       = kTriggerNeeds,
-        .needsFields = kTriggerFields,
-        .install     = trigger_ranks::Install,
-        .report      = trigger_ranks::Report,
+        .key            = "trigger_ranks",
+        .topic          = "startup",
+        .description    = "Sort the game's trigger checks faster while loading; same order",
+        .cls            = PatchClass::Local,
+        .defaultOn      = true,
+        .needs          = kTriggerNeeds,
+        .needsFields    = kTriggerFields,
+        .declareOptions = trigger_ranks::DeclareOptions,
+        .install        = trigger_ranks::Install,
+        .report         = trigger_ranks::Report,
     },
     {
         // Idea from EU4 Performance Accelerator (nsYW) and EU4Perf (neonbones52); code written for the Linux build.

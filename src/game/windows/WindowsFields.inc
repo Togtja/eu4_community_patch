@@ -54,3 +54,22 @@ EU4CP_WINDOWS_FIELD(CApplication_QuitNextUpdate, 0x83)
 // session tracking. CInGameIdler::OnAltF4 (idler vtable slot +0x10) tests this flag, then disconnects the session with
 // 3000, as Linux's tests +0x1B19.
 EU4CP_WINDOWS_FIELD(CInGameIdler_Multiplayer, 0x19e1)
+
+// trigger_ranks (MSVC containers). CTrigger: children +0x08, count +0x14, _nToken +0x50 (the node constructor).
+// STriggerNode (0x48): _Token +0, _Children unordered_set +0x08 (max load, sentinel +0x10, size +0x18, buckets +0x20,
+// mask +0x38); a set node holds the unique_ptr at +0x10. CTriggerOptimizer (0x90, GetInstance): _Profile +0x48
+// (sentinel +0x50, size +0x58); a profile node holds the key at +0x10, the rank at +0x58 (GetProfileGuidedRank).
+EU4CP_WINDOWS_FIELD(CTrigger_Children, 0x08)
+EU4CP_WINDOWS_FIELD(CTrigger_ChildCount, 0x14)
+EU4CP_WINDOWS_FIELD(CTrigger_Token, 0x50)
+EU4CP_WINDOWS_FIELD(STriggerNode_Token, 0x00)
+EU4CP_WINDOWS_FIELD(STriggerNode_ChildSet, 0x00) // ChildSetDestruct is ~STriggerNode here: it takes the node
+EU4CP_WINDOWS_FIELD(STriggerNode_ChildListHead, 0x10)
+EU4CP_WINDOWS_FIELD(STriggerNode_Size, 0x48)
+EU4CP_WINDOWS_FIELD(TriggerSetNode_Child, 0x10)
+EU4CP_WINDOWS_FIELD(TriggerOptimizer_Profile, 0x48)
+EU4CP_WINDOWS_FIELD(TriggerOptimizer_ProfileListHead, 0x50)
+EU4CP_WINDOWS_FIELD(TriggerOptimizer_ProfileCount, 0x58)
+EU4CP_WINDOWS_FIELD(TriggerOptimizer_Size, 0x90)
+EU4CP_WINDOWS_FIELD(TriggerProfileNode_Key, 0x10)
+EU4CP_WINDOWS_FIELD(TriggerProfileNode_Rank, 0x58)

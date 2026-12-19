@@ -50,6 +50,7 @@ EU4CP_LINUX_FN(NAssetFactoryAudio_LoadAssetsAudio,
                "_ZN18NAssetFactoryAudio15LoadAssetsAudioEP17AudioContextAUDIObPKcS3_RK6CArrayI7CStringES3_")
 
 EU4CP_LINUX_FN(CTriggerDataBase_OptimizeTriggers, "_ZN16CTriggerDataBase16OptimizeTriggersEv")
+EU4CP_LINUX_FN(CEU4Application_InitGame, "_ZN15CEU4Application8InitGameEv")
 EU4CP_LINUX_FN(CTriggerOptimizer_GetProfileGuidedRank, "_ZNK17CTriggerOptimizer20GetProfileGuidedRankEPK8CTrigger")
 EU4CP_LINUX_FN(CTriggerOptimizer_Construct, "_ZN17CTriggerOptimizerC2Ev")
 EU4CP_LINUX_FN(STriggerNode_FromTrigger, "_ZN17CTriggerOptimizer12STriggerNodeC2EPK8CTrigger")
@@ -61,6 +62,8 @@ EU4CP_LINUX_FN(TriggerProfile_Subscript,
                "_ZNSt8__detail9_Map_baseIN17CTriggerOptimizer12STriggerNodeESt4pairIKS2_mESaIS5_ENS_10_Select1stENS2_"
                "22STriggerTreeComparatorENS2_18STriggerTreeHasherENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_"
                "rehash_policyENS_17_Hashtable_traitsILb1ELb0ELb1EEELb1EEixERS4_")
+// Windows only: its self-test inserts by copy there; operator[] above here.
+EU4CP_LINUX_NONE(TriggerProfile_TryEmplace)
 
 EU4CP_LINUX_FN(NDefines_LoadDefines, "_ZN8NDefines11LoadDefinesEPKcb")
 EU4CP_LINUX_VAR(NFrontend_TIME_FROZEN, "_ZN8NDefines9NFrontend11TIME_FROZENE")

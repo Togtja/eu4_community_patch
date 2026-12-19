@@ -54,13 +54,18 @@ EU4CP_GAME_FN(NAssetFactoryAudio_LoadAssetsAudio,
               "void NAssetFactoryAudio::LoadAssetsAudio(AudioContextAUDIO*, bool, const char*, const char*, const "
               "CArray<CString>&, const char*)")
 
-// Trigger optimisation (start-up, InitGame)
+// Trigger optimisation (start-up, InitGame). On Windows OptimizeTriggers is inlined into InitGame.
 EU4CP_GAME_FN(CTriggerDataBase_OptimizeTriggers, "void CTriggerDataBase::OptimizeTriggers()")
+EU4CP_GAME_FN(CEU4Application_InitGame, "void CEU4Application::InitGame()")
 EU4CP_GAME_FN(CTriggerOptimizer_GetProfileGuidedRank, "uint64 CTriggerOptimizer::GetProfileGuidedRank(const CTrigger*) const")
 EU4CP_GAME_FN(CTriggerOptimizer_Construct, "CTriggerOptimizer::CTriggerOptimizer() (self-test only)")
 EU4CP_GAME_FN(STriggerNode_FromTrigger, "STriggerNode::STriggerNode(const CTrigger*) (self-test only)")
+// Called with node + STriggerNode_ChildSet: Linux binds the set's destructor, Windows ~STriggerNode (the field is 0).
 EU4CP_GAME_FN(STriggerNode_ChildSetDestruct, "~unordered_set<unique_ptr<STriggerNode>>() (self-test only)")
 EU4CP_GAME_FN(TriggerProfile_Subscript, "unordered_map<STriggerNode, uint64>::operator[](STriggerNode&&) (self-test only)")
+EU4CP_GAME_FN(TriggerProfile_TryEmplace,
+              "pair<iterator, bool> unordered_map<STriggerNode, uint64>::try_emplace(const STriggerNode&) (Windows "
+              "self-test only)")
 
 EU4CP_GAME_FN(NDefines_LoadDefines, "void NDefines::LoadDefines(const char* file, bool)")
 

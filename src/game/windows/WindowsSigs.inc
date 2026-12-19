@@ -95,4 +95,14 @@ EU4CP_WINDOWS_FN(CGameSpeed_IsActuallyPaused, "40 53 48 83 EC 20 80 79 48 00 48 
 // movb $1, 0x83(app)): CCurrentGameState::_pInstance, then pApplicationInstance.
 EU4CP_WINDOWS_VAR(CCurrentGameState_pInstance, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 00 1E 00 00 48 8B 01 FF 90 80 00 00 00 80 78 54 00 75 14 80 78 55 00 75 0E 48 8B 05 ?? ?? ?? ?? C6 80 83 00 00 00 01", 7, 11)
 EU4CP_WINDOWS_VAR(pApplicationInstance, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 00 1E 00 00 48 8B 01 FF 90 80 00 00 00 80 78 54 00 75 14 80 78 55 00 75 0E 48 8B 05 ?? ?? ?? ?? C6 80 83 00 00 00 01", 42, 46)
+// --- trigger_ranks: from the STriggerNode(const CTrigger*) constructor's shape and EU4Perf's startup_triggers notes.
+// InitGame: uses "Used RAM Map before Loading Databases" and "CREATING_CHKSUM"; OptimizeTriggers is inlined in it (the
+// two rank loops after CTriggerOptimizer::GetInstance, 0x140b99b30).
+EU4CP_WINDOWS_FN(CEU4Application_InitGame, "48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 30 E3 FF FF")
+EU4CP_WINDOWS_FN(CTriggerOptimizer_GetProfileGuidedRank, "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC 80 00 00 00 48 8B F1 48 8D 4C 24 30")
+EU4CP_WINDOWS_FN(STriggerNode_FromTrigger, "48 89 4C 24 08 53 55 56 57 41 56 48 83 EC 30 48 8B DA 4C 8B F1 8B 42 50")
+// ~STriggerNode: the children set's buckets (+0x20), its nodes, its sentinel (+0x10).
+EU4CP_WINDOWS_FN(STriggerNode_ChildSetDestruct, "40 53 48 83 EC 20 48 8B D9 48 83 C1 20 E8 ?? ?? ?? ?? 48 8B 53 10")
+// ReadProfile's insert: (map, pair<iterator, bool>* out, const STriggerNode& key); copies the key into a 0x60 node.
+EU4CP_WINDOWS_FN(TriggerProfile_TryEmplace, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 40 49 8B D8 48 8B F2 48 8B E9 4D 8B 58 10")
 // clang-format on

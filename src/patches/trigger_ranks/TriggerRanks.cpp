@@ -20,8 +20,16 @@
 // The patch returns exactly that without building trees: the childless profile keys are read once per profile into a
 // token -> rank table (inside OptimizeTriggers only, on its thread; freed when it returns).
 //
+// Windows (MSVC) is different: there STriggerNode's == compares the children sets deeply (0x140b9b1b0: same token,
+// as many children, each child of one found by the same == among the other's), so trees with children are found too.
+// There the patch numbers each distinct tree, as EU4Perf does: the number of (token, its children's numbers, sorted
+// and without repeats - the children set drops == duplicates). Two trees have the same number exactly when the game's
+// == holds, and equal trees hash alike, so the game finds the entry with the trigger's number. The numbers of
+// CTriggers are kept by address for one InitGame (OptimizeTriggers is inlined there): triggers are not changed or
+// freed between its rank calls.
+//
 // Self-test (EU4CP_SELFTEST=triggers): before main(), builds random trigger trees (repeated tokens and subtrees,
-// repeated and reordered children), fills a real CTriggerOptimizer's _Profile through the game's own operator[]
+// repeated and reordered children), fills a real CTriggerOptimizer's _Profile through the game's own insert
 // with a third of them, and compares the game's GetProfileGuidedRank with this patch's for every tree.
 
 #include <algorithm>
@@ -58,28 +66,108 @@ T At(const void* p, int32_t off) {
     return *reinterpret_cast<const T*>(static_cast<const uint8_t*>(p) + off);
 }
 
-// One OptimizeTriggers call's table: token -> rank of the profile's keys without children.
+// The game's STriggerNode == compares children deeply (MSVC) or only by object (libstdc++): see the header.
+#ifdef _WIN32
+constexpr bool kDeepEquality = true;
+#else
+constexpr bool kDeepEquality = false;
+#endif
+
+// Calls f on each node of a list whose head field is at p (see GameFields.inc: the two libraries' lists).
+template<class F>
+void ForEachListNode(const void* p, F f) {
+    if constexpr (kDeepEquality) {
+        const void* sentinel = At<const void*>(p, 0);
+        for (const void* ln = At<const void*>(sentinel, 0); ln != sentinel; ln = At<const void*>(ln, 0))
+            f(ln);
+    }
+    else {
+        for (const void* ln = At<const void*>(p, 0); ln; ln = At<const void*>(ln, 0))
+            f(ln);
+    }
+}
+
+struct IdsHash {
+    size_t operator()(const std::vector<int32_t>& v) const {
+        uint64_t h = 0xcbf29ce484222325ull;
+        for (const int32_t x : v)
+            h = (h ^ uint32_t(x)) * 0x100000001b3ull;
+        return size_t(h);
+    }
+};
+
+// One OptimizeTriggers (or InitGame) call's tables.
 struct Session {
-    std::unordered_map<int32_t, uint64_t> leafRank;
+    std::unordered_map<int32_t, uint64_t> leafRank;                     // libstdc++: token -> rank of the keys without children
+    std::unordered_map<int32_t, uint64_t> rankByNumber;                 // MSVC: tree number -> rank
+    std::unordered_map<std::vector<int32_t>, int32_t, IdsHash> numbers; // (token, children's numbers) -> number
+    std::unordered_map<const void*, int32_t> triggerNumber;
     const void* profileOf = nullptr;
     uint64_t profileSize  = 0;
 
+    int32_t Intern(int32_t token, std::vector<int32_t>& kids) { // kids sorted
+        kids.insert(kids.begin(), token);
+        return numbers.emplace(std::move(kids), int32_t(numbers.size())).first->second;
+    }
+
+    int32_t TriggerNumber(const void* trigger) {
+        if (const auto it = triggerNumber.find(trigger); it != triggerNumber.end())
+            return it->second;
+        const int32_t n           = At<int32_t>(trigger, O.trCount);
+        const void* const* childs = At<const void* const*>(trigger, O.trChildren);
+        std::vector<int32_t> kids;
+        kids.reserve(size_t(std::max(n, 0)));
+        for (int32_t i = 0; i < n; ++i)
+            kids.push_back(TriggerNumber(childs[i]));
+        std::ranges::sort(kids);
+        const auto repeats = std::ranges::unique(kids); // the set keeps one of == children
+        kids.erase(repeats.begin(), repeats.end());
+        const int32_t number = Intern(At<int32_t>(trigger, O.trToken), kids);
+        triggerNumber.emplace(trigger, number);
+        return number;
+    }
+
+    // -1: no trigger's tree can be == to it (a child repeated, which no children set holds).
+    int32_t KeyNumber(const void* node) {
+        std::vector<int32_t> kids;
+        bool never = false;
+        ForEachListNode(static_cast<const uint8_t*>(node) + O.ndChildHead, [&](const void* ln) {
+            const int32_t k = KeyNumber(At<const void*>(ln, O.setChild));
+            never |= k < 0;
+            kids.push_back(k);
+        });
+        std::ranges::sort(kids);
+        if (never || std::ranges::adjacent_find(kids) != kids.end())
+            return -1;
+        return Intern(At<int32_t>(node, O.ndToken), kids);
+    }
+
     void LoadProfile(const void* optimizer) {
         leafRank.clear();
-        for (const void* ln = At<const void*>(optimizer, O.optHead); ln; ln = At<const void*>(ln, 0)) {
-            const uint8_t* key = static_cast<const uint8_t*>(ln) + O.pnKey;
-            if (At<const void*>(key, O.ndChildHead) == nullptr) // a key with children can never be found (header)
-                leafRank.emplace(At<int32_t>(key, O.ndToken), At<uint64_t>(ln, O.pnRank));
-        }
+        rankByNumber.clear();
+        ForEachListNode(static_cast<const uint8_t*>(optimizer) + O.optHead, [&](const void* ln) {
+            const uint8_t* key  = static_cast<const uint8_t*>(ln) + O.pnKey;
+            const uint64_t rank = At<uint64_t>(ln, O.pnRank);
+            if constexpr (kDeepEquality) {
+                if (const int32_t number = KeyNumber(key); number >= 0)
+                    rankByNumber.emplace(number, rank);
+            }
+            else if (At<const void*>(key, O.ndChildHead) == nullptr) // a key with children can never be found
+                leafRank.emplace(At<int32_t>(key, O.ndToken), rank);
+        });
         profileOf   = optimizer;
         profileSize = At<uint64_t>(optimizer, O.optCount);
     }
 
     uint64_t Rank(const void* optimizer, const void* trigger) {
-        if (At<int32_t>(trigger, O.trCount) != 0)
+        if (!kDeepEquality && At<int32_t>(trigger, O.trCount) != 0)
             return 0; // its tree has children: never equal to a profile key
         if (optimizer != profileOf || At<uint64_t>(optimizer, O.optCount) != profileSize)
             LoadProfile(optimizer);
+        if constexpr (kDeepEquality) {
+            const auto it = rankByNumber.find(TriggerNumber(trigger));
+            return it == rankByNumber.end() ? 0 : it->second;
+        }
         const auto it = leafRank.find(At<int32_t>(trigger, O.trToken));
         return it == leafRank.end() ? 0 : it->second;
     }
@@ -93,7 +181,10 @@ thread_local Session* t_session = nullptr;
 #endif
 
 uint64_t g_calls = 0, g_ranked = 0, g_profileEntries = 0;
-double g_optimizeMs = 0;
+bool g_verify           = false; // [trigger_ranks] verify = 1: the game's own lookup too, compared
+uint64_t g_differ       = 0;
+double g_optimizeMs     = 0;
+const char* g_scopeName = "CTriggerDataBase::OptimizeTriggers"; // the call the session lives for
 
 uint64_t RankDetour(const void* optimizer, const void* trigger) {
     Session* s = t_session;
@@ -103,6 +194,12 @@ uint64_t RankDetour(const void* optimizer, const void* trigger) {
     const uint64_t r = s->Rank(optimizer, trigger);
     if (r)
         ++g_ranked;
+    if (g_verify) {
+        const uint64_t game = g_rank(optimizer, trigger);
+        if (game != r && g_differ++ < 5)
+            log::Error("trigger_ranks: verify: trigger {}: game rank {}, ours {}", trigger, game, r);
+        return game;
+    }
     return r;
 }
 
@@ -129,18 +226,23 @@ struct FakeTrigger {
 };
 
 bool RunSelfTest(const GameBinding& g) {
-    using CtorFn             = void (*)(void*);
-    using NodeFn             = void (*)(void* node, const void* trigger);
-    using SetDtorFn          = void (*)(void* set);
-    using SubscriptFn        = uint64_t* (*)(void* map, void* node);
-    const auto optCtor       = reinterpret_cast<CtorFn>(g.Get(GameFn::CTriggerOptimizer_Construct));
-    const auto nodeCtor      = reinterpret_cast<NodeFn>(g.Get(GameFn::STriggerNode_FromTrigger));
-    const auto setDtor       = reinterpret_cast<SetDtorFn>(g.Get(GameFn::STriggerNode_ChildSetDestruct));
-    const auto subscript     = reinterpret_cast<SubscriptFn>(g.Get(GameFn::TriggerProfile_Subscript));
-    const int32_t optSize    = g.Offset(GameField::TriggerOptimizer_Size),
-                  optProfile = g.Offset(GameField::TriggerOptimizer_Profile);
+    using CtorFn                           = void (*)(void*);
+    using NodeFn                           = void (*)(void* node, const void* trigger);
+    using SetDtorFn                        = void (*)(void* set);
+    using SubscriptFn                      = uint64_t* (*)(void* map, void* node);
+    using TryEmplaceFn                     = void** (*)(void* map, void* out, const void* node); // out: pair<iterator, bool>
+    using NewFn                            = void* (*)(size_t);
+    const auto optCtor                     = reinterpret_cast<CtorFn>(g.Get(GameFn::CTriggerOptimizer_Construct));
+    const auto nodeCtor                    = reinterpret_cast<NodeFn>(g.Get(GameFn::STriggerNode_FromTrigger));
+    const auto setDtor                     = reinterpret_cast<SetDtorFn>(g.Get(GameFn::STriggerNode_ChildSetDestruct));
+    const auto subscript                   = reinterpret_cast<SubscriptFn>(g.Get(GameFn::TriggerProfile_Subscript));
+    [[maybe_unused]] const auto tryEmplace = reinterpret_cast<TryEmplaceFn>(g.Get(GameFn::TriggerProfile_TryEmplace));
+    [[maybe_unused]] const auto gameNew    = reinterpret_cast<NewFn>(g.Get(GameFn::Game_OperatorNewArray));
+    const int32_t optSize                  = g.Offset(GameField::TriggerOptimizer_Size),
+                  optProfile               = g.Offset(GameField::TriggerOptimizer_Profile);
     const int32_t nodeSize = g.Offset(GameField::STriggerNode_Size), nodeSet = g.Offset(GameField::STriggerNode_ChildSet);
-    if (!optCtor || !nodeCtor || !setDtor || !subscript || optSize <= 0 || optProfile < 0 || nodeSize <= 0 || nodeSet < 0)
+    const bool canFill = kDeepEquality ? tryEmplace && gameNew : optCtor && subscript;
+    if (!canFill || !nodeCtor || !setDtor || optSize <= 0 || optProfile < 0 || nodeSize <= 0 || nodeSet < 0)
         return log::Error("trigger_ranks self-test: a game function or field is missing"), false;
     const int32_t triggerSize = std::max({O.trChildren + 8, O.trCount + 4, O.trToken + 4, 0x60});
 
@@ -194,14 +296,42 @@ bool RunSelfTest(const GameBinding& g) {
     }
 
     // A real optimizer; a third of the trees in its profile, through the game's own operator[].
-    auto optMem = std::make_unique<uint64_t[]>(size_t(optSize + 7) / 8); // leaked state inside is freed with it
-    void* opt   = optMem.get();
-    optCtor(opt);
+    auto optMem      = std::make_unique<uint64_t[]>(size_t(optSize + 7) / 8); // leaked state inside is freed with it
+    void* opt        = optMem.get();
+    uint8_t* profile = static_cast<uint8_t*>(opt) + optProfile;
+    if constexpr (kDeepEquality) {
+        // The constructor is inlined in CTriggerOptimizer::GetInstance: an empty _Profile as it builds one, with the
+        // game's operator new (the inserts grow it with that): max load 1.0, a self-linked sentinel node (0x60, a
+        // profile node's size), 16 bucket slots pointing at it, mask 7, 8 buckets.
+        const float maxLoad = 1.0f;
+        std::memcpy(profile, &maxLoad, sizeof maxLoad);
+        void** sentinel = static_cast<void**>(gameNew(0x60));
+        sentinel[0] = sentinel[1] = sentinel;
+        void** buckets            = static_cast<void**>(gameNew(16 * sizeof(void*)));
+        std::fill(buckets, buckets + 16, static_cast<void*>(sentinel));
+        void* const fields[] = {sentinel,
+                                nullptr,
+                                buckets,
+                                buckets + 16,
+                                buckets + 16,
+                                reinterpret_cast<void*>(uintptr_t(7)),
+                                reinterpret_cast<void*>(uintptr_t(8))};
+        std::memcpy(profile + 8, fields, sizeof fields);
+    }
+    else
+        optCtor(opt);
     auto node = std::make_unique<uint64_t[]>(size_t(nodeSize + 7) / 8);
     for (size_t i = 0; i < all.size(); i += 3) {
         nodeCtor(node.get(), all[i]);
-        *subscript(static_cast<uint8_t*>(opt) + optProfile, node.get()) = 1 + rng() % 1000000000;
-        setDtor(reinterpret_cast<uint8_t*>(node.get()) + nodeSet); // the moved-from node's set, as ReadProfile does
+        const uint64_t rank = 1 + rng() % 1000000000;
+        if constexpr (kDeepEquality) {
+            void* out[2] = {};
+            tryEmplace(profile, out, node.get()); // copies the key
+            std::memcpy(static_cast<uint8_t*>(out[0]) + O.pnRank, &rank, sizeof rank);
+        }
+        else
+            *subscript(profile, node.get()) = rank;
+        setDtor(reinterpret_cast<uint8_t*>(node.get()) + nodeSet); // the node's set, as ReadProfile does
     }
 
     using Clock = std::chrono::steady_clock;
@@ -248,12 +378,22 @@ bool SelfTestRequested() {
 
 } // namespace
 
+void DeclareOptions(Config& config) {
+    config.Declare("trigger_ranks",
+                   "verify",
+                   "0",
+                   "1 = also run the game's own lookup for every trigger and compare in eu4cp.log (slower; for testing)");
+}
+
 void Report() {
-    log::Info("trigger_ranks: {} ranks looked up, {} found in the profile ({} entries); OptimizeTriggers took {:.0f} ms",
+    log::Info("trigger_ranks: {} ranks looked up, {} found in the profile ({} entries); {} took {:.0f} ms",
               g_calls,
               g_ranked,
               g_profileEntries,
+              g_scopeName,
               g_optimizeMs);
+    if (g_verify)
+        log::Info("trigger_ranks: verify: {} of {} ranks differ from the game's", g_differ, g_calls);
 }
 
 bool Install(PatchContext& ctx) {
@@ -269,13 +409,21 @@ bool Install(PatchContext& ctx) {
                      g.Offset(GameField::TriggerProfileNode_Key),
                      g.Offset(GameField::TriggerProfileNode_Rank)};
     g_rank        = reinterpret_cast<RankFn>(g.Get(GameFn::CTriggerOptimizer_GetProfileGuidedRank));
-    g_optimize    = reinterpret_cast<OptimizeFn>(g.Get(GameFn::CTriggerDataBase_OptimizeTriggers));
+    // The session lives for the call the rank calls are made in: OptimizeTriggers, or InitGame where it is inlined.
+    g_optimize = reinterpret_cast<OptimizeFn>(g.Get(GameFn::CTriggerDataBase_OptimizeTriggers));
+    if (!g_optimize) {
+        g_scopeName = "CEU4Application::InitGame";
+        g_optimize  = reinterpret_cast<OptimizeFn>(g.Get(GameFn::CEU4Application_InitGame));
+    }
+    if (!g_optimize)
+        return log::Error("trigger_ranks: neither OptimizeTriggers nor InitGame is bound"), false;
 
+    g_verify = ctx.config.GetBool("trigger_ranks", "verify");
     if (SelfTestRequested() && !RunSelfTest(g))
         return false; // before the hooks: g_rank is the game's own
 
     ctx.hooks.Add(reinterpret_cast<void*>(g_rank), &RankDetour, &g_rank, "CTriggerOptimizer::GetProfileGuidedRank");
-    ctx.hooks.Add(reinterpret_cast<void*>(g_optimize), &OptimizeDetour, &g_optimize, "CTriggerDataBase::OptimizeTriggers");
+    ctx.hooks.Add(reinterpret_cast<void*>(g_optimize), &OptimizeDetour, &g_optimize, g_scopeName);
     return ctx.hooks.Ok();
 }
 

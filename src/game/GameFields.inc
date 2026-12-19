@@ -45,8 +45,8 @@ EU4CP_GAME_FIELD(SMusicDesc_ResultEnd, "one past the last byte AudioMusicOpen wr
 
 // Triggers. CTrigger: children array, their count, token. STriggerNode: token, then an unordered_set of
 // unique_ptr<STriggerNode> children. CTriggerOptimizer: _Profile, an unordered_map<STriggerNode, uint64>.
-// The containers are walked as libstdc++ lays them out (singly linked node list from a head pointer, null-ended);
-// a Windows (MSVC) port needs its own walk.
+// The list head fields: libstdc++ a singly linked list from the head pointer, null-ended; MSVC a circular list
+// through the sentinel node the field points to.
 EU4CP_GAME_FIELD(CTrigger_Children, "CTrigger** CTrigger::children")
 EU4CP_GAME_FIELD(CTrigger_ChildCount, "int CTrigger::child count")
 EU4CP_GAME_FIELD(CTrigger_Token, "int CTrigger::_nToken (STriggerNode's token)")
