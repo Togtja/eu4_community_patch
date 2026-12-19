@@ -24,6 +24,7 @@
 
 #include "core/Log.h"
 #include "patches/Patches.h"
+#include "platform/Platform.h"
 
 namespace eu4cp::frame_interval {
 namespace {
@@ -104,7 +105,13 @@ bool Install(PatchContext& ctx) {
         log::Warn("speed5_frame_interval: seconds = {} out of range 0.02..1.0; using 0.25", seconds);
         seconds = 0.25;
     }
-    table[kSpeed5] = float(seconds);
+    const float value = float(seconds);
+#ifdef _WIN32 // in .rdata there: written the way code is (its protection restored afterwards)
+    if (!platform::PatchCode(&table[kSpeed5], &value, sizeof value))
+        return log::Error("speed5_frame_interval: the table could not be written"), false;
+#else // plain .data (PatchCode would leave its page read-only)
+    table[kSpeed5] = value;
+#endif
     log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, table[kSpeed5]);
     if (ctx.config.GetBool("speed5_frame_interval", "input_draw")) {
         const auto& g = ctx.game;

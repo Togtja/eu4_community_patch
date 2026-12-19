@@ -18,7 +18,8 @@ namespace {
 // disp < 0: the function starts where the pattern matches. Otherwise the pattern holds a call (or jmp) whose
 // rel32 is at +disp and whose next instruction is at +end; the function is its target.
 // A function (fn) or a variable (var; fn is Count then). disp >= 0: the address is the target of the rel32 at +disp,
-// relative to the next instruction at +end (a call's target, a rip-relative operand's address).
+// relative to the next instruction at +end (a call's target, a rip-relative operand's address); end < 0: the 32-bit
+// value at +disp is an offset from the image base (an operand such as [r13 + rax*4 + table] with r13 the base).
 struct WindowsRow {
     GameFn fn;
     GameVar var;
@@ -30,7 +31,9 @@ constexpr WindowsRow kRows[] = {
 #define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, GameVar::Count, pattern, -1, 0},
 #define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, GameVar::Count, pattern, disp, end},
 #define EU4CP_WINDOWS_VAR(id, pattern, disp, end) {GameFn::Count, GameVar::id, pattern, disp, end},
+#define EU4CP_WINDOWS_RVA(id, pattern, disp) {GameFn::Count, GameVar::id, pattern, disp, -1},
 #include "game/windows/WindowsSigs.inc"
+#undef EU4CP_WINDOWS_RVA
 #undef EU4CP_WINDOWS_VAR
 #undef EU4CP_WINDOWS_CALL
 #undef EU4CP_WINDOWS_FN
@@ -148,7 +151,12 @@ size_t ResolveBinding(GameBinding& binding) {
             continue;
         }
         const uint8_t* at = hits[0];
-        if (f.disp >= 0) {
+        if (f.disp >= 0 && f.end < 0) {
+            uint32_t rva = 0;
+            std::memcpy(&rva, at + f.disp, sizeof rva);
+            at = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr)) + rva;
+        }
+        else if (f.disp >= 0) {
             int32_t rel = 0;
             std::memcpy(&rel, at + f.disp, sizeof rel);
             at += f.end + rel;

@@ -139,7 +139,7 @@ def containing(data, secs, rva, table=None):
     return primary(data, secs, begin, unwind), end
 
 
-ROW = re.compile(r'^EU4CP_WINDOWS_(FN|CALL|VAR)\((\w+),\s*"([^"]*)"(?:,\s*(\d+),\s*(\d+))?\)')
+ROW = re.compile(r'^EU4CP_WINDOWS_(FN|CALL|VAR|RVA)\((\w+),\s*"([^"]*)"(?:,\s*(\d+)(?:,\s*(\d+))?)?\)')
 
 
 def main():
@@ -196,7 +196,12 @@ def main():
                 print(f"BAD  {name}: {len(hits)} matches")
                 bad += 1
                 continue
-            rva = hits[0] if kind == "FN" else rel32(data, secs, hits[0], int(disp), int(end))
+            if kind == "FN":
+                rva = hits[0]
+            elif kind == "RVA":
+                rva = struct.unpack_from("<I", data, file_offset(secs, hits[0]) + int(disp))[0]
+            else:
+                rva = rel32(data, secs, hits[0], int(disp), int(end))
             print(f"ok   {name:48} {BASE + rva:#x}")
         sys.exit(1 if bad else 0)
     hits = find(data, secs, a.pattern)

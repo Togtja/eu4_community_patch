@@ -90,3 +90,6 @@ EU4CP_WINDOWS_FIELD(CFile_vSeekStart, 0x60)
 EU4CP_WINDOWS_FIELD(CFile_vGetSize, 0x88)
 EU4CP_WINDOWS_FIELD(CZipArchive_File, 0x00)
 EU4CP_WINDOWS_FIELD(CGameStateSaveTask_RunSize, 0xfdc)
+
+// speed5_frame_interval: RenderFrameIfNeeded indexes the interval table with this (speed - 1).
+EU4CP_WINDOWS_FIELD(CGameState_GameSpeed, 0x1e08)

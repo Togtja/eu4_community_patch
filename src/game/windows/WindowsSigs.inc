@@ -6,6 +6,7 @@
 //   EU4CP_WINDOWS_CALL(id, pattern, disp, end): the target of the call whose rel32 is at +disp, the next instruction
 //   at +end.
 //   EU4CP_WINDOWS_VAR(id, pattern, disp, end): a variable, the address of a rip-relative operand, worked out the same way.
+//   EU4CP_WINDOWS_RVA(id, pattern, disp): a variable whose operand at +disp is an offset from the image base.
 
 // --- zip_libdeflate: PhysFS 3.0.1's ZIP archiver ---
 // ZIP_read: EU4Perf's Physfs_ZipRead; also slot 0x10 of the ZIP Io template (Bellows' zip_io_read_slot).
@@ -131,4 +132,13 @@ EU4CP_WINDOWS_FN(NDefines_LoadDefines, "88 54 24 10 48 89 4C 24 08 B8 38 5E 02 0
 EU4CP_WINDOWS_VAR(NFrontend_TIME_FROZEN, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 88 6D 01 00", 3, 7)
 EU4CP_WINDOWS_VAR(NFrontend_GUI_START_MOVE_TIME, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 E8 6D 01 00", 3, 7)
 EU4CP_WINDOWS_VAR(NFrontend_FADE_IN_DONE_TIME, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 D8 6D 01 00", 3, 7)
+// --- speed5_frame_interval. CGameState::RenderFrameIfNeeded(force, where, line): EU4Perf's RenderIntervalTable
+// (the table, in .rdata here: mulss [r13 + speed*4 + table], r13 the image base), the speed at CGameState+0x1e08.
+EU4CP_WINDOWS_RVA(gGameSpeedRenderInterval, "F3 41 0F 59 B4 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 28", 6)
+// SDL 2 (linked in; called through its dynamic API table): SDL_PeepEvents ("The event system has been shut down" when
+// the queue is off), SDL_PumpEvents (video PumpEvents at +0x168, joysticks, pending signals; inlined before
+// SDL_WaitEventTimeout's SDL_PeepEvents).
+EU4CP_WINDOWS_FN(SDL_PumpEvents, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 09 48 8B C8 FF 90 68 01 00 00")
+EU4CP_WINDOWS_FN(SDL_PeepEvents, "40 53 55 41 55 41 57 48 83 EC 68 8B 05 ?? ?? ?? ?? 45 8B E9")
+EU4CP_WINDOWS_FN(CGameState_RenderFrameIfNeeded, "48 8B C4 48 89 58 10 4C 89 40 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B0")
 // clang-format on
