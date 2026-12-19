@@ -125,4 +125,10 @@ EU4CP_WINDOWS_FN(zlib_deflateEnd, "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 48 85 
 EU4CP_WINDOWS_FN(zlib_inflateInit2_, "40 53 57 48 83 EC 28 8B FA 48 8B D9")
 EU4CP_WINDOWS_FN(zlib_inflate, "89 54 24 10 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 58 44 8B F2")
 EU4CP_WINDOWS_FN(zlib_inflateEnd, "40 53 48 83 EC 20 48 8B D9 48 85 C9 74 ?? 48 8B 51 28")
+// --- menu_intro. NDefines::LoadDefines(const char*, bool): registers each define's address with its name (the lea of
+// the variable, then of the name, then the entry); the three NFrontend floats by their entries in its frame.
+EU4CP_WINDOWS_FN(NDefines_LoadDefines, "88 54 24 10 48 89 4C 24 08 B8 38 5E 02 00")
+EU4CP_WINDOWS_VAR(NFrontend_TIME_FROZEN, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 88 6D 01 00", 3, 7)
+EU4CP_WINDOWS_VAR(NFrontend_GUI_START_MOVE_TIME, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 E8 6D 01 00", 3, 7)
+EU4CP_WINDOWS_VAR(NFrontend_FADE_IN_DONE_TIME, "4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8C 24 D8 6D 01 00", 3, 7)
 // clang-format on
