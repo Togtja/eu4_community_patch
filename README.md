@@ -54,7 +54,8 @@ in `tools/test/lib/game.sh`); that copy has no DLCs, so it uses saves without th
 desktop (KDE), also while the screen is asleep. `tools/test/mp_test.sh [days]` runs a passworded multiplayer game
 between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
 reports any player that went out of sync. It needs a GOG copy logged in once to a second Paradox account.
-`--guest-copy win` makes the GOG Windows game the guest (Linux and Windows in one game); log that copy in once too.
+`--guest-copy win` or `--host-copy win --guest-copy gog` puts the GOG Windows game on that side (Linux and Windows in
+one game); log that copy in once too, with another account.
 
 Then in Steam: EU4 → Properties → General → Launch options:
 

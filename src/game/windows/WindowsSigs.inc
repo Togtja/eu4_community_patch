@@ -201,9 +201,11 @@ EU4CP_WINDOWS_FN(CButton_PressDown, "40 57 48 83 EC 20 48 8B 01 48 8B F9 FF 90 5
 EU4CP_WINDOWS_FN(CButton_Release, "48 89 5C 24 20 56 57 41 57 48 83 EC 40")
 EU4CP_WINDOWS_FN(CButton_IsDisabled, "48 83 EC 28 48 8B 01 FF 90 58 02 00 00")
 EU4CP_WINDOWS_FN(CTextBuffer_SetString, "48 89 5C 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 83 C1 30")
-// --- autotest multiplayer runs (role = host or guest; names from eu4.pdb). Not here: CSession::Connect (a 12-byte stub
-// ending in a jump) and CFrontendMultiplayerView::OnSessionChange, hooked together to log the host's connection, and
-// DoJoinDirect(address, password), whose log reads a Linux offset.
+// --- autotest multiplayer runs (role = host or guest; names from eu4.pdb). Not here: DoJoinDirect(address, password),
+// whose log reads a Linux offset. CSession::Connect is 19 bytes (the session's server, then a jump through its vtable):
+// funchook moves its first two instructions only.
+EU4CP_WINDOWS_FN(CSession_Connect, "48 8B 49 58 4D 8B C8 0F 28 D1 33 D2 48 8B 01 48 FF 60 10")
+EU4CP_WINDOWS_FN(CFrontendMultiplayerView_OnSessionChange, "48 89 5C 24 10 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC 00 01 00 00 4C 8B F1")
 EU4CP_WINDOWS_FN(CClientWentOOSCommand_Execute, "48 89 5C 24 08 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 8B F9")
 EU4CP_WINDOWS_FN(CCheckSyncResponseCommand_Execute, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D 6C 24 80 48 81 EC 80 01 00 00 48 8B F9")
 EU4CP_WINDOWS_FN(CNakamaClientListener_onConnect, "40 53 48 83 EC 30 48 8B D9 C7 44 24 28 C5 02 00 00")

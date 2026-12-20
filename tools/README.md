@@ -12,7 +12,7 @@ top.
 | `autotest_compare.sh` | Speed of two settings, in alternating runs |
 | `menu_roundtrip.sh` | Is a game continued after "exit to menu" the same as a fresh one? |
 | `leak_per_exit.sh` | Memory that each exit to the menu keeps |
-| `mp_test.sh` | Two games in multiplayer (Linux host; Linux or Windows guest): do they stay in sync? |
+| `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
 | `headless.sh` | Put before any of these to run it in an invisible desktop |
 
 `selftest.sh` and `autotest.sh` take `--copy steam|gog|win`; the GOG Windows game runs under Wine. `lib/` holds what the
