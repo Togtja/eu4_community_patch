@@ -105,7 +105,7 @@ EU4CP_WINDOWS_FIELD(CCountryDataBase_Countries, 0x118)
 EU4CP_WINDOWS_FIELD(CCountryDataBase_TagBuckets, 0x148)
 EU4CP_WINDOWS_FIELD(CDiplomaticAction_Response, 0x34)
 
-// save_numbers: CToken, CWriter and CFile as eu4.pdb lists them (tools/winpdb.py --type).
+// save_numbers: CToken, CWriter and CFile as eu4.pdb lists them (tools/reverse/winpdb.py --type).
 EU4CP_WINDOWS_FIELD(CToken_Text, 0x04)
 EU4CP_WINDOWS_FIELD(CToken_TextSize, 0x200)
 EU4CP_WINDOWS_FIELD(CToken_Flag, 0x204)

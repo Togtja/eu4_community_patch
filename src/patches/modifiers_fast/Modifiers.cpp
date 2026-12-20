@@ -43,7 +43,7 @@
 //
 // Self-test: with EU4CP_SELFTEST=modifiers in the environment, Install() first runs the game's operator+= and this
 // fast path side by side on thousands of random modifiers built with the game's own constructor and SetValue (before
-// main(), see tools/check_in_game.sh), compares every byte the operator can change, and refuses to install on any
+// main(), see tools/test/selftest.sh), compares every byte the operator can change, and refuses to install on any
 // difference.
 
 #include <algorithm>

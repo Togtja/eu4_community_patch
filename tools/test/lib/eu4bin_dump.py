@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dumps an uncompressed EU4 binary save (EU4bin) as text: one key/value per line with its path, tokens as hex ids.
 
-Used to compare two saves (tools/menu_roundtrip.sh). Zip saves are unpacked first; the 'gamestate' entry is dumped.
+Used to compare two saves (tools/test/menu_roundtrip.sh). Zip saves are unpacked first; the 'gamestate' entry is dumped.
 """
 import io
 import struct

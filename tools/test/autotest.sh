@@ -1,14 +1,12 @@
 #!/bin/bash
 # Runs one automated benchmark in the real game through Steam, then prints the result.
 #
-#   tools/autotest.sh [--set key=value]... [--scenario "..."] [--menu-after D] [--save-as NAME]
+#   tools/test/autotest.sh [--set key=value]... [--scenario "..."] [--menu-after D] [--save-as NAME]
 #                     <save file in "save games"> [days] [timeout seconds]
 #
 # WRAP="heaptrack -o /path/out" (environment): run the game under a wrapper such as heaptrack.
-# --copy steam|gog|win: which installation to start (default steam; gog: EU4_GOG_DIR, default
-# ~/personal/games/EU4_GOG/linux/data/noarch/game, with its own user folder ".../Europa Universalis IV GOG"; win: the
-# GOG Windows game under Wine with build-win/version.dll, set up as tools/wine_env.sh says, its user folder in the
-# Wine prefix).
+# --copy steam|gog|win: which copy of the game to start (default steam, or COPY in the environment); win is the GOG
+# Windows game under Wine. Their folders and the setup for Wine: lib/game.sh.
 # --userdir DIR: use DIR as the game's user folder (saves, settings, eu4cp/), passed on as -userdir=DIR.
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
@@ -26,7 +24,7 @@
 # --new-game: no save; starts a new 1444 game as a random country through the menus (Linux copies). With --save-as it
 # makes a test save that has only the copy's own DLCs, e.g. for --copy win (--ironman: an ironman game, whose saves are
 # binary; a normal game's autosaves are text):
-#   tools/autotest.sh --copy gog --new-game --save-as eu4cp_test_nodlc 30
+#   tools/test/autotest.sh --copy gog --new-game --save-as eu4cp_test_nodlc 30
 # --quit-when FILE keeps the game running after the result until FILE exists (a host waiting for its guest).
 # --scenario runs a test scenario when the run starts (src/patches/autotest/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
@@ -82,26 +80,10 @@ SAVE="${1:?usage: autotest.sh <save file> [days] [timeout]}"
 DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
 COPY="${COPY:-steam}"
-case "$COPY" in
-  steam) U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV"
-         GAME="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
-         COPY_ENV=(SteamAppId=236850 SteamGameId=236850) ;;
-  gog)   U="$HOME/.local/share/Paradox Interactive/Europa Universalis IV GOG"
-         GAME="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG/linux/data/noarch/game}"
-         COPY_ENV=() ;;
-  win)   . "$(dirname "$0")/wine_env.sh"
-         U="$WIN_USER"
-         GAME="$WIN_GAME"
-         COPY_ENV=() ;;
-  *) echo "--copy: steam, gog or win" >&2; exit 2 ;;
-esac
+. "$(dirname "$0")/lib/game.sh"
+game_copy "$COPY"
+U="$GAME_USER"
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
-if [ "$COPY" = win ]; then
-  LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build-win/version.dll}"
-else
-  LIB="${EU4CP_LIB:-$(cd "$(dirname "$0")/.." && pwd)/build/libeu4cp.so}"  # EU4CP_LIB: test another build
-fi
-[ -f "$LIB" ] || { echo "no $LIB: build first" >&2; exit 2; }
 D="$U/eu4cp"
 [ -n "${NEW_GAME:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
 if [ "$COPY" = win ]; then
@@ -118,7 +100,6 @@ if [ -f "$U/continue_game.json" ]; then
 fi
 INI_BACKUP="$(mktemp)"
 cp "$D/eu4cp.ini" "$INI_BACKUP"
-. "$(dirname "$0")/mute.sh"
 mute_start
 restore() {
   mute_stop
@@ -174,11 +155,11 @@ if [ -n "${SEARCH_CONTINUE:-}" ]; then
   printf 'search_continue = 1\n' >> "$D/autotest.ini"
 fi  # a multiplayer run starts from the menu; others continue the save (ui steps too)
 if [ "$COPY" = win ]; then
-  wine_install_dll "$LIB"
+  wine_install_dll "$GAME_LIB"
   wine_screen_start
-  (cd "$GAME" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
+  (cd "$GAME_DIR" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
 else
-  (cd "$GAME" && exec env "${COPY_ENV[@]}" LD_PRELOAD="$LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
+  (cd "$GAME_DIR" && exec env "${GAME_ENV[@]}" LD_PRELOAD="$GAME_LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
     >/dev/null 2>&1 &
 fi
 GAME_PID=$!

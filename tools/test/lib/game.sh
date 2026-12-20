@@ -1,4 +1,53 @@
-# Sourced by the scripts that start the Windows game under Wine (wine_test.sh, autotest.sh --copy win).
+# Sourced by the test scripts: where each copy of the game is, no sound from test games, and Wine for the Windows one.
+
+# --- Copies of the game ---
+# game_copy steam|gog|win sets
+#   GAME_DIR    the game folder; EU4_DIR, EU4_GOG_DIR and EU4CP_WIN_GAME override the defaults below
+#   GAME_USER   its user folder (saves, settings, eu4cp/); the GOG builds have their own, the
+#               Windows one in the Wine prefix
+#   GAME_LIB    this repository's build for it; EU4CP_LIB overrides it, to test another build
+#   GAME_ENV    environment variables it needs
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+WIN_GAME=${EU4CP_WIN_GAME:-$HOME/personal/games/EU4_GOG/windows}
+# shellcheck disable=SC2034  # used by the scripts that source this file
+game_copy() {
+    local users="${XDG_DATA_HOME:-$HOME/.local/share}/Paradox Interactive"
+    GAME_LIB="${EU4CP_LIB:-$REPO/build/libeu4cp.so}"
+    GAME_ENV=()
+    case "$1" in
+      steam) GAME_DIR="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
+             GAME_USER="$users/Europa Universalis IV"
+             GAME_ENV=(SteamAppId=236850 SteamGameId=236850) ;;
+      gog)   GAME_DIR="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG/linux/data/noarch/game}"
+             GAME_USER="$users/Europa Universalis IV GOG" ;;
+      win)   GAME_DIR="$WIN_GAME"
+             GAME_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV GOG"
+             GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}" ;;
+      *) echo "the copy of the game must be steam, gog or win, not \"$1\"" >&2; return 2 ;;
+    esac
+    [ -f "$GAME_LIB" ] || { echo "no $GAME_LIB: build first" >&2; return 2; }
+}
+
+# --- Sound ---
+# The game started by a script plays into a silent sink of its own, so a test does not play the game's music on the
+# speakers. EU4CP_SOUND=1 keeps the sound. Needs pactl (PulseAudio or PipeWire's pulse server); without it the sound
+# stays on.
+EU4CP_MUTE_MODULE=""
+mute_start() {
+    [ "${EU4CP_SOUND:-0}" = 1 ] && return 0
+    command -v pactl >/dev/null || return 0
+    local name="eu4cp_mute_$$"
+    EU4CP_MUTE_MODULE=$(pactl load-module module-null-sink "sink_name=$name" \
+        "sink_properties=device.description=eu4cp-test-mute" 2>/dev/null) || return 0
+    export PULSE_SINK="$name"
+}
+mute_stop() {
+    [ -n "$EU4CP_MUTE_MODULE" ] && pactl unload-module "$EU4CP_MUTE_MODULE" 2>/dev/null
+    EU4CP_MUTE_MODULE=""
+    return 0
+}
+
+# --- The Windows game under Wine ---
 # One-time setup of the game folder (GOG installer unpacked with innoextract):
 #   - copy app/missions/Incan_Missions.txt, app/userdir.txt and app/interface/settings.gfx up one level, as GOG's
 #     install script does (without the first the checksum is 9e5b, not 491d);
@@ -9,9 +58,7 @@
 # window is put on the screen, so a game on the main screen is not covered: the game can move its own window only
 # inside the desktop. On KDE the desktop window is placed by a KWin script loaded for the run, unloaded by
 # wine_screen_stop.
-WIN_GAME=${EU4CP_WIN_GAME:-$HOME/personal/games/EU4_GOG/windows}
 export WINEPREFIX=${WINEPREFIX:-$HOME/personal/games/EU4_GOG/wineprefix}
-WIN_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV GOG"
 export WINEDLLOVERRIDES="version=n,b;d3dx9_43=n,b;d3dcompiler_43=n,b"
 
 # Copies the DLL ($1) into the game folder as version.dll.

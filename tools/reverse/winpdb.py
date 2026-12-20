@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Look up names and layouts in the eu4.pdb that GOG ships next to the Windows eu4.exe (same build, checked by its id).
 
-  tools/winpdb.py PDB --find 'CWriter::Write\\('   functions and variables whose name matches (regex), with addresses
-  tools/winpdb.py PDB --at 0x1416F1490            what is at that address, or the nearest symbol before it
-  tools/winpdb.py PDB --type CToken               size, bases, members and virtual functions of that class, with offsets
+  tools/reverse/winpdb.py PDB --find 'CWriter::Write\\('    matching names (regex), with addresses
+  tools/reverse/winpdb.py PDB --at 0x1416F1490              the symbol there, or the nearest one before
+  tools/reverse/winpdb.py PDB --type CToken                 size, bases, members, virtual functions
 
 Several names at one address: the linker merged identical functions, a hook there catches all of them. The PDB only
 helps to write src/game/windows/; the patch itself finds everything by pattern. Needs llvm-undname for --find.

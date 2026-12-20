@@ -10,5 +10,5 @@ changes behind lock multiplayer until a restart; the Multiplayer button says why
 `ConsoleCommands.inc` lists how each
 command is handled.
 
-- Results: a continued game matches a fresh start (`tools/menu_roundtrip.sh`). Default off.
+- Results: a continued game matches a fresh start (`tools/test/menu_roundtrip.sh`). Default off.
 - Findings from Hamweard and EU4 Menu Patch.

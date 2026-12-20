@@ -44,7 +44,7 @@
 // the console's debug and display switches to their values before the first command (the console's own snapshot),
 // and the AI's strength caches are emptied.
 //
-// tools/menu_roundtrip.sh checks the result: with the game's fixed random seed (-seed=N), a save continued after an
+// tools/test/menu_roundtrip.sh checks the result: with the game's fixed random seed (-seed=N), a save continued after an
 // in-process return to the menu and run for N days must be the same as the save run for N days in a fresh process
 // (it is, apart from the save's id and campaign_length, the real time played). Six exits in one process add about
 // 9 MB of memory each.

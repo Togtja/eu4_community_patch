@@ -9,7 +9,7 @@
 // (seen in testing: SIGSEGV in CDependency::OnDisable from CPeaceOffer::Execute_Annex), and when it does not, the
 // loop may skip or repeat supporters.
 //
-// Reproduced with tools/autotest.sh --scenario "SHL DAN SWE FRA ENG" on the 1452 benchmark save (France and England
+// Reproduced with tools/test/autotest.sh --scenario "SHL DAN SWE FRA ENG" on the 1452 benchmark save (France and England
 // support Schleswig-Holstein's independence, Sweden annexes Denmark): the unpatched game crashed in 4 of 4 runs, with
 // the fix 0 of 6 (with and without glibc overwriting freed memory), and Schleswig-Holstein ends with no supporters.
 //

@@ -1,4 +1,4 @@
-// clang-format off: each pattern stays on one line, as tools/winsig.py --check reads them.
+// clang-format off: each pattern stays on one line, as tools/reverse/winsig.py --check reads them.
 // Windows GameBinding rows: each function by a byte pattern that occurs once in eu4.exe's code ("??" = any byte).
 //   EU4CP_WINDOWS_FN(id, pattern): the function starts where the pattern matches.
 // Patterns for the functions EU4Perf also uses come from its src/SigTable.inc (GPL-3.0), made from the GOG eu4.exe
@@ -158,7 +158,7 @@ EU4CP_WINDOWS_FN(CCountry_Annex, "48 89 5C 24 20 44 88 44 24 18 48 89 54 24 10 4
 EU4CP_WINDOWS_FN(CSupportIndependenceAction_ExecuteDerived, "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 98 48 81 EC 68 01 00 00 4C 8B E1 48 8B 1D ?? ?? ?? ?? 80 BB 66 1E 00 00 07")
 
 // --- save_numbers ---
-// Names from eu4.pdb (tools/winpdb.py). EU4Perf's Writer_* and Lexer_* for all but the first four.
+// Names from eu4.pdb (tools/reverse/winpdb.py). EU4Perf's Writer_* and Lexer_* for all but the first four.
 EU4CP_WINDOWS_FN(CWriter_WriteToken, "40 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 D9 48 81 EC E0 00 00 00 48 8B DA")
 EU4CP_WINDOWS_FN(CToken_CtorFixed, "40 53 48 83 EC 30 C7 01 0D 00 00 00")
 EU4CP_WINDOWS_FN(CWriter_Ctor, "48 8D 05 ?? ?? ?? ?? C7 41 08 00 00 00 00")

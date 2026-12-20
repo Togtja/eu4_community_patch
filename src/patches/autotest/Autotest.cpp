@@ -1,6 +1,6 @@
 // Automated test run: the game drives itself through one benchmark and quits.
 //
-// tools/autotest.sh writes <data folder>/autotest.ini and starts the game with -continuelastsave (which loads the save
+// tools/test/autotest.sh writes <data folder>/autotest.ini and starts the game with -continuelastsave (which loads the save
 // named in continue_game.json). At start-up the library reads that file and deletes it at once, so the next normal
 // launch is never an autotest. Once the save is loaded and the in-game idler runs, the autotest sets speed 5,
 // unpauses (again whenever something pauses it), and after `days` game days logs the result, writes
@@ -16,7 +16,7 @@
 //   menu_after = 10   first run this many days, then exit to the main menu (CInGameIdler::EndGame) and have the menu
 //                     continue the same save (g_bContinue, as -continuelastsave); `days` then run in that second game
 //   desync_after = D  after D days, change one country's prestige in this game only (not sent to the others): a
-//                     multiplayer test then must report the out of sync (tools/mp_test.sh --desync)
+//                     multiplayer test then must report the out of sync (tools/test/mp_test.sh --desync)
 //   menu_cycles = 1   how many times to do that (each game runs menu_after days, the last one `days`)
 //   save = <file>     the save in "save games" (for menu_after: continue_game.json is pointed at it again)
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
@@ -129,7 +129,7 @@ void RunConsole() {
     }
 }
 std::string* g_save    = nullptr; // save = (file name in "save games")
-bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/autotest.sh)
+bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/test/autotest.sh)
 std::string* g_saveAs  = nullptr; // save_as =
 long g_menuAfter       = 0;       // menu_after =
 long g_desyncAfter     = 0;       // desync_after =
@@ -232,7 +232,7 @@ constexpr double kLingerLimit = 900;
 constinit Clock::time_point g_finishedAt{};
 bool g_quitPending = false;
 
-// A request this build cannot run: logged, and written as an "error" result at once, so tools/autotest.sh stops the
+// A request this build cannot run: logged, and written as an "error" result at once, so tools/test/autotest.sh stops the
 // game instead of waiting for its timeout.
 template<class... Args>
 void Refuse(std::format_string<Args...> reason, Args&&... args) {
@@ -600,7 +600,7 @@ MakeSyncCheckFn g_makeSyncCheck = nullptr;
 WeWentOosFn g_weWentOos         = nullptr;
 // Each day, right after its tick (CDailyTickCommand::Execute, run by every player at the same point of the day), the
 // game state's 140 sync checksums (CalcChecksums, what the game's own check uses) go to autotest_sync.txt as "date v0 … v139":
-// tools/mp_test.sh compares the players' files, and so names the first day that differs, also when the game's own
+// tools/test/mp_test.sh compares the players' files, and so names the first day that differs, also when the game's own
 // check (MakeSyncCheck, active only after the host's Start in the in-game lobby: CIngameLobby::GameStarted) says nothing.
 using CalcChecksumsFn           = void (*)(const void* gameState, void* checksums);
 using DailyTickFn               = void (*)(const void* command);

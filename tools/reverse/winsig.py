@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Find byte patterns in a Windows eu4.exe without starting it.
 
-  tools/winsig.py EXE "48 8B ?? 05"              every match, as RVA and address
-  tools/winsig.py EXE "E8 ?? ?? ?? ??" --call 1 5   the target of the rel32 at +1 (next instruction at +5)
-  tools/winsig.py EXE --make 0x1419F1690          a pattern for the function at that address: its first
-                                                  instructions, with addresses ("call", "jmp", rip-relative) as
-                                                  "??", made longer until it matches only there
-  tools/winsig.py EXE --func 0x1419E1CF2          the function that address is in, from the .pdata unwind table
-                                                  (start, end); a chained entry is followed to its primary
-  tools/winsig.py EXE --parts 0x1408E9650         every unwind entry (piece) of the function starting there
-  tools/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
-  tools/winsig.py EXE --check src/game/windows/WindowsSigs.inc
-                                                  each row of the table: must match once; prints what it resolves to
+  tools/reverse/winsig.py EXE "48 8B ?? 05"               every match, as RVA and address
+  tools/reverse/winsig.py EXE "E8 ?? ?? ?? ??" --call 1 5  the target of the rel32 at +1 (next instruction at +5)
+  tools/reverse/winsig.py EXE --make 0x1419F1690          a pattern for the function at that address: its first
+                                                          instructions, with addresses ("call", "jmp", rip-relative) as
+                                                          "??", made longer until it matches only there
+  tools/reverse/winsig.py EXE --func 0x1419E1CF2          the function that address is in, from the .pdata unwind table
+                                                          (start, end); a chained entry is followed to its primary
+  tools/reverse/winsig.py EXE --parts 0x1408E9650         every unwind entry (piece) of the function starting there
+  tools/reverse/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
+  tools/reverse/winsig.py EXE --check src/game/windows/WindowsSigs.inc
+                                                          each row of the table: must match once; prints the address
 Patterns are as in WindowsSigs.inc: hex bytes, "??" for any byte. Only executable sections are searched.
 """
 import argparse

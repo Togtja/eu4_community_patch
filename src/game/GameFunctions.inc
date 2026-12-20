@@ -118,7 +118,7 @@ EU4CP_GAME_FN(CGregorianDate_GetDayOfMonth, "int CGregorianDate::GetDayOfMonth()
 // monthly_skip_dead_tags
 EU4CP_GAME_FN(CCountry_MonthlyUpdateSerial, "void CCountry::MonthlyUpdateSerial(bool, bool)")
 
-// autotest (tools/autotest.sh)
+// autotest (tools/test/autotest.sh)
 EU4CP_GAME_FN(CInGameIdler_Idle, "void CInGameIdler::Idle(bool) - every frame in a game, main thread")
 // TogglePauseNoGUI is CGameSpeed::AwaitPause (a flag) then TogglePauseCommon(false); Windows inlines it, so the
 // autotest does those two steps itself. GetTotalDays and DoQuitNextUpdate are inlined too: hours / 24, a flag.

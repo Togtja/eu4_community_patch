@@ -2,7 +2,7 @@
 # Two-game multiplayer test on one computer: the GOG copy hosts, the Steam copy joins, both play the same days of a new
 # game and each says whether anyone went out of sync.
 #
-#   tools/mp_test.sh [--set key=value]... [days] [timeout]
+#   tools/test/mp_test.sh [--set key=value]... [days] [timeout]
 #
 # Both games run with -nakamamp (Paradox's multiplayer service), the host also with -hardoos (the full out-of-sync
 # check). Each game logs in with its own Paradox account: the GOG copy with the login kept in its profile (log in once
@@ -15,9 +15,10 @@
 #   guest: finds that game in the server list, joins with the password, picks a random nation and presses Ready.
 # Each game writes the game state's sync checksums after every day's tick; at the end this script compares them and
 # says "in sync" (exit 0) or "OUT OF SYNC from day …" (exit 1). --set applies to both games, for this run only. --desync makes the guest change one value of its own game after 10
-# days (tools/autotest.sh --desync-after): the run must then end with "oos", which shows the check works.
+# days (tools/test/autotest.sh --desync-after): the run must then end with "oos", which shows the check works.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
+. tools/test/lib/game.sh
 
 SETS=()
 GUEST_EXTRA=()
@@ -38,9 +39,11 @@ TIMEOUT="${2:-900}"
 NAME="eu4cp mp $(date +%H%M%S)"
 PASSWORD=eu4cp
 SAVE=eu4cp_benchmark_1452.eu4 # not loaded (both start from the menu), but autotest.sh wants one
-STEAM_LOG="${GUEST_USERDIR:-$HOME/.local/share/Paradox Interactive/Europa Universalis IV}/eu4cp/eu4cp.log"
+game_copy steam || exit 2
+STEAM_LOG="${GUEST_USERDIR:-$GAME_USER}/eu4cp/eu4cp.log"
 [ -n "${GUEST_USERDIR:-}" ] && GUEST_EXTRA+=(--userdir "$GUEST_USERDIR")
-GOG_LOG="$HOME/.local/share/Paradox Interactive/Europa Universalis IV GOG/eu4cp/eu4cp.log"
+game_copy gog || exit 2
+GOG_LOG="$GAME_USER/eu4cp/eu4cp.log"
 S=$(mktemp -d)
 
 if pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
@@ -56,7 +59,7 @@ click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 10; c
 
 START_LINE=$( (wc -l < "$GOG_LOG") 2>/dev/null || echo 0)
 echo "== host: GOG copy, game \"$NAME\""
-ALLOW_RUNNING=1 tools/autotest.sh "${SETS[@]}" --copy gog --role host --quit-when "$S/guest_done" ${HOST_EXTRA[@]+"${HOST_EXTRA[@]}"} --ui "$HOST_UI" \
+ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" --copy gog --role host --quit-when "$S/guest_done" ${HOST_EXTRA[@]+"${HOST_EXTRA[@]}"} --ui "$HOST_UI" \
   --args "-nakamamp -hardoos" "$SAVE" "$DAYS" "$TIMEOUT" > "$S/host.out" 2>&1 &
 HOST=$!
 
@@ -67,7 +70,7 @@ for _ in $(seq 1 180); do
   sleep 1
 done
 echo "== guest: Steam copy"
-ALLOW_RUNNING=1 tools/autotest.sh "${SETS[@]}" "${GUEST_EXTRA[@]}" --copy steam --role guest --ui "$GUEST_UI" --args "-nakamamp -hardoos" \
+ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" "${GUEST_EXTRA[@]}" --copy steam --role guest --ui "$GUEST_UI" --args "-nakamamp -hardoos" \
   "$SAVE" "$DAYS" "$TIMEOUT" > "$S/guest.out" 2>&1 &
 GUEST=$!
 

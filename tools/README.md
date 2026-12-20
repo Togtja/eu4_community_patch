@@ -1,0 +1,26 @@
+# Tools
+
+`lint.sh` checks the code style and runs the static checks (`--fix` reformats). Each script explains its options at its
+top.
+
+## `test/`: tests in the real game
+
+| Script | What it does |
+|---|---|
+| `selftest.sh` | Compares patches with the game's own code before the game starts; `--load` only loads the patch and shows its log |
+| `autotest.sh` | Plays a save (or a new game) for some days without clicks; the scripts below are built on it |
+| `autotest_compare.sh` | Speed of two settings, in alternating runs |
+| `menu_roundtrip.sh` | Is a game continued after "exit to menu" the same as a fresh one? |
+| `leak_per_exit.sh` | Memory that each exit to the menu keeps |
+| `mp_test.sh` | Two games in multiplayer: do they stay in sync? |
+| `headless.sh` | Put before any of these to run it in an invisible desktop |
+
+`selftest.sh` and `autotest.sh` take `--copy steam|gog|win`; the GOG Windows game runs under Wine. `lib/` holds what the
+scripts share; `lib/game.sh` has the game folders and the setup for Wine.
+
+## `reverse/`: finding things in the Windows game
+
+| Script | What it does |
+|---|---|
+| `winpdb.py` | Looks up functions, addresses and class layouts in GOG's `eu4.pdb` |
+| `winsig.py` | Makes and checks the byte patterns of `src/game/windows/WindowsSigs.inc` |

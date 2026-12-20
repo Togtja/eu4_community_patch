@@ -454,7 +454,7 @@ const PatchDef kPatches[] = {
         .key         = "fix_support_independence_crash",
         .description = "The game can crash when a country is annexed (e.g. in a peace deal) while one of its subjects "
                        "has other countries supporting its independence: moving the subject to the annexer reads a "
-                       "list the game has just freed (reproduced: tools/autotest.sh --scenario). The fix keeps that "
+                       "list the game has just freed (reproduced: tools/test/autotest.sh --scenario). The fix keeps that "
                        "list valid until the game is done with it, then does the refresh the game did in between. "
                        "Drawback: none known; it changes the game only where the unpatched game reads freed memory",
         .cls         = PatchClass::Simulation,

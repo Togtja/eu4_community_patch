@@ -1,7 +1,7 @@
 #!/bin/bash
 # Memory each exit to the menu keeps: runs <save> under heaptrack once with 1 exit to the menu and once with N, and
 # prints the difference per extra exit, grouped by the game function that allocated it.
-#   tools/leak_per_exit.sh <save> [N=4] [out dir]
+#   tools/test/leak_per_exit.sh <save> [N=4] [out dir]
 # Needs heaptrack. Each run takes one to two minutes; the game window opens.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -13,4 +13,4 @@ for c in 1 "$N"; do
     --menu-cycles "$c" "$SAVE" 5 1500 | grep -E '^ok|EU4 exit status' || true
   heaptrack_print -f "$OUT/c$c.zst" -p 0 -a 0 -T 0 -l 0 --flamegraph-cost-type leaked -F "$OUT/c$c.leak.txt" >/dev/null
 done
-python3 "$HERE/leak_per_exit.py" "$OUT/c1.leak.txt" "$OUT/c$N.leak.txt" "$((N - 1))"
+python3 "$HERE/lib/leak_per_exit.py" "$OUT/c1.leak.txt" "$OUT/c$N.leak.txt" "$((N - 1))"

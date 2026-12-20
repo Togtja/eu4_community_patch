@@ -38,19 +38,20 @@ cmake --build build
 ./build/eu4cp_tests
 ```
 
-`tools/selftest.sh` runs every patch self-test, in the real game binary under gdb (about 10 s, no Steam): each compares a
-patch that should give the game's own results with the game's code, and the script fails if one differs.
+`tools/test/selftest.sh` runs every patch self-test, in the real game binary under gdb (about 10 s, no Steam): each
+compares a patch that should give the game's own results with the game's code, and the script fails if one differs.
+`--copy win` does the same in the Windows game under Wine. All scripts: [tools/README.md](tools/README.md).
 
 Code quality: `tools/lint.sh` checks the style (clang-format, `.clang-format`), bug-prone code (clang-tidy,
 `.clang-tidy`) and runs Cppcheck; `tools/lint.sh --fix` reformats first. It needs clang-format, clang-tidy and
 cppcheck, and a configured `build/`.
 
-Tests in the game, without clicks: `tools/autotest.sh [--copy steam|gog|win] <save> [days]` starts the game with the
-library, continues the save, runs it at speed 5 and quits. `--copy win` runs the GOG Windows game under Wine
-(setup in `tools/wine_env.sh`); that copy has no DLCs, so it uses saves without them: `tools/autotest.sh --copy gog
---new-game --save-as eu4cp_test_nodlc 5` makes one. `tools/headless.sh <command>` runs any of these in an invisible
-desktop (KDE), also while the screen is asleep. `tools/mp_test.sh [days]` runs a passworded multiplayer
-game between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
+Tests in the game, without clicks: `tools/test/autotest.sh [--copy steam|gog|win] <save> [days]` starts the game with
+the library, continues the save, runs it at speed 5 and quits. `--copy win` runs the GOG Windows game under Wine (setup
+in `tools/test/lib/game.sh`); that copy has no DLCs, so it uses saves without them: `tools/test/autotest.sh --copy gog
+--new-game --save-as eu4cp_test_nodlc 5` makes one. `tools/test/headless.sh <command>` runs any of these in an invisible
+desktop (KDE), also while the screen is asleep. `tools/test/mp_test.sh [days]` runs a passworded multiplayer game
+between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
 reports any player that went out of sync. It needs a GOG copy logged in once to a second Paradox account.
 
 Then in Steam: EU4 → Properties → General → Launch options:

@@ -59,7 +59,7 @@ Goal: works in MP when **all** players have the patch, with identical settings.
     mismatch is ours, e.g. "The host runs EU4 Community Patch with other multiplayer settings" (localised).
 - **Cross-platform MP** (Linux ↔ Windows players): simulation patches must give identical results on both builds,
   so their logic lives in shared code and gets tested against both binaries.
-- Out-of-sync risk is tested with two local clients (`tools/mp_test.sh`: GOG copy hosts, Steam copy joins; each
+- Out-of-sync risk is tested with two local clients (`tools/test/mp_test.sh`: GOG copy hosts, Steam copy joins; each
   records the 140 sync checksums per day, `--desync` proves a difference is caught) before any simulation patch is
   enabled in MP.
 
@@ -71,7 +71,7 @@ version guard, measurement mode for benchmarking against vanilla.
 
 **1 — Port performance patches** (re-located in the Linux binary from symbols + disassembly; byte signatures/offsets
 don't carry over from MSVC). Each patch that replaces game code gets an in-process self-test against the game's own
-function (`EU4CP_SELFTEST=<name> tools/check_in_game.sh`), mutation-tested to prove it catches differences.
+function (`tools/test/selftest.sh <name>`), mutation-tested to prove it catches differences.
 
 Status: done — `speed5_frame_interval`, `modifiers_fast` (self-test: 6000 cases identical, no scenario slower than
 the game), `zip_libdeflate` (EU4Perf `startup_zip`; self-test on 160 DLC zip files × 5 read patterns; also frees
@@ -106,11 +106,11 @@ rely on Phase 1 startup gains.
 **3 — Windows:** version.dll proxy + signature-based GameBinding, same patches; then cross-platform MP testing.
 - Done: MinGW-w64 cross-build (`cmake/mingw-w64.cmake`), `version.dll` with all 17 exports forwarded to System32,
   start-up from the exe's entry point (outside the loader lock, before the game's code), the pattern scanner, the
-  GOG Windows build registered. `tools/wine_test.sh` runs it under Wine unattended; the game reaches the menu with
-  checksum 491d.
+  GOG Windows build registered. `tools/test/selftest.sh --copy win` runs it under Wine unattended; the game reaches
+  the menu with checksum 491d.
 - GOG ships `eu4.pdb` next to the Windows `eu4.exe`, for exactly that build: every function's name and address and
-  every class's layout. `tools/winpdb.py` looks them up, `tools/winsig.py --make` turns an address into a pattern. The
-  patch itself still finds everything by pattern.
+  every class's layout. `tools/reverse/winpdb.py` looks them up, `tools/reverse/winsig.py --make` turns an address
+  into a pattern. The patch itself still finds everything by pattern.
 - Next: the patterns (EU4Perf's `SigTable.inc` first) and the MSVC field offsets, patch by patch; then patterns for
   what EU4Perf does not cover (return to menu, leak fixes, settings menu, the autotest driver).
 - Steam's Windows `eu4.exe` likely has Steam's DRM wrapper; the code is only unpacked at run time. Look at it then.

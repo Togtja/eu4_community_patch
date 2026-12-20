@@ -5,7 +5,7 @@ Frees what the world reset (exit to menu, loading a save) leaves of the old camp
 Hooks destructors and the reset path to delete objects the game forgets: idea group tables, estate values, battles,
 history characters, rebel factions, leaders, AI army agents, texture click masks, trade node definitions,
 centre-of-trade modifiers and text box pan gestures. Each fix was checked with heaptrack and
-`tools/menu_roundtrip.sh`.
+`tools/test/menu_roundtrip.sh`.
 
 - Results: memory only (on the 1720 save, 10.8 MB to about 0.14 MB per exit). Default on; on in multiplayer.
 - Several follow Hamweard's findings on Windows.

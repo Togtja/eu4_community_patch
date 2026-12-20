@@ -3,7 +3,7 @@
 // Vanilla 1.37.5 restarts the process at an exit to the menu, so there these never add up; with menu_no_restart, or
 // when a save is loaded from inside a campaign, each reset loses them. Measured with heaptrack on a 1720 save
 // (one exit to the menu against four): about 10.8 MB per exit. Hamweard found and fixed the same leaks on Windows;
-// this is the Linux port, fixed one at a time, each checked with heaptrack and tools/menu_roundtrip.sh.
+// this is the Linux port, fixed one at a time, each checked with heaptrack and tools/test/menu_roundtrip.sh.
 //
 // Idea group tables. CCountry::BuildIdeaGroupCache gives each country a bool[] (operator new[], one per idea group)
 // at +0x1080; every other use reads or writes it in place and the country's destructor never frees it (0.73 MB per

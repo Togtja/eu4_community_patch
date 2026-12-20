@@ -1,4 +1,4 @@
-// Generated from the console command scan of EU4 1.37.5 (Linux) and the round-trip tests (tools/menu_roundtrip.sh with
+// Generated from the console command scan of EU4 1.37.5 (Linux) and the round-trip tests (tools/test/menu_roundtrip.sh with
 // CONSOLE=...): the commands after which a game continued after an in-process exit to the menu still equals one from a
 // fresh start. Commands not listed here keep the "restart to play multiplayer" lock (kConsoleBlocking gives the reason
 // for those known to leave something behind or not checked yet).
