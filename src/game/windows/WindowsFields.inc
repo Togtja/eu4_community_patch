@@ -115,3 +115,8 @@ EU4CP_WINDOWS_FIELD(CWriter_Binary, 0x18)
 EU4CP_WINDOWS_FIELD(CWriter_Size, 0x20)
 EU4CP_WINDOWS_FIELD(CFile_vWriteString, 0x38)
 EU4CP_WINDOWS_FIELD(CFile_Type, 0x10)
+
+// --- fix_subject_modifier_leak: CCountryModifiers::ModifiersFromSubjectToOverlord (CArray<CStaticModifier*>, an MSVC
+// vector: first, last, end), filled by the overlord's modifier calculation (push_back, then CModifier::operator+= by
+// reference into the total modifier at +8).
+EU4CP_WINDOWS_FIELD(CCountryModifiers_SubjectModifiers, 0x6440)

@@ -172,4 +172,9 @@ EU4CP_WINDOWS_CALL(CWriter_WriteNewLine, "EB B5 48 8B CF E8 ?? ?? ?? ?? 48 8B CF
 EU4CP_WINDOWS_CALL(CWriter_WriteEndList, "48 83 C3 02 EB B5 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B B4 24 ?? ?? ?? ??", 18, 22)
 EU4CP_WINDOWS_VAR(CLexer_nBase, "3B 05 ?? ?? ?? ?? 7E 71 3B 05 ?? ?? ?? ?? 7D 69 B8 17 00 00 00", 2, 6)
 EU4CP_WINDOWS_VAR(CLexer_nUsedLookupIndicies, "3B 05 ?? ?? ?? ?? 7D 69 B8 17 00 00 00 66 89 45 ?? 48 8B 49 10", 2, 6)
+// --- fix_subject_modifier_leak. ~CCountryModifiers (Hamweard's country_modifiers_destroy): destroys the members from
+// the last; the subjects' vector at +0x6440 goes through the shared vector-of-pointers destructor, its elements are
+// not freed. CStaticModifier(const CStaticModifier&): the base's copy, then the lea that stores the vftable.
+EU4CP_WINDOWS_FN(CCountryModifiers_Destructor, "40 53 48 83 EC 20 48 8B D9 48 81 C1 78 6C 00 00")
+EU4CP_WINDOWS_VAR(CStaticModifier_vtable, "48 89 5C 24 10 48 89 4C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ?? 48 89 07 0F B6 83 50 01 00 00", 30, 34)
 // clang-format on

@@ -32,7 +32,8 @@ EU4CP_GAME_VAR(nFixedDice, 4, "int nFixedDice: console fixed_dice (-1 = none, th
 EU4CP_GAME_VAR(s_bDisableDLC, 1, "bool s_bDisableDLC: console disable_dlc")
 EU4CP_GAME_VAR(CStaticModifier_vtable,
                0xb0,
-               "vtable for CStaticModifier (objects point at +0x10; slot 1 is the deleting destructor)")
+               "vtable for CStaticModifier (Linux: objects point at +0x10, slot 1 is the deleting destructor; Windows: "
+               "the vftable objects point at, slot 0 the scalar deleting destructor)")
 EU4CP_GAME_VAR(CModifier_ElementsVtable,
                0x20,
                "the vtable of CModifier::_Elements (CPdxHybridArray, 8 elements inline), set by the constructor; "
