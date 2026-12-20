@@ -250,11 +250,11 @@ using RestartFn               = void (*)(void* app, const void* arguments); // c
 RestartFn g_restart           = nullptr;
 using AppRefFn                = void* (*)();
 AppRefFn g_appInstance        = nullptr;
-void* g_appSeen               = nullptr; // Windows (no AccessInstance there): the application ResetGame was given
+void** g_appPointer           = nullptr; // Windows (AccessInstance inlined there): the application's pointer
 
 void* App() {
 #ifdef _WIN32
-    return g_appSeen;
+    return *g_appPointer;
 #else
     return g_appInstance();
 #endif
@@ -371,7 +371,6 @@ void ClearStrengthCaches() {
 }
 
 void ResetGameDetour(void* app, bool arg) {
-    g_appSeen = app;
     ResetSwitches();
     RestoreDebugSwitches();
     auto* before               = static_cast<char*>(*g_gameState);
@@ -607,12 +606,14 @@ struct Functions {
     void (*removeLines)(void* minimap);
     void (*updateTI)(void* idler);
     void (*localize)(game::GameString* out, const char* key, const void* pairs, int count);
+    void (*back)(void* setup);
+    void (*clearCustomCountries)();
 } f{};
 
 struct Offsets {
     int32_t appIdler, idlerApp, idlerGui, alerts, alertsSize, warOverview, minimapPanel, minimap, warList, graphics, tutorial,
-        appMap, appGraphics, appGui, provinces, provinceSize, mapIcons, randomize, worldSeed, seed, frontEndSize, viewState,
-        guiObjects, vKillObject, vOnKillAll;
+        session, sessionDummy, quitFlags, appMap, appGraphics, appGui, provinces, provinceSize, mapIcons, randomize, worldSeed,
+        seed, frontEndSize, viewState, guiObjects, vKillObject, vOnKillAll;
 } o{};
 
 const void* g_exitSite = nullptr; // return address of Idle's Restart call
@@ -643,6 +644,8 @@ void PurgeMapIcons(void* map) {
     for (int32_t i = 0; provinces && i < n; ++i)
         std::memset(provinces + size_t(i) * size_t(o.provinceSize) + o.mapIcons, 0, kIcons);
 }
+
+void RestoreRandomNewWorld(void* gameState);
 
 void InProcessExit(void* idler) {
     void* app       = Field<void*>(idler, o.idlerApp);
@@ -679,14 +682,7 @@ void InProcessExit(void* idler) {
     Field<void*>(idler, o.warList) = nullptr;
     if (gameState) {
         f.setGameStarted(gameState, false);
-        if (f.isRandomNewWorld(gameState)) { // the seed set again (SetRandomNewWorldSeed), the map put back
-            void* randomize = Field<void*>(gameState, o.randomize);
-            f.setSeed(randomize, Field<int32_t>(randomize, o.seed));
-            Field<int32_t>(gameState, o.worldSeed) = Field<int32_t>(randomize, o.seed);
-            f.setRandomNewWorld(gameState, false);
-            f.restoreMap(Field<void*>(gameState, o.randomize), true);
-            f.updateUsedProvinces(gameState);
-        }
+        RestoreRandomNewWorld(gameState);
     }
     f.resetGamestate(idler, false);
     void* menu = game::Allocate(size_t(o.frontEndSize));
@@ -699,13 +695,51 @@ void InProcessExit(void* idler) {
     ForgetOldGame(app);
 }
 
+// The Random New World map put back, as the Linux exit does before its reset (the seed set again first).
+void RestoreRandomNewWorld(void* gameState) {
+    if (!gameState || !f.isRandomNewWorld(gameState))
+        return;
+    void* randomize = Field<void*>(gameState, o.randomize);
+    f.setSeed(randomize, Field<int32_t>(randomize, o.seed));
+    Field<int32_t>(gameState, o.worldSeed) = Field<int32_t>(randomize, o.seed);
+    f.setRandomNewWorld(gameState, false);
+    f.restoreMap(Field<void*>(gameState, o.randomize), true);
+    f.updateUsedProvinces(gameState);
+}
+
+// CGameSetup::Back (leaving the setup screen for the main menu): the Linux build has an in-process branch, this one
+// only the restart (inlined: both flags set). In single player the patch takes the flags back and does what that branch
+// does in single player: the lobby's custom nations forgotten (CustomCountryManager::Clear) and a new main menu; like it,
+// no world reset (a reset here, inside Back, made the next start crash in CGameSetup::DoStart). A multiplayer lobby
+// restarts.
+void BackDetour(void* setup) {
+    f.back(setup);
+    void* app = App();
+    if (!app)
+        return;
+    auto& flags = Field<uint16_t>(app, o.quitFlags);
+    if (flags != 0x0101)
+        return;
+    void* session = Field<void*>(app, o.session);
+    if (session && !Field<uint8_t>(session, o.sessionDummy)) {
+        log::Info("menu_no_restart: Back in a multiplayer lobby: the game restarts");
+        return;
+    }
+    flags = 0;
+    f.clearCustomCountries();
+    void* menu = game::Allocate(size_t(o.frontEndSize));
+    f.frontEnd(menu, Field<void*>(app, o.appGraphics), Field<void*>(app, o.appGui), app);
+    f.setIdler(app, &menu, false);
+    ++g_fixed;
+    log::Info("menu_no_restart: Back to the main menu without a restart ({} so far)", g_fixed);
+}
+
 void RestartDetour(void* app, const void* args) {
     if (__builtin_return_address(0) != g_exitSite || session::Current() == session::Kind::Multi)
         return f.restart(app, args);
     void* idler = Field<void*>(app, o.appIdler);
     if (!idler)
         return f.restart(app, args);
-    g_appSeen = app;
     InProcessExit(idler);
     ForgetCampaignState();
     ++g_fixed;
@@ -745,6 +779,9 @@ bool Install(PatchContext& ctx) {
                              g.Offset(GameField::CInGameIdler_WarList),
                              g.Offset(GameField::CInGameIdler_Graphics),
                              g.Offset(GameField::CInGameIdler_Tutorial),
+                             g.Offset(GameField::CEU4Application_Session),
+                             g.Offset(GameField::CSession_IsDummy),
+                             g.Offset(GameField::CApplication_QuitFlags),
                              g.Offset(GameField::CEU4Application_Map),
                              g.Offset(GameField::CEU4Application_Graphics),
                              g.Offset(GameField::CEU4Application_Gui),
@@ -766,6 +803,7 @@ bool Install(PatchContext& ctx) {
                              g.Offset(GameField::CServer_vCollect),
                              g.Offset(GameField::CServer_vAsyncCommands)};
     g_gameState           = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_appPointer          = g.As<void*>(GameVar::CApplication_pInstance);
     g_buttonMenu          = g.As<void*>(GameVar::CButtonMenu_pMainButtonMenu);
     g_exitSite =
         static_cast<const char*>(g.Get(GameFn::CInGameIdler_Idle)) + g.Offset(GameField::CInGameIdler_Idle_RestartReturn);
@@ -781,6 +819,8 @@ bool Install(PatchContext& ctx) {
         }
     }
     ctx.hooks.Add(g.Get(GameFn::CApplication_Restart), &RestartDetour, &f.restart, "CApplication::Restart");
+    f.clearCustomCountries = reinterpret_cast<decltype(f.clearCustomCountries)>(g.Get(GameFn::CustomCountryManager_Clear));
+    ctx.hooks.Add(g.Get(GameFn::CGameSetup_Back), &BackDetour, &f.back, "CGameSetup::Back");
     return true;
 }
 

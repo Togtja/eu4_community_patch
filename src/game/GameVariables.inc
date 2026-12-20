@@ -71,3 +71,4 @@ EU4CP_GAME_VAR(CButtonMenu_pMainButtonMenu, 8, "CButtonMenu* CButtonMenu::_pMain
 EU4CP_GAME_VAR(StrengthCache_Mutex, 8, "the AI strength caches' mutex (a pointer; Windows, where ClearCaches is inlined)")
 EU4CP_GAME_VAR(StrengthCache_ListData, 8, "the AI strength caches' list: its data (an array of cache pointers)")
 EU4CP_GAME_VAR(StrengthCache_ListSize, 4, "the AI strength caches' list: its size")
+EU4CP_GAME_VAR(CApplication_pInstance, 8, "CApplication* - the application (Windows: what AccessInstance, inlined there, reads)")

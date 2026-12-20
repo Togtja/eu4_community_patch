@@ -281,4 +281,9 @@ EU4CP_WINDOWS_VAR(s_bDisableDLC, "38 35 ?? ?? ?? ?? 74 22", 2, 6)
 EU4CP_WINDOWS_VAR(g_ContinueSave, "8D 0D ?? ?? ?? ?? E8 CA F7", 2, 6)
 // --- autotest console (console = ...): CConsoleCmdManager::_pInstance.
 EU4CP_WINDOWS_VAR(CConsoleCmdManager_pInstance, "8B 05 ?? ?? ?? ?? 41 89 5B", 2, 6)
+// --- menu_no_restart's Back: CGameSetup::Back with CApplication::Restart inlined (movw $0x101, app+0x83).
+EU4CP_WINDOWS_FN(CGameSetup_Back, "48 89 5C 24 08 48 89 74 24 18 55 57 41 56 48 8B EC 48 83 EC 70")
+EU4CP_WINDOWS_FN(CustomCountryManager_Clear, "48 89 5C 24 08 57 48 83 EC 20 48 8B 1D ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 4C 8B 43 08")
+// The application: CGameSetup::Back loads it before its inlined Restart (the in-game Exit to Menu loads it too).
+EU4CP_WINDOWS_VAR(CApplication_pInstance, "48 8B 1D ?? ?? ?? ?? BE 0F 00 00 00 48 89 75 F8", 3, 7)
 // clang-format on

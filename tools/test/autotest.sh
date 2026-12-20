@@ -18,6 +18,7 @@
 # --ui "step; step" drives the game's menus (src/patches/autotest/UiDriver.cpp), e.g. to host or join a multiplayer
 # game; --role host|guest marks a multiplayer run (a guest never sets the speed; the save is not used). Without --role
 # or --menu the save is continued at once, so the steps run in that game.
+# --new-game: a new game through the menus (a random nation). UI_BEFORE="steps" (environment) runs steps before those.
 # --menu: no game, only the --ui steps in the main menu; "ok" once they are done. Arguments: [timeout] only, e.g.
 #   tools/test/autotest.sh --copy win --menu --ui "click menu_settings_GAME/eu4cp_settings_button; wait 2" 120
 # --desync-after D: after D days this game changes one value the others do not (France's prestige): a multiplayer
@@ -75,7 +76,7 @@ while true; do
 done
 if [ -n "${NEW_GAME:-}" ]; then
   LOBBY=country_selection_panel/lobby/right
-  UI="click single_player_button; wait 3; click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 2; ${IRONMAN:+click start_game_dialog/ironman_checkbox; wait 1; }click start_game_dialog/start_button; \
+  UI="${UI_BEFORE:+$UI_BEFORE; }click single_player_button; wait 3; click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 2; ${IRONMAN:+click start_game_dialog/ironman_checkbox; wait 1; }click start_game_dialog/start_button; \
 ${IRONMAN:+wait 2; type IronmanSaveSelectDialog/game_name ${SAVE_AS:-eu4cp_test_ironman}; wait 1; \
 click IronmanSaveSelectDialog/save; }wait 5; click startup_screen/close_button"
   set -- "new game" "$@"

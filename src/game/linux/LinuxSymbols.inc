@@ -293,3 +293,7 @@ EU4CP_LINUX_NONE(StrengthCache_ClearProvinces)
 EU4CP_LINUX_NONE(StrengthCache_Mutex)
 EU4CP_LINUX_NONE(StrengthCache_ListData)
 EU4CP_LINUX_NONE(StrengthCache_ListSize)
+// Windows only: the Linux build's Back has its own in-process branch.
+EU4CP_LINUX_NONE(CGameSetup_Back)
+EU4CP_LINUX_NONE(CustomCountryManager_Clear)
+EU4CP_LINUX_NONE(CApplication_pInstance) // the Linux build calls CApplication::AccessInstance

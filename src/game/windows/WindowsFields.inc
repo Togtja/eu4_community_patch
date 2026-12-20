@@ -212,3 +212,8 @@ EU4CP_WINDOWS_FIELD(CAchievementsManager_LastLoaded, 0x88)
 EU4CP_WINDOWS_FIELD(CAchievementsManager_ExpectedTag, 0x80)
 EU4CP_WINDOWS_FIELD(CEU4Application_ContinueInfo, 0x5d8)
 EU4CP_WINDOWS_FIELD(UpdateMultiplayerButton_AvailabilityReturn, 0x50)
+
+// --- menu_no_restart's Back (eu4.pdb): CSession::_bIsDummy, CApplication::_bDoQuit and _bRestart (Back sets both,
+// its Restart inlined).
+EU4CP_WINDOWS_FIELD(CSession_IsDummy, 0x55)
+EU4CP_WINDOWS_FIELD(CApplication_QuitFlags, 0x83)

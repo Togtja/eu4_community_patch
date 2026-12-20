@@ -240,7 +240,9 @@ constexpr GameFn kMenuNoRestartNeeds[]     = {GameFn::CApplication_Restart,
                                               GameFn::Game_MtxLock,
                                               GameFn::Game_MtxUnlock,
                                               GameFn::StrengthCache_ClearUnits,
-                                              GameFn::StrengthCache_ClearProvinces};
+                                              GameFn::StrengthCache_ClearProvinces,
+                                              GameFn::CGameSetup_Back,
+                                              GameFn::CustomCountryManager_Clear};
 constexpr GameVar kMenuNoRestartVars[]     = {GameVar::CCurrentGameState_pInstance,
                                               GameVar::CButtonMenu_pMainButtonMenu,
                                               GameVar::g_bBlockMultiplayer,
@@ -253,7 +255,8 @@ constexpr GameVar kMenuNoRestartVars[]     = {GameVar::CCurrentGameState_pInstan
                                               GameVar::g_ContinueSave,
                                               GameVar::StrengthCache_Mutex,
                                               GameVar::StrengthCache_ListData,
-                                              GameVar::StrengthCache_ListSize};
+                                              GameVar::StrengthCache_ListSize,
+                                              GameVar::CApplication_pInstance};
 constexpr GameField kMenuNoRestartFields[] = {GameField::CInGameIdler_Idle_RestartReturn,
                                               GameField::CApplication_Idler,
                                               GameField::CEU3Idler_App,
@@ -292,7 +295,9 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CInGameIdler_Idle_Resta
                                               GameField::CAchievementsManager_LastLoaded,
                                               GameField::CAchievementsManager_ExpectedTag,
                                               GameField::CCurrentGameState_CloudSave,
-                                              GameField::CEU4Application_ContinueInfo};
+                                              GameField::CEU4Application_ContinueInfo,
+                                              GameField::CSession_IsDummy,
+                                              GameField::CApplication_QuitFlags};
 #else
 constexpr GameFn kMenuNoRestartNeeds[]     = {GameFn::CApplication_CanRestart,
                                               GameFn::CEU3Idler_UpdateTI,

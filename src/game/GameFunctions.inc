@@ -313,3 +313,5 @@ EU4CP_GAME_FN(Game_MtxUnlock, "int _Mtx_unlock(_Mtx_t), the game's MSVC runtime"
 EU4CP_GAME_FN(StrengthCache_ClearUnits, "void std::unordered_map<const CUnit*, ...>::clear() - a strength cache's unit map")
 EU4CP_GAME_FN(StrengthCache_ClearProvinces,
               "void std::unordered_map<const CProvince*, CFixedPoint>::clear() - its province and rebel faction maps")
+EU4CP_GAME_FN(CGameSetup_Back, "void CGameSetup::Back() - leaves the game setup screen (Windows: asks for a restart)")
+EU4CP_GAME_FN(CustomCountryManager_Clear, "void CustomCountryManager::Clear() - forgets the lobby's custom nations")
