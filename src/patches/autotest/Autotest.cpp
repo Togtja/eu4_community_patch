@@ -206,13 +206,24 @@ bool Guest() {
 }
 
 // desync_after: France's prestige one point away from what the other games have.
-using GetTagFn        = uint64_t (*)(void* db, const char* name, bool);
+// CCountryTag (8 bytes: the tag, then its index at +4) by value: in rax on Linux, through a hidden pointer after `this`
+// on Windows (an MSVC member function returning a class).
+#ifdef _WIN32
+using GetTagFn = void* (*)(void* db, uint64_t* tag, const char* name, bool);
+#else
+using GetTagFn = uint64_t (*)(void* db, const char* name, bool);
+#endif
 GetTagFn g_getTag     = nullptr;
 void** g_countryDb    = nullptr;
 size_t g_countriesOff = 0, g_prestigeOff = 0;
 void Desync() {
+#ifdef _WIN32
+    uint64_t tag = 0;
+    g_getTag(*g_countryDb, &tag, "FRA", false);
+#else
     const uint64_t tag = g_getTag(*g_countryDb, "FRA", false);
-    const auto index   = int16_t(tag >> 32);
+#endif
+    const auto index = int16_t(tag >> 32);
     auto* country =
         index >= 0 ? (*reinterpret_cast<uint8_t***>(static_cast<uint8_t*>(*g_countryDb) + g_countriesOff))[index] : nullptr;
     if (!country)
@@ -614,32 +625,54 @@ const void* g_checksumVtable    = nullptr;
 std::ofstream* g_syncFile       = nullptr;
 constexpr size_t kChecksumParts = 140; // what COOSHandler::MakeSyncCheck sizes its own vector to
 
+// A CBasicChecksum as its constructor makes it (type token 0x165, sum 0). Linux: vtable + 0x10 (past the offset to top
+// and the type info), the sum right after the token: 16 bytes. Windows: the vftable itself, a 16-byte CPersistent base,
+// then the sum: 24 bytes.
+#ifdef _WIN32
+struct ChecksumPart {
+    const void* vtable;
+    int32_t token;
+    int32_t pad;
+    int32_t value;
+    int32_t pad2;
+};
+static_assert(sizeof(ChecksumPart) == 0x18);
+constexpr size_t kChecksumVtablePoint = 0;
+#else
+struct ChecksumPart {
+    const void* vtable;
+    int32_t token;
+    int32_t value;
+};
+static_assert(sizeof(ChecksumPart) == 0x10);
+constexpr size_t kChecksumVtablePoint = 0x10;
+#endif
+
 void DailyTickDetour(const void* command) {
     g_dailyTick(command);
     if (!g_role || !*g_gameState)
         return;
-    struct Part {
-        const void* vtable;
-        int32_t seed;
-        int32_t value;
-    };
-    static_assert(sizeof(Part) == 16);
-    std::vector<Part> parts(kChecksumParts, Part{g_checksumVtable, 0x165, 0}); // as CBasicChecksum's constructor
+    // The game fills the parts in place (CalcChecksums does not resize the array).
+    std::vector<ChecksumPart> parts(kChecksumParts);
+    for (ChecksumPart& part : parts) {
+        part.vtable = g_checksumVtable;
+        part.token  = 0x165;
+    }
     g_calcChecksums(*g_gameState, &parts);
     const int date = *reinterpret_cast<const int*>(static_cast<const uint8_t*>(*g_gameState) + g_dateOffset);
     *g_syncFile << date;
-    for (const Part& part : parts)
+    for (const ChecksumPart& part : parts)
         *g_syncFile << ' ' << part.value;
     *g_syncFile << '\n';
     g_syncFile->flush();
     g_checksumDays.fetch_add(1);
 }
 
-// The host's checksums are a std::vector of 16-byte CBasicChecksum; the game compares them only when there are as many
+// The host's checksums are a std::vector of CBasicChecksum (ChecksumPart); the game compares them only when there are as many
 // as its own (140), and otherwise returns without a word.
 void MakeSyncCheckDetour(void* handler, const void* checksums) {
     const auto* v      = static_cast<const char* const*>(checksums);
-    const size_t parts = size_t(v[1] - v[0]) / 16;
+    const size_t parts = size_t(v[1] - v[0]) / sizeof(ChecksumPart);
     static bool logged = false;
     if (!logged) {
         logged = true;
@@ -851,7 +884,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
                    "CCheckSyncResponseCommand::Execute");
         if (g.Has(GameFn::CalcChecksums) && g.Has(GameFn::CDailyTickCommand_Execute) && g.Has(GameVar::CBasicChecksum_vtable)) {
             g_calcChecksums  = reinterpret_cast<CalcChecksumsFn>(g.Get(GameFn::CalcChecksums));
-            g_checksumVtable = static_cast<const char*>(g.Get(GameVar::CBasicChecksum_vtable)) + 0x10;
+            g_checksumVtable = static_cast<const char*>(g.Get(GameVar::CBasicChecksum_vtable)) + kChecksumVtablePoint;
             g_syncFile       = new std::ofstream(*g_dir / "autotest_sync.txt", std::ios::binary | std::ios::trunc);
             hooks->Add(g.Get(GameFn::CDailyTickCommand_Execute), &DailyTickDetour, &g_dailyTick, "CDailyTickCommand::Execute");
         }

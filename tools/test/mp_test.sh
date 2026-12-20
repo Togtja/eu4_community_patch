@@ -1,8 +1,8 @@
 #!/bin/bash
-# Two-game multiplayer test on one computer: the GOG copy hosts, the Steam copy joins, both play the same days of a new
-# game and each says whether anyone went out of sync.
+# Two-game multiplayer test on one computer: the GOG copy hosts, the Steam copy (or with --guest-copy win the GOG Windows
+# game under Wine) joins, both play the same days of a new game and each says whether anyone went out of sync.
 #
-#   tools/test/mp_test.sh [--set key=value]... [days] [timeout]
+#   tools/test/mp_test.sh [--guest-copy steam|win] [--set key=value]... [days] [timeout]
 #
 # Both games run with -nakamamp (Paradox's multiplayer service), the host also with -hardoos (the full out-of-sync
 # check). Each game logs in with its own Paradox account: the GOG copy with the login kept in its profile (log in once
@@ -18,6 +18,8 @@
 # says "in sync" (exit 0) or "OUT OF SYNC from day …" (exit 1). --set applies to both games, for this run only.
 # --desync makes the guest change one value of its own game after 10 days (tools/test/autotest.sh --desync-after): the
 # run must then end with "oos", which shows the check works.
+# --guest-copy win: the guest is the GOG Windows game (Linux host, Windows guest). It logs in with the Paradox account
+# kept in its own profile (log in once by hand in its multiplayer menu, with another account than the GOG copy's).
 # --guest-userdir DIR gives the Steam copy a user folder of its own: needed when the usual one has mods switched on (the
 # GOG copy has none, so the versions differ), and the test then stays away from the saves there. A settings.txt with
 # language="l_english" in it avoids the question at the first start.
@@ -33,6 +35,7 @@ while :; do
     --set) SETS+=(--set "$2"); shift 2 ;;
     --desync) GUEST_EXTRA+=(--desync-after 10); shift ;; # the guest leaves the host's game state after 10 days
     --guest-userdir) GUEST_USERDIR="$2"; shift 2 ;;        # the Steam guest's user folder (default: its usual one)
+    --guest-copy) GUEST_COPY="$2"; shift 2 ;;              # steam (default) or win
     --host-set) HOST_EXTRA+=(--set "$2"); shift 2 ;;   # a setting for one side only, e.g. to test the handshake
     --guest-set) GUEST_EXTRA+=(--set "$2"); shift 2 ;;
     --save-as) HOST_EXTRA+=(--save-as "$2-host"); GUEST_EXTRA+=(--save-as "$2-guest"); shift 2 ;; # both save at the end
@@ -44,8 +47,9 @@ TIMEOUT="${2:-900}"
 NAME="eu4cp mp $(date +%H%M%S)"
 PASSWORD=eu4cp
 SAVE=none  # both start from the menu; autotest.sh wants a name in its place
-game_copy steam || exit 2
-STEAM_LOG="${GUEST_USERDIR:-$GAME_USER}/eu4cp/eu4cp.log"
+GUEST_COPY="${GUEST_COPY:-steam}"
+game_copy "$GUEST_COPY" || exit 2
+GUEST_LOG="${GUEST_USERDIR:-$GAME_USER}/eu4cp/eu4cp.log"
 [ -n "${GUEST_USERDIR:-}" ] && GUEST_EXTRA+=(--userdir "$GUEST_USERDIR")
 game_copy gog || exit 2
 GOG_LOG="$GAME_USER/eu4cp/eu4cp.log"
@@ -62,7 +66,7 @@ GUEST_UI="online; click multi_player_button; wait 3; click refresh_internet; sel
 type connect_window/password $PASSWORD; click connect_window/ok_join_button; wait 8; \
 click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 10; click startup_screen/close_button"
 
-rm -f "${GOG_LOG%/*}/autotest_sync.txt" "${STEAM_LOG%/*}/autotest_sync.txt"  # of an earlier run
+rm -f "${GOG_LOG%/*}/autotest_sync.txt" "${GUEST_LOG%/*}/autotest_sync.txt"  # of an earlier run
 START_LINE=$( (wc -l < "$GOG_LOG") 2>/dev/null || echo 0)
 echo "== host: GOG copy, game \"$NAME\""
 ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" --copy gog --role host --quit-when "$S/guest_done" ${HOST_EXTRA[@]+"${HOST_EXTRA[@]}"} --ui "$HOST_UI" \
@@ -75,9 +79,9 @@ for _ in $(seq 1 180); do
   kill -0 $HOST 2>/dev/null || break
   sleep 1
 done
-echo "== guest: Steam copy"
-GUEST_START=$( (wc -l < "$STEAM_LOG") 2>/dev/null || echo 0)
-ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" "${GUEST_EXTRA[@]}" --copy steam --role guest --ui "$GUEST_UI" --args "-nakamamp -hardoos" \
+echo "== guest: $GUEST_COPY copy"
+GUEST_START=$( (wc -l < "$GUEST_LOG") 2>/dev/null || echo 0)
+ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" "${GUEST_EXTRA[@]}" --copy "$GUEST_COPY" --role guest --ui "$GUEST_UI" --args "-nakamamp -hardoos" \
   "$SAVE" "$DAYS" "$TIMEOUT" > "$S/guest.out" 2>&1 &
 GUEST=$!
 
@@ -85,7 +89,7 @@ GUEST=$!
 # to run before the guest has loaded is out of step from its first day. A guest that ends early also ends the waiting.
 guest_did() {  # waits until the guest has done the step $1, then makes the file $2 the host waits for
   while kill -0 $GUEST 2>/dev/null; do
-    grep -q "done: click $1" < <(tail -n +"$((GUEST_START + 1))" "$STEAM_LOG" 2>/dev/null) && break
+    grep -q "done: click $1" < <(tail -n +"$((GUEST_START + 1))" "$GUEST_LOG" 2>/dev/null) && break
     sleep 1
   done
   touch "$S/$2"
@@ -98,7 +102,7 @@ echo "== guest result"; tail -2 "$S/guest.out"
 
 # Both games wrote "date v0 … v139" after each day's tick (dates in game hours); the days both ran must match.
 HOST_SYNC="$(dirname "$GOG_LOG")/autotest_sync.txt"
-GUEST_SYNC="$(dirname "$STEAM_LOG")/autotest_sync.txt"
+GUEST_SYNC="$(dirname "$GUEST_LOG")/autotest_sync.txt"
 STATUS=0
 if [ -s "$HOST_SYNC" ] && [ -s "$GUEST_SYNC" ]; then
   # "date v0 … v139" lines: the same date must have the same values; FIRST is the first date that differs
@@ -115,6 +119,6 @@ else
   echo "== no checksums to compare (a game did not write autotest_sync.txt)"
   STATUS=2
 fi
-echo "(logs: $GOG_LOG and $STEAM_LOG)"
+echo "(logs: $GOG_LOG and $GUEST_LOG)"
 rm -rf "$S"
 exit $STATUS

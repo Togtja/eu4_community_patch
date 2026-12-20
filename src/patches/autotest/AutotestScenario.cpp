@@ -23,7 +23,12 @@
 namespace eu4cp::autotest {
 namespace {
 
-using GetTagFn     = uint64_t (*)(const void* db, const char* name, bool);
+// CCountryTag by value: in rax on Linux, through a hidden pointer after `this` on Windows (an MSVC member function).
+#ifdef _WIN32
+using GetTagFn = void* (*)(const void* db, uint64_t* tag, const char* name, bool);
+#else
+using GetTagFn = uint64_t (*)(const void* db, const char* name, bool);
+#endif
 using ActionCtorFn = void (*)(void* action, uint64_t from, uint64_t to, int date);
 using ExecuteFn    = void (*)(const void* action);
 using RefreshFn    = void (*)(void* country, const char* fileline);
@@ -55,8 +60,15 @@ int Provinces(void* c) {
 // The tag named `name`, or 0 if there is none: the game's GetTag, or where that is inlined, its lookup: 64 buckets
 // of {CCountryTag* tags, int, int count} (0x18 bytes), by the sum of the 3 letters upper-cased, mod 64.
 uint64_t Tag(const std::string& name) {
-    if (g_s->getTag)
+    if (g_s->getTag) {
+#ifdef _WIN32
+        uint64_t tag = 0;
+        g_s->getTag(*g_s->db, &tag, name.c_str(), false);
+        return tag;
+#else
         return g_s->getTag(*g_s->db, name.c_str(), false);
+#endif
+    }
     if (name.size() != 3)
         return 0;
     int hash = 0;

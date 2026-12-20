@@ -201,4 +201,21 @@ EU4CP_WINDOWS_FN(CButton_PressDown, "40 57 48 83 EC 20 48 8B 01 48 8B F9 FF 90 5
 EU4CP_WINDOWS_FN(CButton_Release, "48 89 5C 24 20 56 57 41 57 48 83 EC 40")
 EU4CP_WINDOWS_FN(CButton_IsDisabled, "48 83 EC 28 48 8B 01 FF 90 58 02 00 00")
 EU4CP_WINDOWS_FN(CTextBuffer_SetString, "48 89 5C 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 83 C1 30")
+// --- autotest multiplayer runs (role = host or guest; names from eu4.pdb). Not here: CSession::Connect (a 12-byte stub
+// ending in a jump) and CFrontendMultiplayerView::OnSessionChange, hooked together to log the host's connection, and
+// DoJoinDirect(address, password), whose log reads a Linux offset.
+EU4CP_WINDOWS_FN(CClientWentOOSCommand_Execute, "48 89 5C 24 08 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 8B F9")
+EU4CP_WINDOWS_FN(CCheckSyncResponseCommand_Execute, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D 6C 24 80 48 81 EC 80 01 00 00 48 8B F9")
+EU4CP_WINDOWS_FN(CNakamaClientListener_onConnect, "40 53 48 83 EC 30 48 8B D9 C7 44 24 28 C5 02 00 00")
+EU4CP_WINDOWS_FN(CMatchmakingGuiServerItem_SetServer, "48 89 5C 24 10 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC D0 00 00 00 4C 8B F9")
+EU4CP_WINDOWS_FN(CMatchmakingGuiServerItem_Select, "48 8D 91 30 02 00 00 48 8B 89 E0 03 00 00 E9 ?? ?? ?? ?? CC")
+EU4CP_WINDOWS_FN(CalcChecksums, "48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 28 EE FF FF")
+EU4CP_WINDOWS_FN(CDailyTickCommand_Execute, "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 57 48 83 EC 40")
+EU4CP_WINDOWS_FN(COOSHandler_MakeSyncCheck, "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 4C 8B FA")
+EU4CP_WINDOWS_FN(COOSHandler_WeWentOOS, "48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 70 FC FF FF 48 81 EC 90 04 00 00 48 8B F2")
+// CBasicChecksum's vftable, from MakeSyncCheck's array of 0x8c (140) parts: each {vftable, 0x165, sum 0}, 0x18 bytes.
+EU4CP_WINDOWS_VAR(CBasicChecksum_vtable, "4C 8D 1D ?? ?? ?? ?? 48 8D 14 C8 B9 8C 00 00 00 48 2B CF 74 ?? 33 C0", 3, 7)
+// --- autotest desync (desync_after): CCountryDataBase::GetTag(const char*, bool) returns its CCountryTag through a
+// hidden pointer (rdx), the name and flag in r8 and r9.
+EU4CP_WINDOWS_FN(CCountryDataBase_GetTag, "40 55 56 57 41 54 48 83 EC 28 48 8B FA")
 // clang-format on

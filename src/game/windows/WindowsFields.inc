@@ -157,3 +157,6 @@ EU4CP_WINDOWS_FIELD(TWindow_GuiObject, 0x30)
 // GetGuiObject (a CGuiObject virtual) takes the window's CGuiObject part as this: its +0x768 is the window's +0x798.
 EU4CP_WINDOWS_FIELD(CFixedWindow_AttachedObjects, 0x768)
 EU4CP_WINDOWS_FIELD(CEditBox_TextBuffer, 0xc8)
+
+// --- autotest desync: CCountry::_vPrestige (eu4.pdb).
+EU4CP_WINDOWS_FIELD(CCountry_Prestige, 0xcf8)
