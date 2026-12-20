@@ -156,4 +156,20 @@ EU4CP_WINDOWS_VAR(CCountryDataBase_pInstance, "48 89 5C 24 08 48 89 74 24 18 48 
 EU4CP_WINDOWS_VAR(CSupportIndependenceAction_Vtable, "C7 44 24 38 65 01 00 00 4C 89 65 87 4C 89 65 8F 4C 8B 6F 08 4C 89 6D 97 89 5D 9F 89 5D A3 C7 45 A7 FF FF FF FF 33 F6 89 75 AB 66 C7 45 AF 01 00 89 75 B3 48 8D 05 ?? ?? ?? ??", 54, 58)
 EU4CP_WINDOWS_FN(CCountry_Annex, "48 89 5C 24 20 44 88 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 FE FF FF")
 EU4CP_WINDOWS_FN(CSupportIndependenceAction_ExecuteDerived, "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 98 48 81 EC 68 01 00 00 4C 8B E1 48 8B 1D ?? ?? ?? ?? 80 BB 66 1E 00 00 07")
+
+// --- save_numbers ---
+// Names from eu4.pdb (tools/winpdb.py). EU4Perf's Writer_* and Lexer_* for all but the first four.
+EU4CP_WINDOWS_FN(CWriter_WriteToken, "40 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 D9 48 81 EC E0 00 00 00 48 8B DA")
+EU4CP_WINDOWS_FN(CToken_CtorFixed, "40 53 48 83 EC 30 C7 01 0D 00 00 00")
+EU4CP_WINDOWS_FN(CWriter_Ctor, "48 8D 05 ?? ?? ?? ?? C7 41 08 00 00 00 00")
+EU4CP_WINDOWS_FN(CWriter_WriteSpace, "48 89 5C 24 18 57 48 83 EC 20 48 8B D9 48 8B 49 10")
+EU4CP_WINDOWS_FN(CWriter_WriteFixed, "40 53 48 81 EC ?? ?? ?? ?? 44 8B 02 B8 D3 4D 62 10 41 F7 E8 48 8B D9")
+EU4CP_WINDOWS_CALL(CWriter_WriteShorts, "E8 ?? ?? ?? ?? 4D 8D 87 AA 10 00 00 BA D8 2D 00 00 48 8B CE", 1, 5)
+EU4CP_WINDOWS_CALL(CWriter_WriteLabel, "E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B 73 08 48 8B 1B 48 3B DE 74 46 44 0F BF 03 48 8D 15 ?? ?? ?? ??", 1, 5)
+EU4CP_WINDOWS_CALL(CWriter_WriteStartList, "E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B 73 08 48 8B 1B 48 3B DE 74 46 44 0F BF 03 48 8D 15 ?? ?? ?? ??", 1, 5)
+EU4CP_WINDOWS_CALL(CWriter_WriteIndent, "E8 ?? ?? ?? ?? 48 8B 73 08 48 8B 1B 48 3B DE 74 46 44 0F BF 03 48 8D 15 ?? ?? ?? ??", 1, 5)
+EU4CP_WINDOWS_CALL(CWriter_WriteNewLine, "EB B5 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B B4 24 ?? ?? ?? ??", 6, 10)
+EU4CP_WINDOWS_CALL(CWriter_WriteEndList, "48 83 C3 02 EB B5 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 48 8B B4 24 ?? ?? ?? ??", 18, 22)
+EU4CP_WINDOWS_VAR(CLexer_nBase, "3B 05 ?? ?? ?? ?? 7E 71 3B 05 ?? ?? ?? ?? 7D 69 B8 17 00 00 00", 2, 6)
+EU4CP_WINDOWS_VAR(CLexer_nUsedLookupIndicies, "3B 05 ?? ?? ?? ?? 7D 69 B8 17 00 00 00 66 89 45 ?? 48 8B 49 10", 2, 6)
 // clang-format on

@@ -92,6 +92,18 @@ EU4CP_LINUX_FN(CToken_CtorFixed, "_ZN6CTokenC1ERK11CFixedPoint")
 EU4CP_LINUX_FN(CWriter_WriteToken, "_ZN7CWriter5WriteERK6CToken")
 EU4CP_LINUX_FN(CLexer_IsDynamic, "_ZN6CLexer9IsDynamicEi")
 EU4CP_LINUX_FN(CWriter_Ctor, "_ZN7CWriterC1EP5CFileb")
+// Only patched where the int constructors are inlined (Windows); here those are hooked.
+EU4CP_LINUX_NONE(CWriter_WriteFixed)
+EU4CP_LINUX_NONE(CWriter_WriteShorts)
+EU4CP_LINUX_NONE(CWriter_WriteLabel)
+EU4CP_LINUX_NONE(CWriter_WriteStartList)
+EU4CP_LINUX_NONE(CWriter_WriteIndent)
+EU4CP_LINUX_NONE(CWriter_WriteSpace)
+EU4CP_LINUX_NONE(CWriter_WriteNewLine)
+EU4CP_LINUX_NONE(CWriter_WriteEndList)
+// CLexer::IsDynamic is a function here.
+EU4CP_LINUX_NONE(CLexer_nBase)
+EU4CP_LINUX_NONE(CLexer_nUsedLookupIndicies)
 EU4CP_LINUX_FN(CSession_SetVersion, "_ZN8CSession10SetVersionERK8CVersion")
 EU4CP_LINUX_FN(CString_AppendCStr, "_ZN7CStringpLEPKc")
 EU4CP_LINUX_FN(CInGameIdler_Ctor,

@@ -23,6 +23,10 @@
 # test must then report the out of sync.
 # --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by
 # date (the newest save); the save is made the newest first.
+# --new-game: no save; starts a new 1444 game as a random country through the menus (Linux copies). With --save-as it
+# makes a test save that has only the copy's own DLCs, e.g. for --copy win (--ironman: an ironman game, whose saves are
+# binary; a normal game's autosaves are text):
+#   tools/autotest.sh --copy gog --new-game --save-as eu4cp_test_nodlc 30
 # --quit-when FILE keeps the game running after the result until FILE exists (a host waiting for its guest).
 # --scenario runs a test scenario when the run starts (src/patches/autotest/AutotestScenario.cpp), e.g.
 # --scenario "SHL DAN SWE FRA ENG". Extra environment (e.g. GLIBC_TUNABLES) is passed on to the game.
@@ -44,6 +48,7 @@ SAVE_AS=""
 UI=""
 ROLE=""
 QUIT_WHEN=""
+NEW_GAME=""
 GAME_ARGS=()
 while true; do
   case "${1:-}" in
@@ -58,12 +63,21 @@ while true; do
     --ui) UI="$2"; shift 2 ;;
     --role) ROLE="$2"; shift 2 ;;
     --quit-when) QUIT_WHEN="$2"; shift 2 ;;
+    --new-game) NEW_GAME=1; shift ;;
+    --ironman) IRONMAN=1; shift ;;
     --search-continue) SEARCH_CONTINUE=1; shift ;;
     --desync-after) DESYNC_AFTER="$2"; shift 2 ;;
     --args) read -r -a GAME_ARGS <<< "$2"; shift 2 ;;
     *) break ;;
   esac
 done
+if [ -n "${NEW_GAME:-}" ]; then
+  LOBBY=country_selection_panel/lobby/right
+  UI="click single_player_button; wait 3; click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 2; ${IRONMAN:+click start_game_dialog/ironman_checkbox; wait 1; }click start_game_dialog/start_button; \
+${IRONMAN:+wait 2; type IronmanSaveSelectDialog/game_name ${SAVE_AS:-eu4cp_test_ironman}; wait 1; \
+click IronmanSaveSelectDialog/save; }wait 5; click startup_screen/close_button"
+  set -- "new game" "$@"
+fi
 SAVE="${1:?usage: autotest.sh <save file> [days] [timeout]}"
 DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
@@ -89,7 +103,7 @@ else
 fi
 [ -f "$LIB" ] || { echo "no $LIB: build first" >&2; exit 2; }
 D="$U/eu4cp"
-[ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
+[ -n "${NEW_GAME:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
 if [ "$COPY" = win ]; then
   pgrep -x eu4.exe >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
 elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
@@ -152,7 +166,7 @@ rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
 START=(-continuelastsave)
-[ -n "$ROLE" ] && START=(-skiplauncher)
+[ -n "$ROLE$NEW_GAME" ] && START=(-skiplauncher)
 if [ -n "${SEARCH_CONTINUE:-}" ]; then
   # As a start from the launcher: no save named, so the game continues the newest save; this one is made the newest.
   START=(-skiplauncher)

@@ -21,6 +21,14 @@
 // 0xC/0x14; -?digits.ddd for 0xD), computes the value the way the game's parser does and writes the same 6 bytes in
 // one WriteData call. Any other text, type or a text-mode writer is left to the game's Write. Same tokens, same bytes.
 //
+// Windows (eu4.pdb): the same classes and the same Write, but CToken(int) and CToken(unsigned) are inlined at each
+// call, sprintf included, and so is IsDynamic. There the patch replaces CToken(CFixedPoint) and Write(CToken) as above,
+// plus two whole callers, where most numbers pass (for a binary writer as in EU4Perf's SaveWriter.cpp):
+//   CWriter::Write(CFixedPoint)                          0D 00 and the raw value, which is what its text parses back to
+//   CWriter::WriteUniformWithSpace(label, CArray<short>) the game's own label and list writers around one write of
+//                                                        0C 00 and the value as 4 bytes for each element
+// For a text writer (a plain save, not ironman) both write the game's tokens, their text made without printf.
+//
 // Self-test (EU4CP_SELFTEST=numbers): before main(), for every short, every fixed point in -200000..200000, the
 // int32 extremes and random values: the game's constructor and the patch's give the same token; the game's Write and
 // the patch's write the same bytes through a stand-in binary CFile; and odd texts (" 12", "+5", "1.5", "1.2345",
@@ -59,6 +67,25 @@ CtorUIntFn g_ctorUInt   = nullptr;
 CtorFixedFn g_ctorFixed = nullptr;
 WriteFn g_write         = nullptr;
 IsDynamicFn g_isDynamic = nullptr;
+// Windows.
+using WriteFixedFn           = void (*)(void* writer, const int32_t* value);
+using WriteShortsFn          = void (*)(void* writer, int label, const int16_t* const* array);
+using WriteLabelFn           = void (*)(void* writer, int label);
+using WriterFn               = void (*)(void* writer);
+WriteFixedFn g_writeFixed    = nullptr;
+WriteShortsFn g_writeShorts  = nullptr;
+WriteLabelFn g_writeLabel    = nullptr;
+WriterFn g_writeStartList    = nullptr;
+WriterFn g_writeIndent       = nullptr;
+WriterFn g_writeSpace        = nullptr;
+WriterFn g_writeNewLine      = nullptr;
+WriterFn g_writeEndList      = nullptr;
+const int* g_lexerBase       = nullptr;
+const int* g_lexerUsedLookup = nullptr;
+
+bool IsDynamic(int token) {
+    return g_isDynamic ? g_isDynamic(token) : *g_lexerBase < token && token < *g_lexerUsedLookup;
+}
 
 size_t g_text = 4, g_flag = 0x204, g_tokenSize = 0x208, g_writerFile = 0x10, g_writerBinary = 0x18, g_vWrite = 0x58;
 
@@ -157,8 +184,8 @@ bool ParseInteger(const char* s, int maxDigits, int64_t& out, const char** end =
 bool GameValue(int type, const char* s, uint32_t& out) {
     int64_t v;
     switch (type) {
-        case kInt: // (int)strtol: 10 digits fit a long; the cast keeps the low 32 bits
-            if (!ParseInteger(s, 10, v))
+        case kInt: // atoi; past an int the two C libraries differ (MSVC's clamps): left to the game
+            if (!ParseInteger(s, 10, v) || v != int32_t(v))
                 return false;
             out = uint32_t(uint64_t(v));
             return true;
@@ -188,6 +215,11 @@ bool GameValue(int type, const char* s, uint32_t& out) {
 }
 
 std::atomic<uint64_t> g_fast{0}, g_slow{0}, g_verified{0}, g_mismatches{0};
+
+// For the log only: no locked add, as a save has over ten million numbers (two threads at once could lose a count).
+void Count(std::atomic<uint64_t>& counter, uint64_t n = 1) {
+    counter.store(counter.load(std::memory_order_relaxed) + n, std::memory_order_relaxed);
+}
 bool g_verify       = false;
 size_t g_writerSize = 0x20;
 
@@ -204,9 +236,14 @@ thread_local std::vector<uint8_t>* t_verifySink = nullptr;
 void VerifyWrite(void*, const void* p, unsigned long n) {
     t_verifySink->insert(t_verifySink->end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
 }
+void VerifyWriteString(void*, const char* s) {
+    t_verifySink->insert(t_verifySink->end(), s, s + std::strlen(s));
+}
 void* g_verifyVtable[0xb0 / sizeof(void*)];
 
-void VerifyAgainstGame(const void* writer, const void* token, const uint8_t* ours, size_t n) {
+// The bytes `write` writes through a copy of this writer. Nests: the game's array writer calls the hooked Write.
+template<class F>
+std::vector<uint8_t> Capture(const void* writer, F&& write) {
     std::vector<uint8_t> bytes;
     alignas(16) uint8_t file[0x80] = {};
     const void* vt                 = g_verifyVtable;
@@ -215,38 +252,127 @@ void VerifyAgainstGame(const void* writer, const void* token, const uint8_t* our
     std::memcpy(copy, writer, g_writerSize);
     void* fp = file;
     std::memcpy(copy + g_writerFile, &fp, sizeof(fp));
+    auto* outer  = t_verifySink;
     t_verifySink = &bytes;
-    g_write(copy, token);
-    t_verifySink = nullptr;
-    if (const uint64_t n = g_verified.fetch_add(1, std::memory_order_relaxed) + 1; n % 1000000 == 0)
+    write(static_cast<void*>(copy));
+    t_verifySink = outer;
+    return bytes;
+}
+
+void CountVerified(uint64_t numbers) {
+    const uint64_t n = g_verified.fetch_add(numbers, std::memory_order_relaxed) + numbers;
+    if (n / 1000000 != (n - numbers) / 1000000)
         log::Info("save_numbers: verify: {} numbers checked, {} differ", n, g_mismatches.load());
+}
+
+void VerifyAgainstGame(const void* writer, const void* token, const uint8_t* ours, size_t n) {
+    const std::vector<uint8_t> bytes = Capture(writer, [&](void* w) { g_write(w, token); });
+    CountVerified(1);
     if ((bytes.size() != n || std::memcmp(bytes.data(), ours, n) != 0) && (g_mismatches.fetch_add(1) < 16))
         log::Error("save_numbers: verify: type {:#x} text '{}' DIFFERS from the game's bytes",
                    At<int>(token, 0),
                    &At<char>(token, g_text));
 }
 
-void WriteDetour(void* writer, const void* token) {
-    const int type = At<int>(token, 0);
-    uint32_t value;
-    if (!At<bool>(writer, g_writerBinary) || (type != kInt && type != kFixed && type != kUInt) || g_isDynamic(type) ||
-        !GameValue(type, &At<char>(token, g_text), value)) {
-        if (type == kInt || type == kFixed || type == kUInt)
-            g_slow.fetch_add(1, std::memory_order_relaxed);
-        return g_write(writer, token);
-    }
-    uint8_t bytes[6];
-    const uint16_t t = uint16_t(type); // the game writes the int's low 2 bytes
-    std::memcpy(bytes, &t, 2);
-    std::memcpy(bytes + 2, &value, 4);
+void WriteData(void* writer, const void* bytes, unsigned long n) {
     void* file            = At<void*>(writer, g_writerFile);
     const uint8_t* vtable = *static_cast<const uint8_t* const*>(file);
     void (*writeData)(void*, const void*, unsigned long);
     std::memcpy(&writeData, vtable + g_vWrite, sizeof(writeData));
-    writeData(file, bytes, sizeof(bytes));
-    g_fast.fetch_add(1, std::memory_order_relaxed);
+    writeData(file, bytes, n);
+}
+
+constexpr size_t kNumberSize = 6;
+void PutNumber(uint8_t* p, int type, uint32_t value) {
+    const uint16_t t = uint16_t(type); // the game writes the int's low 2 bytes
+    std::memcpy(p, &t, 2);
+    std::memcpy(p + 2, &value, 4);
+}
+
+void WriteDetour(void* writer, const void* token) {
+    const int type = At<int>(token, 0);
+    uint32_t value;
+    if (!At<bool>(writer, g_writerBinary)) // a text save: nothing to gain here, so no work at all
+        return g_write(writer, token);
+    if ((type != kInt && type != kFixed && type != kUInt) || IsDynamic(type) ||
+        !GameValue(type, &At<char>(token, g_text), value)) {
+        if (type == kInt || type == kFixed || type == kUInt)
+            Count(g_slow);
+        return g_write(writer, token);
+    }
+    uint8_t bytes[kNumberSize];
+    PutNumber(bytes, type, value);
+    WriteData(writer, bytes, sizeof(bytes));
+    Count(g_fast);
     if (g_verify)
         VerifyAgainstGame(writer, token, bytes, sizeof(bytes));
+}
+
+// --- Windows: two callers as a whole ------------------------------------------------------------------------------
+
+constexpr size_t kTokenRoom = 0x210; // a CToken on the stack; Install checks the size
+
+void WriteFixedFast(void* writer, const int32_t* value) {
+    if (At<bool>(writer, g_writerBinary) && !IsDynamic(kFixed)) {
+        uint8_t bytes[kNumberSize];
+        PutNumber(bytes, kFixed, uint32_t(*value));
+        return WriteData(writer, bytes, sizeof(bytes));
+    }
+    alignas(8) uint8_t token[kTokenRoom];
+    g_write(writer, CtorFixedDetour(token, value));
+}
+
+void WriteFixedDetour(void* writer, const int32_t* value) {
+    if (g_verify) {
+        const auto game = Capture(writer, [&](void* w) { g_writeFixed(w, value); });
+        const auto ours = Capture(writer, [&](void* w) { WriteFixedFast(w, value); });
+        CountVerified(1);
+        if (game != ours && g_mismatches.fetch_add(1) < 16)
+            log::Error("save_numbers: verify: fixed point {} DIFFERS from the game's bytes", *value);
+    }
+    WriteFixedFast(writer, value);
+    Count(g_fast);
+}
+
+void WriteShortsFast(void* writer, int label, const int16_t* first, const int16_t* last) {
+    g_writeLabel(writer, label);
+    g_writeStartList(writer);
+    g_writeIndent(writer);
+    if (At<bool>(writer, g_writerBinary) && !IsDynamic(kInt)) {
+        thread_local std::vector<uint8_t> bytes;
+        bytes.resize(size_t(last - first) * kNumberSize);
+        uint8_t* p = bytes.data();
+        for (const int16_t* v = first; v != last; ++v, p += kNumberSize)
+            PutNumber(p, kInt, uint32_t(int32_t(*v)));
+        WriteData(writer, bytes.data(), static_cast<unsigned long>(bytes.size()));
+    }
+    else {
+        alignas(8) uint8_t token[kTokenRoom];
+        for (const int16_t* v = first; v != last; ++v) {
+            g_write(writer, CtorIntDetour(token, *v));
+            if (!At<bool>(writer, g_writerBinary))
+                g_writeSpace(writer);
+        }
+    }
+    g_writeNewLine(writer);
+    g_writeEndList(writer);
+}
+
+// array: CArray<short>, a std::vector: first, last.
+void WriteShortsDetour(void* writer, int label, const int16_t* const* array) {
+    const int16_t *first = array[0], *last = array[1];
+    if (first == last)
+        return g_writeShorts(writer, label, array); // writes nothing
+    const uint64_t n = uint64_t(last - first);
+    if (g_verify) {
+        const auto game = Capture(writer, [&](void* w) { g_writeShorts(w, label, array); });
+        const auto ours = Capture(writer, [&](void* w) { WriteShortsFast(w, label, first, last); });
+        CountVerified(n);
+        if (game != ours && g_mismatches.fetch_add(1) < 16)
+            log::Error("save_numbers: verify: {} shorts with label {:#x} DIFFER from the game's bytes", n, label);
+    }
+    WriteShortsFast(writer, label, first, last);
+    Count(g_fast, n);
 }
 
 // --- self-test -------------------------------------------------------------------------------------------------
@@ -263,18 +389,18 @@ void FakeWrite(void*, const void* p, unsigned long n) {
 void FakeWriteString(void*, const char* s) {
     g_sink->insert(g_sink->end(), s, s + std::strlen(s));
 }
-constexpr size_t kVWriteString = 0x40; // CFile::WriteString(const char*): what a text writer's Write calls
 
 bool RunSelfTest(const GameBinding& g) {
-    const auto writerCtor = reinterpret_cast<void (*)(void*, void*, bool)>(g.Get(GameFn::CWriter_Ctor));
-    const size_t fileType = size_t(g.Offset(GameField::CFile_Type));
+    const auto writerCtor     = reinterpret_cast<void (*)(void*, void*, bool)>(g.Get(GameFn::CWriter_Ctor));
+    const size_t fileType     = size_t(g.Offset(GameField::CFile_Type));
+    const size_t vWriteString = size_t(g.Offset(GameField::CFile_vWriteString)); // what a text writer's Write calls
     void* vt[0xb0 / sizeof(void*)];
     for (auto& s : vt)
         s = reinterpret_cast<void*>(&FakeOther);
-    vt[g_vWrite / sizeof(void*)]      = reinterpret_cast<void*>(&FakeWrite);
-    vt[kVWriteString / sizeof(void*)] = reinterpret_cast<void*>(&FakeWriteString);
-    alignas(16) uint8_t file[0x80]    = {};
-    const void* vtp                   = vt;
+    vt[g_vWrite / sizeof(void*)]     = reinterpret_cast<void*>(&FakeWrite);
+    vt[vWriteString / sizeof(void*)] = reinterpret_cast<void*>(&FakeWriteString);
+    alignas(16) uint8_t file[0x80]   = {};
+    const void* vtp                  = vt;
     std::memcpy(file, &vtp, sizeof(vtp));
     At<int>(file, fileType)          = 0; // binary
     alignas(16) uint8_t writer[0x80] = {};
@@ -297,17 +423,27 @@ bool RunSelfTest(const GameBinding& g) {
         return At<int>(tg.data(), 0) == At<int>(to.data(), 0) && At<bool>(tg.data(), g_flag) == At<bool>(to.data(), g_flag) &&
                std::strcmp(&At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)) == 0;
     };
-    auto writeBoth = [&](const void* gameToken, const void* ourToken) {
+    // The same bytes from the game's code and the patch's, through the binary and the text writer.
+    auto sameBytes = [&](auto&& game, auto&& ours) {
         for (void* w : {static_cast<void*>(writer), static_cast<void*>(textWriter)}) {
             gameBytes.clear(), ourBytes.clear();
             g_sink = &gameBytes;
-            g_write(w, gameToken);
+            game(w);
             g_sink = &ourBytes;
-            WriteDetour(w, ourToken);
+            ours(w);
             if (gameBytes != ourBytes)
                 return false;
         }
         return true;
+    };
+    auto writeBoth = [&](const void* gameToken, const void* ourToken) {
+        return sameBytes([&](void* w) { g_write(w, gameToken); }, [&](void* w) { WriteDetour(w, ourToken); });
+    };
+    // Inlined constructors (Windows): the text by printf, as the game's inlined code does.
+    auto printed = [&](int type, const std::string& text) {
+        At<int>(tg.data(), 0)       = type;
+        At<bool>(tg.data(), g_flag) = false;
+        std::memcpy(&At<char>(tg.data(), g_text), text.c_str(), text.size() + 1);
     };
     auto fail = [&](const std::string& what) {
         if (failures++ < 8)
@@ -315,7 +451,8 @@ bool RunSelfTest(const GameBinding& g) {
     };
     auto checkInt = [&](int v) {
         std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
-        g_ctorInt(tg.data(), v), CtorIntDetour(to.data(), v);
+        g_ctorInt ? void(g_ctorInt(tg.data(), v)) : printed(kInt, std::to_string(v));
+        CtorIntDetour(to.data(), v);
         ++checked;
         if (!sameToken())
             fail(std::format("CToken({}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
@@ -324,7 +461,8 @@ bool RunSelfTest(const GameBinding& g) {
     };
     auto checkUInt = [&](unsigned v) {
         std::memset(tg.data(), 0x5a, tg.size()), std::memset(to.data(), 0xa5, to.size());
-        g_ctorUInt(tg.data(), v), CtorUIntDetour(to.data(), v);
+        g_ctorUInt ? void(g_ctorUInt(tg.data(), v)) : printed(kUInt, std::to_string(v));
+        CtorUIntDetour(to.data(), v);
         ++checked;
         if (!sameToken())
             fail(std::format("CToken({}u)", v));
@@ -339,6 +477,8 @@ bool RunSelfTest(const GameBinding& g) {
             fail(std::format("CToken(fixed {}) '{}' vs '{}'", v, &At<char>(tg.data(), g_text), &At<char>(to.data(), g_text)));
         else if (!writeBoth(tg.data(), to.data()))
             fail(std::format("Write(CToken(fixed {}))", v));
+        else if (g_writeFixed && !sameBytes([&](void* w) { g_writeFixed(w, &v); }, [&](void* w) { WriteFixedDetour(w, &v); }))
+            fail(std::format("Write(fixed {})", v));
     };
 
     uint64_t seed = 0x2545f4914f6cdd1dull;
@@ -399,6 +539,18 @@ bool RunSelfTest(const GameBinding& g) {
             fail(std::format("Write of type {:#x} text '{}'", type, text));
     }
 
+    if (g_writeShorts)
+        for (size_t n : {size_t(0), size_t(1), size_t(2), size_t(7), size_t(1000), size_t(65536)}) {
+            std::vector<int16_t> values(n);
+            for (size_t i = 0; i < n; ++i)
+                values[i] = n == 65536 ? int16_t(uint16_t(i)) : int16_t(rnd());
+            const int16_t* array[3] = {values.data(), values.data() + n, values.data() + n};
+            ++checked;
+            if (!sameBytes([&](void* w) { g_writeShorts(w, 0x2dd8, array); },
+                           [&](void* w) { WriteShortsDetour(w, 0x2dd8, array); }))
+                fail(std::format("{} shorts", n));
+        }
+
     // Speed: the game's constructor + Write against the patch's, for random ints and fixed points.
     constexpr int kBench = 300000;
     std::vector<uint8_t> sink;
@@ -407,7 +559,8 @@ bool RunSelfTest(const GameBinding& g) {
     const auto t0 = Clock::now();
     for (int i = 0; i < kBench; ++i) {
         const int32_t v = int32_t(rnd() % 2000000) - 1000000;
-        g_ctorInt(tg.data(), v), g_write(writer, tg.data());
+        g_ctorInt ? void(g_ctorInt(tg.data(), v)) : void(CtorIntDetour(tg.data(), v)); // inlined: not timed
+        g_write(writer, tg.data());
         g_ctorFixed(tg.data(), &v), g_write(writer, tg.data());
     }
     const auto t1 = Clock::now();
@@ -450,27 +603,45 @@ void DeclareOptions(Config& config) {
 }
 
 void Report() {
-    log::Info("save_numbers: {} numbers written directly, {} left to the game's Write{}",
+    log::Info("save_numbers: {} numbers written directly, {} in binary saves left to the game's Write{}",
               g_fast.load(),
               g_slow.load(),
               g_verify ? std::format("; verify: {} checked, {} differ", g_verified.load(), g_mismatches.load()) : "");
 }
 
 bool Install(PatchContext& ctx) {
-    const auto& g  = ctx.game;
-    g_ctorInt      = reinterpret_cast<CtorIntFn>(g.Get(GameFn::CToken_CtorInt));
-    g_ctorUInt     = reinterpret_cast<CtorUIntFn>(g.Get(GameFn::CToken_CtorUInt));
-    g_ctorFixed    = reinterpret_cast<CtorFixedFn>(g.Get(GameFn::CToken_CtorFixed));
-    g_write        = reinterpret_cast<WriteFn>(g.Get(GameFn::CWriter_WriteToken));
-    g_isDynamic    = reinterpret_cast<IsDynamicFn>(g.Get(GameFn::CLexer_IsDynamic));
-    g_text         = size_t(g.Offset(GameField::CToken_Text));
-    g_flag         = size_t(g.Offset(GameField::CToken_Flag));
-    g_tokenSize    = size_t(g.Offset(GameField::CToken_Size));
+    const auto& g     = ctx.game;
+    g_ctorInt         = reinterpret_cast<CtorIntFn>(g.Get(GameFn::CToken_CtorInt));
+    g_ctorUInt        = reinterpret_cast<CtorUIntFn>(g.Get(GameFn::CToken_CtorUInt));
+    g_ctorFixed       = reinterpret_cast<CtorFixedFn>(g.Get(GameFn::CToken_CtorFixed));
+    g_write           = reinterpret_cast<WriteFn>(g.Get(GameFn::CWriter_WriteToken));
+    g_isDynamic       = reinterpret_cast<IsDynamicFn>(g.Get(GameFn::CLexer_IsDynamic));
+    g_text            = size_t(g.Offset(GameField::CToken_Text));
+    g_flag            = size_t(g.Offset(GameField::CToken_Flag));
+    g_tokenSize       = size_t(g.Offset(GameField::CToken_Size));
+    g_writeFixed      = reinterpret_cast<WriteFixedFn>(g.Get(GameFn::CWriter_WriteFixed));
+    g_writeShorts     = reinterpret_cast<WriteShortsFn>(g.Get(GameFn::CWriter_WriteShorts));
+    g_writeLabel      = reinterpret_cast<WriteLabelFn>(g.Get(GameFn::CWriter_WriteLabel));
+    g_writeStartList  = reinterpret_cast<WriterFn>(g.Get(GameFn::CWriter_WriteStartList));
+    g_writeIndent     = reinterpret_cast<WriterFn>(g.Get(GameFn::CWriter_WriteIndent));
+    g_writeSpace      = reinterpret_cast<WriterFn>(g.Get(GameFn::CWriter_WriteSpace));
+    g_writeNewLine    = reinterpret_cast<WriterFn>(g.Get(GameFn::CWriter_WriteNewLine));
+    g_writeEndList    = reinterpret_cast<WriterFn>(g.Get(GameFn::CWriter_WriteEndList));
+    g_lexerBase       = g.As<const int>(GameVar::CLexer_nBase);
+    g_lexerUsedLookup = g.As<const int>(GameVar::CLexer_nUsedLookupIndicies);
+    if (!g_isDynamic && !(g_lexerBase && g_lexerUsedLookup))
+        return log::Error("save_numbers: neither CLexer::IsDynamic nor its two variables found"), false;
+    const bool ints = g_ctorInt && g_ctorUInt;
+    const bool shorts =
+        g_writeShorts && g_writeLabel && g_writeStartList && g_writeIndent && g_writeSpace && g_writeNewLine && g_writeEndList;
+    if (!ints && !(g_writeFixed && shorts))
+        return log::Error("save_numbers: neither the int constructors nor the callers they are inlined in found"), false;
     g_writerFile   = size_t(g.Offset(GameField::CWriter_File));
     g_writerBinary = size_t(g.Offset(GameField::CWriter_Binary));
     g_vWrite       = size_t(g.Offset(GameField::CFile_vWriteData));
     // The longest text written: "-2147483648" / "-2147483.648" / "4294967295" (12 bytes with the NUL).
-    if (g_text + 16 > g_flag || size_t(g.Offset(GameField::CToken_TextSize)) < 16 || g_flag >= g_tokenSize)
+    if (g_text + 16 > g_flag || size_t(g.Offset(GameField::CToken_TextSize)) < 16 || g_flag >= g_tokenSize ||
+        g_tokenSize > kTokenRoom)
         return log::Error("save_numbers: CToken layout does not add up"), false;
 
     g_writerSize = size_t(g.Offset(GameField::CWriter_Size));
@@ -478,14 +649,24 @@ bool Install(PatchContext& ctx) {
         return log::Error("save_numbers: CWriter layout does not add up"), false;
     for (auto& s : g_verifyVtable)
         s = reinterpret_cast<void*>(&VerifyOther);
-    g_verifyVtable[g_vWrite / sizeof(void*)] = reinterpret_cast<void*>(&VerifyWrite);
-    g_verify                                 = ctx.config.GetBool("save_numbers", "verify");
+    g_verifyVtable[g_vWrite / sizeof(void*)]                                        = reinterpret_cast<void*>(&VerifyWrite);
+    g_verifyVtable[size_t(g.Offset(GameField::CFile_vWriteString)) / sizeof(void*)] = reinterpret_cast<void*>(&VerifyWriteString);
+    g_verify = ctx.config.GetBool("save_numbers", "verify");
 
     if (SelfTestRequested() && !RunSelfTest(g))
         return false; // before the hooks: the g_ pointers are the game's
 
-    ctx.hooks.Add(g.Get(GameFn::CToken_CtorInt), &CtorIntDetour, &g_ctorInt, "CToken::CToken(int)");
-    ctx.hooks.Add(g.Get(GameFn::CToken_CtorUInt), &CtorUIntDetour, &g_ctorUInt, "CToken::CToken(unsigned)");
+    if (ints) {
+        ctx.hooks.Add(g.Get(GameFn::CToken_CtorInt), &CtorIntDetour, &g_ctorInt, "CToken::CToken(int)");
+        ctx.hooks.Add(g.Get(GameFn::CToken_CtorUInt), &CtorUIntDetour, &g_ctorUInt, "CToken::CToken(unsigned)");
+    }
+    else {
+        ctx.hooks.Add(g.Get(GameFn::CWriter_WriteFixed), &WriteFixedDetour, &g_writeFixed, "CWriter::Write(CFixedPoint)");
+        ctx.hooks.Add(g.Get(GameFn::CWriter_WriteShorts),
+                      &WriteShortsDetour,
+                      &g_writeShorts,
+                      "CWriter::WriteUniformWithSpace<short>");
+    }
     ctx.hooks.Add(g.Get(GameFn::CToken_CtorFixed), &CtorFixedDetour, &g_ctorFixed, "CToken::CToken(const CFixedPoint&)");
     ctx.hooks.Add(g.Get(GameFn::CWriter_WriteToken), &WriteDetour, &g_write, "CWriter::Write(const CToken&)");
     return ctx.hooks.Ok();

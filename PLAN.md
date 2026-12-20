@@ -108,6 +108,9 @@ rely on Phase 1 startup gains.
   start-up from the exe's entry point (outside the loader lock, before the game's code), the pattern scanner, the
   GOG Windows build registered. `tools/wine_test.sh` runs it under Wine unattended; the game reaches the menu with
   checksum 491d.
+- GOG ships `eu4.pdb` next to the Windows `eu4.exe`, for exactly that build: every function's name and address and
+  every class's layout. `tools/winpdb.py` looks them up, `tools/winsig.py --make` turns an address into a pattern. The
+  patch itself still finds everything by pattern.
 - Next: the patterns (EU4Perf's `SigTable.inc` first) and the MSVC field offsets, patch by patch; then patterns for
   what EU4Perf does not cover (return to menu, leak fixes, settings menu, the autotest driver).
 - Steam's Windows `eu4.exe` likely has Steam's DRM wrapper; the code is only unpacked at run time. Look at it then.

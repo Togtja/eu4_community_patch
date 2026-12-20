@@ -258,12 +258,8 @@ constexpr GameField kSaveFields[] = {GameField::CFile_vRead,
                                      GameField::CZipArchive_File,
                                      GameField::CGameStateSaveTask_RunSize};
 
-constexpr GameFn kNumbersNeeds[]     = {GameFn::CToken_CtorInt,
-                                        GameFn::CToken_CtorUInt,
-                                        GameFn::CToken_CtorFixed,
-                                        GameFn::CWriter_WriteToken,
-                                        GameFn::CLexer_IsDynamic,
-                                        GameFn::CWriter_Ctor};
+// Also the int constructors and CLexer::IsDynamic or, where they are inlined (Windows), the callers: Install checks.
+constexpr GameFn kNumbersNeeds[]     = {GameFn::CToken_CtorFixed, GameFn::CWriter_WriteToken, GameFn::CWriter_Ctor};
 constexpr GameField kNumbersFields[] = {GameField::CToken_Text,
                                         GameField::CToken_TextSize,
                                         GameField::CToken_Flag,
@@ -272,6 +268,7 @@ constexpr GameField kNumbersFields[] = {GameField::CToken_Text,
                                         GameField::CWriter_Binary,
                                         GameField::CWriter_Size,
                                         GameField::CFile_Type,
+                                        GameField::CFile_vWriteString,
                                         GameField::CFile_vWriteData};
 
 const PatchDef kPatches[] = {

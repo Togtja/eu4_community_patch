@@ -5,7 +5,7 @@ bugs. No game files are changed, so the checksum, ironman and achievements are u
 when every player runs the patch with the same settings (in progress, see [PLAN.md](PLAN.md)).
 
 Status: **early development**. Native Linux works; the Windows build (`version.dll`, cross-built with MinGW-w64)
-loads in the GOG Windows game and runs `modifiers_fast` and `zip_libdeflate` so far.
+loads in the GOG Windows game and runs the speed patches, `menu_intro` and `fix_support_independence_crash` so far.
 
 Each patch lives in `src/patches/<name>/` with a short README on how it works.
 
@@ -47,8 +47,9 @@ cppcheck, and a configured `build/`.
 
 Tests in the game, without clicks: `tools/autotest.sh [--copy steam|gog|win] <save> [days]` starts the game with the
 library, continues the save, runs it at speed 5 and quits. `--copy win` runs the GOG Windows game under Wine
-(setup in `tools/wine_env.sh`); that copy has no DLCs, so it uses saves without them (`*_nodlc.eu4`, made by the GOG
-Linux copy with `--save-as`). `tools/mp_test.sh [days]` runs a passworded multiplayer
+(setup in `tools/wine_env.sh`); that copy has no DLCs, so it uses saves without them: `tools/autotest.sh --copy gog
+--new-game --save-as eu4cp_test_nodlc 5` makes one. `tools/headless.sh <command>` runs any of these in an invisible
+desktop (KDE), also while the screen is asleep. `tools/mp_test.sh [days]` runs a passworded multiplayer
 game between the GOG copy (host, with `-hardoos`) and the Steam copy (guest), driven through the game's own menus, and
 reports any player that went out of sync. It needs a GOG copy logged in once to a second Paradox account.
 

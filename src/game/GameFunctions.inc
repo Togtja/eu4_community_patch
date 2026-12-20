@@ -94,6 +94,15 @@ EU4CP_GAME_FN(CToken_CtorFixed, "CToken::CToken(const CFixedPoint&) - type 0xD, 
 EU4CP_GAME_FN(CWriter_WriteToken, "void CWriter::Write(const CToken&)")
 EU4CP_GAME_FN(CLexer_IsDynamic, "bool CLexer::IsDynamic(int token)")
 EU4CP_GAME_FN(CWriter_Ctor, "CWriter::CWriter(CFile*, bool ownsFile) (self-test)")
+// Windows only: there the int constructors are inlined, so the callers with the most numbers are patched too.
+EU4CP_GAME_FN(CWriter_WriteFixed, "void CWriter::Write(CFixedPoint) (passed by address)")
+EU4CP_GAME_FN(CWriter_WriteShorts, "void CWriter::WriteUniformWithSpace(int label, const CArray<short>&)")
+EU4CP_GAME_FN(CWriter_WriteLabel, "void CWriter::WriteLabel(int)")
+EU4CP_GAME_FN(CWriter_WriteStartList, "void CWriter::WriteStartList()")
+EU4CP_GAME_FN(CWriter_WriteIndent, "void CWriter::WriteIndent()")
+EU4CP_GAME_FN(CWriter_WriteSpace, "void CWriter::WriteSpace()")
+EU4CP_GAME_FN(CWriter_WriteNewLine, "void CWriter::WriteNewLine()")
+EU4CP_GAME_FN(CWriter_WriteEndList, "void CWriter::WriteEndList()")
 
 // Session tracking (core).
 EU4CP_GAME_FN(CSession_SetVersion, "void CSession::SetVersion(const CVersion&) - the version exchanged when a player joins")

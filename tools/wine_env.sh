@@ -28,10 +28,10 @@ wine_screen_start() {
     if [ -n "$SCREEN" ] && command -v qdbus6 >/dev/null; then
         # In pixels, as X11 and so Wine see the screen: "2560/597x1440/336+880+0  DP-3" -> 2560 1440
         read -r W H < <(xrandr --listmonitors 2>/dev/null | awk -v s="$SCREEN" '$NF == s {
-            split($3, a, /[\/x+]/); print a[1], a[3] }')
+            split($3, a, /[\/x+]/); print a[1], a[3] }') || true  # no such screen: read fails
         # In KWin's own (scaled) coordinates, where the window is placed: "Geometry: 704,0 2048x1152"
         read -r X Y LW LH < <(kscreen-doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk -v s="$SCREEN" '
-            $1 == "Output:" { on = ($3 == s) } on && $1 == "Geometry:" { split($2 "," $3, a, /[,x]/); print a[1], a[2], a[3], a[4]; exit }')
+            $1 == "Output:" { on = ($3 == s) } on && $1 == "Geometry:" { split($2 "," $3, a, /[,x]/); print a[1], a[2], a[3], a[4]; exit }') || true
         if [ -n "${X:-}" ] && [ -n "${W:-}" ]; then
             KWIN_SCRIPT="eu4cp_wine_screen_$$"
             JS=$(mktemp --suffix=.js)
