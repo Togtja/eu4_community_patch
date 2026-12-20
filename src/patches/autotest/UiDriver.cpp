@@ -11,6 +11,7 @@
 //                     button exists and is not disabled
 //   type PATH TEXT    the edit box's text set (its CTextBuffer::SetString); TEXT is the rest of the step
 //   wait SECONDS      waits
+//   file PATH         waits until the file PATH exists, up to 300 s (the host waits for its guest this way)
 //   select NAME       waits until a game called NAME shows up in the server list and selects it, as a click on it does
 //   online            waits until the game has connected to Paradox's multiplayer service (-nakamamp), plus 2 s:
 //                     before that the Multiplayer button does nothing
@@ -23,6 +24,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -34,6 +36,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr double kStepTimeout = 60.0;
+constexpr double kFileTimeout = 300.0; // another game has to start and join first
 
 struct Step {
     std::string verb, path, text;
@@ -153,6 +156,11 @@ void Dump(const std::string& filter) {
 bool Run(const Step& s) {
     if (s.verb == "wait")
         return SinceStepStart() >= s.seconds;
+    if (s.verb == "file") {
+        g_why = "the file was not made";
+        std::error_code ec;
+        return std::filesystem::exists(s.path, ec);
+    }
     if (s.verb == "select") {
         g_why = "no game of that name was listed";
         return g_selected;
@@ -252,7 +260,7 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         if (s.verb == "wait") {
             s.seconds = std::strtod(rest.c_str(), nullptr);
         }
-        else if (s.verb == "click") {
+        else if (s.verb == "click" || s.verb == "file") {
             s.path = rest;
         }
         else if (s.verb == "type") {
@@ -291,9 +299,10 @@ void Tick() {
         g_stepStarted = false;
         return;
     }
-    if (SinceStepStart() > kStepTimeout)
+    const double limit = s.verb == "file" ? kFileTimeout : kStepTimeout;
+    if (SinceStepStart() > limit)
         *g_failure = "ui step " + std::to_string(g_next + 1) + " (" + s.verb + " " + s.path + ") not possible within " +
-                     std::to_string(int(kStepTimeout)) + " s: " + g_why;
+                     std::to_string(int(limit)) + " s: " + g_why;
 }
 
 std::string WantedServer() {

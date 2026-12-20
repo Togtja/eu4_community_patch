@@ -10,12 +10,17 @@
 # the autotest's ui steps (src/patches/autotest/UiDriver.cpp):
 #   host:  hosts "eu4cp mp <time>" with the password "eu4cp", picks a random nation, presses Play once the guest is
 #          ready and Start in the in-game lobby (without that Start the games are not in step, and the game's own
-#          out-of-sync check stays off: CIngameLobby::GameStarted), runs the days at speed 5 and keeps unpausing until the guest is done (the game pauses everyone when
-#          a player falls 25 days behind; with both games on one computer the guest does);
+#          out-of-sync check stays off: CIngameLobby::GameStarted), runs the days at speed 5 and keeps unpausing until
+#          the guest is done (the game pauses everyone when a player falls 25 days behind; with both games on one
+#          computer the guest does);
 #   guest: finds that game in the server list, joins with the password, picks a random nation and presses Ready.
 # Each game writes the game state's sync checksums after every day's tick; at the end this script compares them and
-# says "in sync" (exit 0) or "OUT OF SYNC from day …" (exit 1). --set applies to both games, for this run only. --desync makes the guest change one value of its own game after 10
-# days (tools/test/autotest.sh --desync-after): the run must then end with "oos", which shows the check works.
+# says "in sync" (exit 0) or "OUT OF SYNC from day …" (exit 1). --set applies to both games, for this run only.
+# --desync makes the guest change one value of its own game after 10 days (tools/test/autotest.sh --desync-after): the
+# run must then end with "oos", which shows the check works.
+# --guest-userdir DIR gives the Steam copy a user folder of its own: needed when the usual one has mods switched on (the
+# GOG copy has none, so the versions differ), and the test then stays away from the saves there. A settings.txt with
+# language="l_english" in it avoids the question at the first start.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 . tools/test/lib/game.sh
@@ -38,7 +43,7 @@ DAYS="${1:-60}"
 TIMEOUT="${2:-900}"
 NAME="eu4cp mp $(date +%H%M%S)"
 PASSWORD=eu4cp
-SAVE=eu4cp_benchmark_1452.eu4 # not loaded (both start from the menu), but autotest.sh wants one
+SAVE=none  # both start from the menu; autotest.sh wants a name in its place
 game_copy steam || exit 2
 STEAM_LOG="${GUEST_USERDIR:-$GAME_USER}/eu4cp/eu4cp.log"
 [ -n "${GUEST_USERDIR:-}" ] && GUEST_EXTRA+=(--userdir "$GUEST_USERDIR")
@@ -50,13 +55,14 @@ if pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 
 LOBBY=country_selection_panel/lobby/right
 HOST_UI="online; click multi_player_button; wait 3; click host; wait 2; type host_window/edit $NAME; \
-type host_window/password $PASSWORD; wait 1; click host_window/ok_host_button; wait 30; \
-click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 8; \
-click ingame_lobby_window/start_button; wait 3; click startup_screen/close_button"
+type host_window/password $PASSWORD; wait 1; click host_window/ok_host_button; file $S/guest_ready; wait 2; \
+click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; \
+file $S/guest_loaded; wait 3; click ingame_lobby_window/start_button; wait 3; click startup_screen/close_button"
 GUEST_UI="online; click multi_player_button; wait 3; click refresh_internet; select $NAME; wait 1; click join; wait 3; \
 type connect_window/password $PASSWORD; click connect_window/ok_join_button; wait 8; \
 click $LOBBY/random_country_button; wait 2; click $LOBBY/play_button; wait 10; click startup_screen/close_button"
 
+rm -f "${GOG_LOG%/*}/autotest_sync.txt" "${STEAM_LOG%/*}/autotest_sync.txt"  # of an earlier run
 START_LINE=$( (wc -l < "$GOG_LOG") 2>/dev/null || echo 0)
 echo "== host: GOG copy, game \"$NAME\""
 ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" --copy gog --role host --quit-when "$S/guest_done" ${HOST_EXTRA[@]+"${HOST_EXTRA[@]}"} --ui "$HOST_UI" \
@@ -70,10 +76,22 @@ for _ in $(seq 1 180); do
   sleep 1
 done
 echo "== guest: Steam copy"
+GUEST_START=$( (wc -l < "$STEAM_LOG") 2>/dev/null || echo 0)
 ALLOW_RUNNING=1 tools/test/autotest.sh "${SETS[@]}" "${GUEST_EXTRA[@]}" --copy steam --role guest --ui "$GUEST_UI" --args "-nakamamp -hardoos" \
   "$SAVE" "$DAYS" "$TIMEOUT" > "$S/guest.out" 2>&1 &
 GUEST=$!
 
+# The host presses Play once the guest has pressed Ready, and Start once the guest is in the game: a game that starts
+# to run before the guest has loaded is out of step from its first day. A guest that ends early also ends the waiting.
+guest_did() {  # waits until the guest has done the step $1, then makes the file $2 the host waits for
+  while kill -0 $GUEST 2>/dev/null; do
+    grep -q "done: click $1" < <(tail -n +"$((GUEST_START + 1))" "$STEAM_LOG" 2>/dev/null) && break
+    sleep 1
+  done
+  touch "$S/$2"
+}
+guest_did "$LOBBY/play_button" guest_ready
+guest_did startup_screen/close_button guest_loaded
 wait $GUEST; touch "$S/guest_done"; wait $HOST
 echo "== host result"; tail -2 "$S/host.out"
 echo "== guest result"; tail -2 "$S/guest.out"

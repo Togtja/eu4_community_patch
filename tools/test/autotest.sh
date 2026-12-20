@@ -16,7 +16,8 @@
 #
 # --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
 # --ui "step; step" drives the game's menus instead of continuing the save (src/patches/autotest/UiDriver.cpp), e.g.
-# to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed);
+# to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed; the save
+# is not used);
 # --desync-after D: after D days this game changes one value the others do not (France's prestige): a multiplayer
 # test must then report the out of sync.
 # --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by
@@ -85,7 +86,7 @@ game_copy "$COPY"
 U="$GAME_USER"
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
 D="$U/eu4cp"
-[ -n "${NEW_GAME:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
+[ -n "$NEW_GAME$ROLE" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
 if [ "$COPY" = win ]; then
   pgrep -x eu4.exe >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
 elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
