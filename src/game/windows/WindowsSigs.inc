@@ -177,4 +177,18 @@ EU4CP_WINDOWS_VAR(CLexer_nUsedLookupIndicies, "3B 05 ?? ?? ?? ?? 7D 69 B8 17 00 
 // not freed. CStaticModifier(const CStaticModifier&): the base's copy, then the lea that stores the vftable.
 EU4CP_WINDOWS_FN(CCountryModifiers_Destructor, "40 53 48 83 EC 20 48 8B D9 48 81 C1 78 6C 00 00")
 EU4CP_WINDOWS_VAR(CStaticModifier_vtable, "48 89 5C 24 10 48 89 4C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 E8 ?? ?? ?? ?? 90 48 8D 05 ?? ?? ?? ?? 48 89 07 0F B6 83 50 01 00 00", 30, 34)
+// --- settings_menu (names from eu4.pdb). VFSInit: PHYSFS_init, then (inlined VFSMountBaseDir) PHYSFS_getBaseDir,
+// MountDirAsHighestPrio, RefreshMountedList, as its last step. CCheckBox::SetCheckedWithoutNotify and IsDown are
+// inlined here: the patch writes the state (CCheckBox_State) and calls ActivateCurrentState itself.
+EU4CP_WINDOWS_FN(VFSInit, "48 89 5C 24 08 48 89 74 24 10 44 88 44 24 18 55 57 41 56 48 8D 6C 24 C0")
+EU4CP_WINDOWS_FN(CAchievementsManager_SetValidated, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 0F B6 FA")
+EU4CP_WINDOWS_FN(PdxLocalizeAndReplace, "44 89 4C 24 20 4C 89 44 24 18 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30")
+EU4CP_WINDOWS_FN(CSettingsScreen_SetupGamePane, "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC 80 00 00 00 48 8B F9")
+EU4CP_WINDOWS_FN(CFixedWindow_AttachObject, "48 89 5C 24 08 48 89 74 24 10 4C 89 44 24 18 57 48 83 EC 20 48 8B D9")
+EU4CP_WINDOWS_FN(CFixedWindow_GetCheckbox, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B F2 48 8B F9 48 81 C1 18 08 00 00")
+EU4CP_WINDOWS_FN(CCheckBox_ActivateCurrentState, "40 53 48 83 EC 30 80 B9 12 02 00 00 00 48 8B D9 75 ?? 48 8B 89 10 01 00 00")
+EU4CP_WINDOWS_FN(CEU3Dialog_Ctor, "48 89 5C 24 18 48 89 4C 24 08 55 56 57 48 83 EC 20 49 8B F1")
+EU4CP_WINDOWS_FN(CEU3Idler_AddUpdateable, "48 89 74 24 10 57 48 83 EC 20 48 8B FA 48 8B F1 48 85 D2")
+// CGui::_pGui: read in CInGameIdler::Render, then its +0x130 and that object's vtable +0xa0.
+EU4CP_WINDOWS_VAR(CGui_pGui, "48 8B 05 ?? ?? ?? ?? 48 8B 88 30 01 00 00 48 85 C9 74 ?? 48 8B 01 FF 90 A0 00 00 00 48 8B D0 48 8D 8D D0 00 00 00", 3, 7)
 // clang-format on

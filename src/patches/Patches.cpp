@@ -106,32 +106,40 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::TriggerProfileNode_Key,
                                         GameField::TriggerProfileNode_Rank};
 
-constexpr GameFn kSettingsMenuNeeds[]      = {GameFn::VFSMountBaseDir,
-                                              GameFn::PHYSFS_mount,
-                                              GameFn::CAchievementsManager_SetValidated,
-                                              GameFn::PdxLocalizeAndReplace,
-                                              GameFn::CSettingsScreen_SetupGamePane,
-                                              GameFn::CFixedWindow_AttachObject,
-                                              GameFn::CFixedWindow_GetCheckbox,
-                                              GameFn::CCheckBox_SetCheckedWithoutNotify,
-                                              GameFn::CCheckBox_IsDown,
-                                              GameFn::CEU3Dialog_Ctor,
-                                              GameFn::CEU3Idler_AddUpdateable};
+constexpr GameFn kSettingsMenuNeeds[] = {
+    GameFn::VFSInit,
+    GameFn::PHYSFS_mount,
+    GameFn::CAchievementsManager_SetValidated,
+    GameFn::PdxLocalizeAndReplace,
+    GameFn::CSettingsScreen_SetupGamePane,
+    GameFn::CFixedWindow_AttachObject,
+    GameFn::CFixedWindow_GetCheckbox,
+    GameFn::CCheckBox_ActivateCurrentState,
+    GameFn::CEU3Dialog_Ctor,
+    GameFn::CEU3Idler_AddUpdateable,
+#ifdef _WIN32 // the dialog is made, and the game's strings freed, on the game's heap
+    GameFn::Game_OperatorNewArray,
+    GameFn::Game_OperatorDeleteSized,
+#endif
+};
 constexpr GameVar kSettingsMenuVars[]      = {GameVar::CGui_pGui};
 constexpr GameField kSettingsMenuFields[]  = {GameField::CSettingsScreen_Idler,
                                               GameField::CSettingsScreen_Window,
                                               GameField::TWindow_vGetSubWindow,
                                               GameField::CGui_TypeMap,
+                                              GameField::CGuiTypeMap_vFind,
                                               GameField::CGui_Graphics,
                                               GameField::CGraphics_InstantiateArg,
                                               GameField::CGuiType_vInstantiate,
                                               GameField::TButton_Observable,
+                                              GameField::CButtonObservable_vAttach,
                                               GameField::CEU3Dialog_Window,
                                               GameField::CEU3Dialog_Size,
                                               GameField::TWindow_vTryGetButton,
                                               GameField::CGuiObject_vGetName,
                                               GameField::TWindow_vTryGetInstantTextBox,
-                                              GameField::CGuiObject_TooltipHandler};
+                                              GameField::CGuiObject_TooltipHandler,
+                                              GameField::CCheckBox_State};
 constexpr GameFn kMenuIntroNeeds[]         = {GameFn::NDefines_LoadDefines};
 constexpr GameFn kResetLeakNeeds[]         = {GameFn::CCountry_Destructor,
                                               GameFn::CCountry_Clear,

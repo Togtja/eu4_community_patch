@@ -120,3 +120,28 @@ EU4CP_WINDOWS_FIELD(CFile_Type, 0x10)
 // vector: first, last, end), filled by the overlord's modifier calculation (push_back, then CModifier::operator+= by
 // reference into the total modifier at +8).
 EU4CP_WINDOWS_FIELD(CCountryModifiers_SubjectModifiers, 0x6440)
+
+// --- settings_menu (eu4.pdb layouts; slots from the vtables). MSVC has one destructor slot and puts overloads in
+// reverse order, so the vtable offsets differ from Linux. TWindow: CWindowObservable at +0 (its vtable holds TWindow's
+// own virtuals), CGuiObject at +0x30; CFixedWindow, CEU3DialogGui start with TWindow, CCheckBox and CInstantTextBox
+// with CGuiObject. CSettingsScreen::SetupGamePane: (*(this+0x8e8))->vtable[0x180]("menu_settings_GAME", true).
+// CGui::CreateButtonStandard: type = (gui+0xc8)->vtable[0x8](name); type->vtable[0x70](*(gui+0xc0), gui, 0,
+// *(*(gui+0xc0)+0x490)). CEU3Dialog::Recreate: TryGetButton (0x78), then button+0xc8 vtable[0x8] attaches the
+// observer. sizeof(CEU3Dialog) 0x1b8. CCheckBox::SetDown writes the state at +0x100.
+EU4CP_WINDOWS_FIELD(CSettingsScreen_Idler, 0x408)
+EU4CP_WINDOWS_FIELD(CSettingsScreen_Window, 0x8e8)
+EU4CP_WINDOWS_FIELD(TWindow_vGetSubWindow, 0x180)
+EU4CP_WINDOWS_FIELD(CGui_TypeMap, 0xc8)
+EU4CP_WINDOWS_FIELD(CGuiTypeMap_vFind, 0x08)
+EU4CP_WINDOWS_FIELD(CGui_Graphics, 0xc0)
+EU4CP_WINDOWS_FIELD(CGraphics_InstantiateArg, 0x490)
+EU4CP_WINDOWS_FIELD(CGuiType_vInstantiate, 0x70)
+EU4CP_WINDOWS_FIELD(TButton_Observable, 0xc8)
+EU4CP_WINDOWS_FIELD(CButtonObservable_vAttach, 0x08)
+EU4CP_WINDOWS_FIELD(CEU3Dialog_Window, 0x08)
+EU4CP_WINDOWS_FIELD(CEU3Dialog_Size, 0x1b8)
+EU4CP_WINDOWS_FIELD(TWindow_vTryGetButton, 0x78)
+EU4CP_WINDOWS_FIELD(CGuiObject_vGetName, 0xa0)
+EU4CP_WINDOWS_FIELD(TWindow_vTryGetInstantTextBox, 0xa8)
+EU4CP_WINDOWS_FIELD(CGuiObject_TooltipHandler, 0x58)
+EU4CP_WINDOWS_FIELD(CCheckBox_State, 0x100)

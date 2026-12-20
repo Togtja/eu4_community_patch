@@ -61,10 +61,13 @@ mute_stop() {
 export WINEPREFIX=${WINEPREFIX:-$HOME/personal/games/EU4_GOG/wineprefix}
 export WINEDLLOVERRIDES="version=n,b;d3dx9_43=n,b;d3dcompiler_43=n,b"
 
-# Copies the DLL ($1) into the game folder as version.dll.
+# Copies the DLL ($1) into the game folder as version.dll, with the translations the build puts next to it
+# (settings_menu reads them from eu4cp_localisation beside the DLL).
 wine_install_dll() {
     [ -f "$1" ] || { echo "no $1: build with cmake/mingw-w64.cmake first" >&2; return 2; }
     cp "$1" "$WIN_GAME/version.dll"
+    local translations; translations="$(dirname "$1")/eu4cp_localisation"
+    [ ! -d "$translations" ] || { rm -rf "${WIN_GAME:?}/eu4cp_localisation" && cp -r "$translations" "$WIN_GAME/"; }
 }
 
 wine_screen_start() {

@@ -108,6 +108,8 @@ EU4CP_LINUX_FIELD(CSettingsScreen_Idler, 0x748)
 EU4CP_LINUX_FIELD(CSettingsScreen_Window, 0xff8)
 EU4CP_LINUX_FIELD(TWindow_vGetSubWindow, 0x1a8)
 EU4CP_LINUX_FIELD(CGui_TypeMap, 0xc8)
+EU4CP_LINUX_FIELD(CGuiTypeMap_vFind, 0x10)
+EU4CP_LINUX_FIELD(CButtonObservable_vAttach, 0x10)
 EU4CP_LINUX_FIELD(CGui_Graphics, 0xc0)
 EU4CP_LINUX_FIELD(CGraphics_InstantiateArg, 0x468)
 EU4CP_LINUX_FIELD(CGuiType_vInstantiate, 0x78)
@@ -121,6 +123,8 @@ EU4CP_LINUX_FIELD(CGuiObject_vGetName, 0xa8)
 // TWindow vtable +0xd0: TryGetInstantTextBox(char const*, CInstantTextBox**); CGuiObject::SetTooltipHandler writes +0x58
 EU4CP_LINUX_FIELD(TWindow_vTryGetInstantTextBox, 0xd0)
 EU4CP_LINUX_FIELD(CGuiObject_TooltipHandler, 0x58)
+// CCheckBox::IsDown: cmpl $0x1,0x100(%rdi); SetDownWithoutNotify / SetUpWithoutNotify write it.
+EU4CP_LINUX_FIELD(CCheckBox_State, 0x100)
 // CGameState::SetGraphicsOwner: mov %rsi,0x1dd0(%rdi). CInGameIdler::Idle+0x2748: call CEU3Idler::UpdateTI with
 // (old game state)->0x1dd0, returning to Idle+0x274d (0x147dd91).
 EU4CP_LINUX_FIELD(CGameState_GraphicsOwner, 0x1dd0)
