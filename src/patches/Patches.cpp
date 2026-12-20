@@ -236,10 +236,12 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CGameState_GraphicsOwne
                                               GameField::CCurrentGameState_CloudSave,
                                               GameField::CAchievementsManager_ExpectedTag,
                                               GameField::CEU4Application_ContinueInfo};
-constexpr GameFn kBorderlessNeeds[]        = {GameFn::SDL_CreateWindow_REAL, GameFn::SDL_SetHintWithPriority_REAL};
-constexpr GameVar kMenuIntroVars[]         = {GameVar::NFrontend_TIME_FROZEN,
-                                              GameVar::NFrontend_GUI_START_MOVE_TIME,
-                                              GameVar::NFrontend_FADE_IN_DONE_TIME};
+#ifndef _WIN32
+constexpr GameFn kBorderlessNeeds[] = {GameFn::SDL_CreateWindow_REAL, GameFn::SDL_SetHintWithPriority_REAL};
+#endif
+constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN,
+                                      GameVar::NFrontend_GUI_START_MOVE_TIME,
+                                      GameVar::NFrontend_FADE_IN_DONE_TIME};
 
 // zlibVersion, deflateSetDictionary and crc32 too where the game has them (not Windows): save_compress::Install.
 constexpr GameFn kSaveNeeds[]     = {GameFn::CZipArchive_WriteDeflateCompressed,
@@ -496,6 +498,7 @@ const PatchDef kPatches[] = {
         .declareOptions = menu_intro::DeclareOptions,
         .install        = menu_intro::Install,
     },
+#ifndef _WIN32 // Windows already treats a borderless window the size of the screen as fullscreen
     {
         .key         = "borderless_fullscreen",
         .topic       = "interface",
@@ -507,6 +510,7 @@ const PatchDef kPatches[] = {
         .needs     = kBorderlessNeeds,
         .install   = borderless_fullscreen::Install,
     },
+#endif
     {
         .key         = "menu_no_restart",
         .topic       = "interface",
