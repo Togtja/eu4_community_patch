@@ -226,7 +226,6 @@ EU4CP_LINUX_FN(UpdateCenterOfTradeGlobalModifier, "_Z33UpdateCenterOfTradeGlobal
 EU4CP_LINUX_FN(CGraphicalModifier_DeletingDestructor, "_ZN18CGraphicalModifierD0Ev")
 EU4CP_LINUX_FN(CInstantTextBox_Destructor, "_ZN15CInstantTextBoxD2Ev")
 EU4CP_LINUX_FN(CFrontEnd_Idle, "_ZN9CFrontEnd4IdleEb")
-EU4CP_LINUX_FN(CGui_FindObject, "_ZN4CGui10FindObjectER7CString")
 EU4CP_LINUX_FN(CFixedWindow_GetFixedWindow, "_ZN12CFixedWindow14GetFixedWindowERK7CStringb")
 EU4CP_LINUX_FN(CFixedWindow_GetButton, "_ZNK12CFixedWindow9GetButtonEPKc")
 EU4CP_LINUX_FN(CFixedWindow_GetEditBox, "_ZN12CFixedWindow10GetEditBoxEPKc")

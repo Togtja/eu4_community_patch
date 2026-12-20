@@ -8,7 +8,7 @@ top.
 | Script | What it does |
 |---|---|
 | `selftest.sh` | Compares patches with the game's own code before the game starts; `--load` only loads the patch and shows its log |
-| `autotest.sh` | Plays a save (or a new game) for some days without clicks; the scripts below are built on it |
+| `autotest.sh` | Plays a save (or a new game) for some days without clicks, or clicks through the menus (`--ui`, `--menu`: no game); the scripts below are built on it |
 | `autotest_compare.sh` | Speed of two settings, in alternating runs |
 | `menu_roundtrip.sh` | Is a game continued after "exit to menu" the same as a fresh one? |
 | `leak_per_exit.sh` | Memory that each exit to the menu keeps |

@@ -22,6 +22,7 @@
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
 //   ui = ...          steps through the game's menus before the game starts (UiDriver.cpp), e.g. to host or join a
 //                     multiplayer game; the timeout also covers the menus then
+//   menu_only = 1     no game: the ui steps run in the main menu, and the run is "ok" once they are done
 //   role = guest      multiplayer guest: never sets the speed or unpauses (the host does), only counts the days
 // In multiplayer (role = host or guest) the run also counts the "is now in sync" reports (a player joined or a game started) and
 // every player that goes out of sync (CClientWentOOSCommand::Execute); the result is "oos" when anyone did.
@@ -129,6 +130,7 @@ void RunConsole() {
     }
 }
 std::string* g_save    = nullptr; // save = (file name in "save games")
+bool g_menuOnly        = false;   // menu_only = 1: only the ui steps, in the main menu
 bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/test/autotest.sh)
 std::string* g_saveAs  = nullptr; // save_as =
 long g_menuAfter       = 0;       // menu_after =
@@ -495,6 +497,8 @@ void FrontIdleDetour(void* frontEnd, bool arg) {
         ui::Tick();
     if (!ui::Failure().empty())
         return Finish("error", ui::Failure());
+    if (g_menuOnly && ui::Done())
+        return Finish("ok", "ui steps done in the main menu");
     if (Since(g_processStart) > double(g_timeout))
         return Finish("timeout", "still in the menu");
 }
@@ -684,6 +688,8 @@ bool ReadRequest(const std::filesystem::path& file) {
             g_menuCycles = value;
         if (key == "search_continue")
             g_searchContinue = value > 0;
+        if (key == "menu_only")
+            g_menuOnly = value > 0;
         if (key == "save" || key == "save_as") {
             std::string v = line.substr(eq + 1);
             v.erase(0, v.find_first_not_of(" \t"));

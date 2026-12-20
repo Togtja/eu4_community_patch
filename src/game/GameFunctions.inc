@@ -234,7 +234,6 @@ EU4CP_GAME_FN(UpdateCenterOfTradeGlobalModifier,
 EU4CP_GAME_FN(CGraphicalModifier_DeletingDestructor, "CGraphicalModifier::~CGraphicalModifier() [deleting]")
 EU4CP_GAME_FN(CInstantTextBox_Destructor, "CInstantTextBox::~CInstantTextBox() [base]")
 EU4CP_GAME_FN(CFrontEnd_Idle, "void CFrontEnd::Idle(bool) - the main menu's and the lobby's per-frame update")
-EU4CP_GAME_FN(CGui_FindObject, "CGuiObject* CGui::FindObject(CString&) - a top-level object by name")
 EU4CP_GAME_FN(CFixedWindow_GetFixedWindow, "CFixedWindow* CFixedWindow::GetFixedWindow(const CString&, bool) - a child window")
 EU4CP_GAME_FN(CFixedWindow_GetButton, "CButton* CFixedWindow::GetButton(const char*) const - a child button")
 EU4CP_GAME_FN(CFixedWindow_GetEditBox, "CEditBox* CFixedWindow::GetEditBox(const char*) - a child edit box")

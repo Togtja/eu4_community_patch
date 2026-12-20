@@ -145,3 +145,15 @@ EU4CP_WINDOWS_FIELD(CGuiObject_vGetName, 0xa0)
 EU4CP_WINDOWS_FIELD(TWindow_vTryGetInstantTextBox, 0xa8)
 EU4CP_WINDOWS_FIELD(CGuiObject_TooltipHandler, 0x58)
 EU4CP_WINDOWS_FIELD(CCheckBox_State, 0x100)
+
+// --- autotest ui steps: CGui::_guiObject (CArray<CGuiObject*>) at +0x110, CGuiObject::_ToBeKilled at +0xc4, CEditBox's
+// CTextBuffer base at +0xc8 (eu4.pdb).
+EU4CP_WINDOWS_FIELD(CGui_Objects, 0x110)
+EU4CP_WINDOWS_FIELD(CGuiObject_ToBeKilled, 0xc4)
+// No RTTI for these classes: a list entry that IsWindow (CGuiObject vtable +0x70) is TWindow's CGuiObject base (+0x30).
+EU4CP_WINDOWS_FIELD(CGuiObject_vIsWindow, 0x70)
+EU4CP_WINDOWS_FIELD(TWindow_GuiObject, 0x30)
+// CFixedWindow::AttachObject pushes onto _AttachedObjects (+0x768); GetButton and GetGuiObject do not search it.
+// GetGuiObject (a CGuiObject virtual) takes the window's CGuiObject part as this: its +0x768 is the window's +0x798.
+EU4CP_WINDOWS_FIELD(CFixedWindow_AttachedObjects, 0x768)
+EU4CP_WINDOWS_FIELD(CEditBox_TextBuffer, 0xc8)

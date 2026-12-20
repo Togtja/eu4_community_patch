@@ -17,13 +17,10 @@
 // time the game starts; the window says so.
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <map>
-#include <new>
 #include <set>
 #include <string>
 #include <vector>
@@ -31,142 +28,16 @@
 #include "core/Config.h"
 #include "core/Log.h"
 #include "core/Runtime.h"
+#include "game/GameTypes.h"
 #include "patches/Patches.h"
 #include "platform/Platform.h"
 
 namespace eu4cp::settings_menu {
 namespace {
 
-using GameDeleteFn        = void (*)(void* block, size_t size);
-using GameNewFn           = void* (*)(size_t size);
-GameDeleteFn g_gameDelete = nullptr; // Windows: the game's operator delete(void*, size_t)
-GameNewFn g_gameNew       = nullptr; // Windows: the game's operator new[](size_t)
-
-#ifdef _WIN32
-// The game's CString is an MSVC std::string: a 16-byte buffer or a pointer, then size and capacity (15: the buffer).
-// A string the game made is freed as MSVC frees it: operator delete(block, capacity + 1), where a block of 4 KB or
-// more starts at the address stored just before the text and is 0x27 bytes longer (its alignment).
-struct GameString {
-    union {
-        char inline_[16];
-        char* ptr;
-    };
-    size_t size;
-    size_t capacity;
-    const char* Data() const { return capacity > 15 ? ptr : inline_; }
-    std::string Text() const { return std::string(Data(), size); }
-    void Free() {
-        if (capacity <= 15)
-            return;
-        size_t bytes = capacity + 1;
-        void* block  = ptr;
-        if (bytes >= 0x1000) {
-            block = reinterpret_cast<void**>(ptr)[-1];
-            bytes += 0x27;
-        }
-        g_gameDelete(block, bytes);
-        capacity   = 15;
-        size       = 0;
-        inline_[0] = 0;
-    }
-    // Takes the other's text (MSVC strings hold no pointer to themselves, so the bytes move as they are).
-    void MoveFrom(GameString& other) {
-        Free();
-        std::memcpy(static_cast<void*>(this), &other, sizeof(GameString));
-        other.capacity   = 15;
-        other.size       = 0;
-        other.inline_[0] = 0;
-    }
-};
-static_assert(sizeof(GameString) == 0x20);
-
-// A CString for a game function that only reads it (a name): points at the text of a std::string that outlives the
-// call, or holds a short one in its buffer.
-struct GameName : GameString {
-    explicit GameName(const std::string& text) {
-        size = text.size();
-        if (size <= 15) {
-            std::memcpy(inline_, text.c_str(), size + 1);
-            capacity = 15;
-        }
-        else {
-            ptr      = const_cast<char*>(text.c_str());
-            capacity = size;
-        }
-    }
-};
-
-// MSVC's std::function<void()>: 64 bytes, the implementation object (a _Func_base: _Copy, _Move, _Do_call,
-// _Target_type, _Delete_this, _Get) in its storage, a pointer to it in the last 8 bytes. CEU3Dialog's constructor
-// copies each callback with _Copy into its own storage and destroys its copies with _Delete_this(false).
-struct CallbackImpl {
-    const void* const* vtable;
-    void (*fn)();
-};
-void* CallbackCopy(const CallbackImpl* self, void* where) {
-    return new (where) CallbackImpl(*self);
-}
-void* CallbackMove(CallbackImpl* self, void* where) {
-    return new (where) CallbackImpl(*self);
-}
-void CallbackCall(const CallbackImpl* self) {
-    self->fn();
-}
-const void* CallbackType(const CallbackImpl*) { // the target's type_info: only std::function::target asks for it
-    static const void* const none[4] = {};
-    return none;
-}
-void CallbackDelete(CallbackImpl*, bool) {} // always in its owner's storage: nothing to free
-const void* CallbackGet(const CallbackImpl* self) {
-    return &self->fn;
-}
-const void* const kCallbackVtable[] = {reinterpret_cast<const void*>(&CallbackCopy),
-                                       reinterpret_cast<const void*>(&CallbackMove),
-                                       reinterpret_cast<const void*>(&CallbackCall),
-                                       reinterpret_cast<const void*>(&CallbackType),
-                                       reinterpret_cast<const void*>(&CallbackDelete),
-                                       reinterpret_cast<const void*>(&CallbackGet)};
-struct GameCallback {
-    union {
-        CallbackImpl local;
-        void* storage[7];
-    };
-    const CallbackImpl* impl;
-    explicit GameCallback(void (*fn)()) : local{kCallbackVtable, fn}, impl(&local) {}
-};
-static_assert(sizeof(GameCallback) == 0x40);
-#else
-// The game's CString is a libstdc++ std::string (pointer, size, then the inline buffer). Strings the game makes are
-// freed with free() (its operator delete); strings passed to the game are only read by it.
-struct GameString {
-    char* data;
-    size_t size;
-    char inline_[16];
-    std::string Text() const { return std::string(data, size); }
-    void Free() {
-        if (data != inline_)
-            std::free(data);
-    }
-    // Takes the other's text: both are libstdc++ strings, allocated with malloc.
-    void MoveFrom(GameString& other) {
-        Free();
-        if (other.data == other.inline_) {
-            std::memcpy(inline_, other.inline_, sizeof(inline_));
-            data = inline_;
-        }
-        else {
-            data = other.data;
-            std::memcpy(inline_, other.inline_, sizeof(size_t)); // the capacity
-        }
-        size             = other.size;
-        other.data       = other.inline_;
-        other.size       = 0;
-        other.inline_[0] = 0;
-    }
-};
-using GameName     = std::string; // the game's own type here
-using GameCallback = std::function<void()>;
-#endif
+using game::GameCallback;
+using game::GameName;
+using game::GameString;
 
 template<class Fn>
 Fn Virtual(void* object, int32_t offset) {
@@ -537,14 +408,7 @@ int SetTooltipHandlers(void* window) {
 void OpenDialog() {
     if (g_dialog || !g_idler)
         return;
-    // Deleted by the game: made on its heap (Linux: its operator delete is free()).
-#ifdef _WIN32
-    void* dialog = g_gameNew(size_t(f.dialogSize));
-    if (dialog)
-        std::memset(dialog, 0, size_t(f.dialogSize));
-#else
-    void* dialog = std::calloc(1, size_t(f.dialogSize));
-#endif
+    void* dialog = game::Allocate(size_t(f.dialogSize)); // deleted by the game: made on its heap
     if (!dialog)
         return;
     const std::string name = "eu4cp_settings_dialog";
@@ -748,10 +612,8 @@ bool Install(PatchContext& ctx) {
     g_attachObject = reinterpret_cast<AttachObjectFn>(g.Get(GameFn::CFixedWindow_AttachObject));
     g_getCheckbox  = reinterpret_cast<GetCheckboxFn>(g.Get(GameFn::CFixedWindow_GetCheckbox));
     g_activate     = reinterpret_cast<ActivateFn>(g.Get(GameFn::CCheckBox_ActivateCurrentState));
-#ifdef _WIN32
-    g_gameNew    = reinterpret_cast<GameNewFn>(g.Get(GameFn::Game_OperatorNewArray));
-    g_gameDelete = reinterpret_cast<GameDeleteFn>(g.Get(GameFn::Game_OperatorDeleteSized));
-#endif
+    if (!game::BindHeap(g))
+        return false;
     g_dialogCtor    = reinterpret_cast<DialogCtorFn>(g.Get(GameFn::CEU3Dialog_Ctor));
     g_addUpdateable = reinterpret_cast<AddUpdateableFn>(g.Get(GameFn::CEU3Idler_AddUpdateable));
     g_gui           = g.As<void*>(GameVar::CGui_pGui);

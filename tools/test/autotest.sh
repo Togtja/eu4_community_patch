@@ -15,9 +15,11 @@
 # game starts; with it two runs of the same save give the same game).
 #
 # --console "..." runs one console command when the run starts (e.g. --console "fixed_dice 1").
-# --ui "step; step" drives the game's menus instead of continuing the save (src/patches/autotest/UiDriver.cpp), e.g.
-# to host or join a multiplayer game; --role host|guest marks a multiplayer run (a guest never sets the speed; the save
-# is not used);
+# --ui "step; step" drives the game's menus (src/patches/autotest/UiDriver.cpp), e.g. to host or join a multiplayer
+# game; --role host|guest marks a multiplayer run (a guest never sets the speed; the save is not used). Without --role
+# or --menu the save is continued at once, so the steps run in that game.
+# --menu: no game, only the --ui steps in the main menu; "ok" once they are done. Arguments: [timeout] only, e.g.
+#   tools/test/autotest.sh --copy win --menu --ui "click menu_settings_GAME/eu4cp_settings_button; wait 2" 120
 # --desync-after D: after D days this game changes one value the others do not (France's prestige): a multiplayer
 # test must then report the out of sync.
 # --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by
@@ -63,6 +65,7 @@ while true; do
     --role) ROLE="$2"; shift 2 ;;
     --quit-when) QUIT_WHEN="$2"; shift 2 ;;
     --new-game) NEW_GAME=1; shift ;;
+    --menu) MENU=1; shift ;;
     --ironman) IRONMAN=1; shift ;;
     --search-continue) SEARCH_CONTINUE=1; shift ;;
     --desync-after) DESYNC_AFTER="$2"; shift 2 ;;
@@ -77,6 +80,7 @@ ${IRONMAN:+wait 2; type IronmanSaveSelectDialog/game_name ${SAVE_AS:-eu4cp_test_
 click IronmanSaveSelectDialog/save; }wait 5; click startup_screen/close_button"
   set -- "new game" "$@"
 fi
+[ -z "${MENU:-}" ] || set -- "(none)" 0 "$@"  # --menu: [timeout] only
 SAVE="${1:?usage: autotest.sh <save file> [days] [timeout]}"
 DAYS="${2:-1095}"
 TIMEOUT="${3:-900}"
@@ -86,7 +90,7 @@ game_copy "$COPY"
 U="$GAME_USER"
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
 D="$U/eu4cp"
-[ -n "$NEW_GAME$ROLE" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
+[ -n "$NEW_GAME$ROLE${MENU:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
 if [ "$COPY" = win ]; then
   pgrep -x eu4.exe >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
 elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
@@ -144,11 +148,12 @@ printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$UI" ] && printf 'ui = %s\n' "$UI" >> "$D/autotest.ini"
 [ -n "$ROLE" ] && printf 'role = %s\n' "$ROLE" >> "$D/autotest.ini"
 [ -n "$QUIT_WHEN" ] && printf 'quit_when = %s\n' "$QUIT_WHEN" >> "$D/autotest.ini"
+[ -n "${MENU:-}" ] && printf 'menu_only = 1\n' >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)
 
 START=(-continuelastsave)
-[ -n "$ROLE$NEW_GAME" ] && START=(-skiplauncher)
+[ -n "$ROLE$NEW_GAME${MENU:-}" ] && START=(-skiplauncher)
 if [ -n "${SEARCH_CONTINUE:-}" ]; then
   # As a start from the launcher: no save named, so the game continues the newest save; this one is made the newest.
   START=(-skiplauncher)

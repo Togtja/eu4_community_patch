@@ -191,4 +191,14 @@ EU4CP_WINDOWS_FN(CEU3Dialog_Ctor, "48 89 5C 24 18 48 89 4C 24 08 55 56 57 48 83 
 EU4CP_WINDOWS_FN(CEU3Idler_AddUpdateable, "48 89 74 24 10 57 48 83 EC 20 48 8B FA 48 8B F1 48 85 D2")
 // CGui::_pGui: read in CInGameIdler::Render, then its +0x130 and that object's vtable +0xa0.
 EU4CP_WINDOWS_VAR(CGui_pGui, "48 8B 05 ?? ?? ?? ?? 48 8B 88 30 01 00 00 48 85 C9 74 ?? 48 8B 01 FF 90 A0 00 00 00 48 8B D0 48 8D 8D D0 00 00 00", 3, 7)
+// --- autotest ui steps (UiDriver.cpp; names from eu4.pdb). CGui::FindObject is inlined here: the driver walks
+// CGui's object list itself. GetButton(const char*) is a strlen, then a jump to GetButton(const char*, int).
+EU4CP_WINDOWS_FN(CFixedWindow_GetFixedWindow, "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00 45 0F B6 F8 48 8B FA 48 8B F1")
+EU4CP_WINDOWS_FN(CFixedWindow_GetButton, "49 C7 C0 FF FF FF FF 66 0F 1F 84 00 00 00 00 00 49 FF C0 42 80 3C 02 00 75 ?? E9 ?? ?? ?? ?? CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 60 41 8B E8")
+EU4CP_WINDOWS_FN(CFixedWindow_GetEditBox, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 60 48 8B DA 48 8B F1 48 81 C1 D8 07 00 00")
+EU4CP_WINDOWS_FN(CFixedWindow_GetGuiObject, "48 89 5C 24 10 57 48 83 EC 20 48 83 7A 18 10")
+EU4CP_WINDOWS_FN(CButton_PressDown, "40 57 48 83 EC 20 48 8B 01 48 8B F9 FF 90 58 02 00 00")
+EU4CP_WINDOWS_FN(CButton_Release, "48 89 5C 24 20 56 57 41 57 48 83 EC 40")
+EU4CP_WINDOWS_FN(CButton_IsDisabled, "48 83 EC 28 48 8B 01 FF 90 58 02 00 00")
+EU4CP_WINDOWS_FN(CTextBuffer_SetString, "48 89 5C 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 83 C1 30")
 // clang-format on

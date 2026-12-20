@@ -56,6 +56,7 @@ set(EU4CP_SHARED_SOURCES
   src/core/Sha256.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp
+  src/game/GameTypes.cpp
   src/patches/Patches.cpp
   src/patches/speed5_frame_interval/FrameInterval.cpp
   src/patches/measure/Measure.cpp
