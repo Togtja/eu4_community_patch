@@ -2,6 +2,7 @@
 // The OS-specific services the shared code needs. Each platform folder (linux/, windows/) implements these.
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <string_view>
@@ -32,5 +33,12 @@ std::filesystem::path DataDirectory();
 std::FILE* OpenFile(const std::filesystem::path& path, const char* mode);
 
 bool PatchCode(void* address, const void* bytes, size_t size);
+
+// Memory the process uses now: resident (Linux /proc/self/statm; Windows the working set) and committed private
+// memory (Linux: the data segment, statm's 6th field; Windows: PrivateUsage), in bytes.
+struct MemoryUse {
+    uint64_t resident = 0, committed = 0;
+};
+MemoryUse CurrentMemory();
 
 } // namespace eu4cp::platform

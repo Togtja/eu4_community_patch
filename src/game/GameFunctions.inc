@@ -307,3 +307,9 @@ EU4CP_GAME_FN(CFrontEnd_Ctor, "CFrontEnd::CFrontEnd(CEU3Graphics*, CEU3Gui*, CEU
 EU4CP_GAME_FN(CApplication_SetIdler,
               "void CApplication::SetIdler(std::unique_ptr<CIdler>, bool) - the switch happens after the frame")
 EU4CP_GAME_FN(CEU3Minimap_RemoveLines, "void CEU3Minimap::RemoveLines()")
+// menu_no_restart on Windows: CStrengthFactorCacheManager::ClearCaches is inlined there (CGameState::DailyUpdateAI)
+EU4CP_GAME_FN(Game_MtxLock, "int _Mtx_lock(_Mtx_t), the game's MSVC runtime (0: locked)")
+EU4CP_GAME_FN(Game_MtxUnlock, "int _Mtx_unlock(_Mtx_t), the game's MSVC runtime")
+EU4CP_GAME_FN(StrengthCache_ClearUnits, "void std::unordered_map<const CUnit*, ...>::clear() - a strength cache's unit map")
+EU4CP_GAME_FN(StrengthCache_ClearProvinces,
+              "void std::unordered_map<const CProvince*, CFixedPoint>::clear() - its province and rebel faction maps")

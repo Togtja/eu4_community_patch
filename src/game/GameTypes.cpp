@@ -1,5 +1,6 @@
 #include "game/GameTypes.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <new>
 
@@ -71,6 +72,38 @@ void GameString::MoveFrom(GameString& other) {
     other.inline_[0] = 0;
 }
 
+void GameString::Assign(const std::string& text) {
+    Free();
+    size = text.size();
+    if (size <= 15) {
+        std::memcpy(inline_, text.c_str(), size + 1);
+        capacity = 15;
+        return;
+    }
+    // MSVC's _Allocate: a block of 4 KB or more is aligned to 32 bytes, its start kept just before the text.
+    const size_t bytes = size + 1;
+    char* text_        = nullptr;
+    if (bytes >= 0x1000) {
+        auto* block = static_cast<char*>(Allocate(bytes + 0x27));
+        if (!block) {
+            size = 0;
+            return;
+        }
+        text_ = reinterpret_cast<char*>((reinterpret_cast<uintptr_t>(block) + 0x27) & ~uintptr_t(0x1f));
+        reinterpret_cast<void**>(text_)[-1] = block;
+    }
+    else {
+        text_ = static_cast<char*>(Allocate(bytes));
+        if (!text_) {
+            size = 0;
+            return;
+        }
+    }
+    std::memcpy(text_, text.c_str(), bytes);
+    ptr      = text_;
+    capacity = size;
+}
+
 GameName::GameName(const std::string& text) {
     size = text.size();
     if (size <= 15) {
@@ -116,6 +149,23 @@ void GameString::Free() {
     data       = inline_;
     size       = 0;
     inline_[0] = 0;
+}
+
+void GameString::Assign(const std::string& text) {
+    Free();
+    size = text.size();
+    if (size < sizeof(inline_)) {
+        std::memcpy(inline_, text.c_str(), size + 1);
+        return;
+    }
+    auto* heap = static_cast<char*>(std::malloc(size + 1));
+    if (!heap) {
+        size = 0;
+        return;
+    }
+    std::memcpy(heap, text.c_str(), size + 1);
+    data = heap;
+    std::memcpy(inline_, &size, sizeof(size_t)); // the capacity
 }
 
 // Both are libstdc++ strings, allocated with malloc.

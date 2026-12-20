@@ -102,6 +102,16 @@ std::FILE* OpenFile(const std::filesystem::path& path, const char* mode) {
     return std::fopen(path.c_str(), mode);
 }
 
+MemoryUse CurrentMemory() {
+    // statm: size resident shared text lib data dirty, in pages
+    uint64_t size = 0, resident = 0, shared = 0, text = 0, lib = 0, data = 0;
+    std::ifstream statm("/proc/self/statm");
+    if (!(statm >> size >> resident >> shared >> text >> lib >> data))
+        return {};
+    const auto page = uint64_t(sysconf(_SC_PAGESIZE));
+    return {resident * page, data * page};
+}
+
 bool PatchCode(void* address, const void* bytes, size_t size) {
     const long page  = sysconf(_SC_PAGESIZE);
     const auto begin = reinterpret_cast<uintptr_t>(address) & ~uintptr_t(page - 1);

@@ -141,40 +141,59 @@ std::string_view Blocking(std::string_view name) {
     return "not on the list of checked commands";
 }
 
-// CConsoleCmdManager::Execute returns its result object by value: the caller passes the result's address first
-// (rdi), then the manager (rsi) and the command's words (rdx), and gets the result's address back (rax).
-using ConsoleExecuteFn            = void* (*)(void* result, void* manager, const void* args);
+// CConsoleCmdManager::Execute returns its result object by value. Linux: the caller passes the result's address first
+// (rdi), then the manager (rsi) and the command's words (rdx). Windows (an MSVC member function): the manager, then
+// the result, then the words. Both give the result's address back.
+#ifdef _WIN32
+using ConsoleExecuteFn = void* (*)(void* manager, void* result, const void* args);
+#else
+using ConsoleExecuteFn = void* (*)(void* result, void* manager, const void* args);
+#endif
 ConsoleExecuteFn g_consoleExecute = nullptr;
 
-// Every console command goes through here (console window, run files, variables, run_year). The words are a
-// std::vector of CString (a std::string); the result holds the reply text at +8.
-void* ConsoleExecuteDetour(void* result, void* manager, const void* args) {
-    if (!g_debugSaved)
-        SaveDebugSwitches();
-    void* r           = g_consoleExecute(result, manager, args);
-    const auto& words = *static_cast<const std::vector<std::string>*>(args);
-    if (words.empty() || !g_consoleBlockedBy.empty())
-        return r;
-    const std::string& reply = *reinterpret_cast<const std::string*>(static_cast<char*>(result) + 8);
+// Every console command goes through here (console window, run files, variables, run_year). The words are an array
+// of CString (begin, end); the result holds the reply text at +8.
+void OnConsoleCommand(void* result, const void* args) {
+    const auto* words = static_cast<const game::GameString* const*>(args);
+    if (words[0] == words[1] || !g_consoleBlockedBy.empty())
+        return;
+    const std::string reply = reinterpret_cast<const game::GameString*>(static_cast<char*>(result) + 8)->Text();
     if (reply.find("only for developers") != std::string::npos || reply.starts_with("Command not found"))
-        return r;
-    std::string name = words.front();
+        return;
+    std::string name = words[0]->Text();
     for (char& c : name)
         c = char(std::tolower(static_cast<unsigned char>(c)));
     const std::string_view why = Blocking(name);
     if (why.empty())
-        return r;
+        return;
     g_consoleBlockedBy = name + ": " + std::string(why);
     g_consoleCommand   = name;
     log::Info("menu_no_restart: console command {}; multiplayer will need a restart", g_consoleBlockedBy);
+}
+
+#ifdef _WIN32
+void* ConsoleExecuteDetour(void* manager, void* result, const void* args) {
+    if (!g_debugSaved)
+        SaveDebugSwitches();
+    void* r = g_consoleExecute(manager, result, args);
+    OnConsoleCommand(result, args);
     return r;
 }
+#else
+void* ConsoleExecuteDetour(void* result, void* manager, const void* args) {
+    if (!g_debugSaved)
+        SaveDebugSwitches();
+    void* r = g_consoleExecute(result, manager, args);
+    OnConsoleCommand(result, args);
+    return r;
+}
+#endif
 
 // The main menu's tooltip on the greyed-out Multiplayer button (CFrontEnd::GetCurrentTooltip) is the game's
 // MUST_RESTART_TO_PLAY_MP ("... because you entered the singleplayer screen ..."). When the console is why, the tooltip
 // says so instead: EU4CP_MP_LOCKED_CONSOLE with {CMD} (the command) and {WHY} (one of the EU4CP_MP_WHY_* texts). Our
 // texts come from the settings menu's localisation folder; without it the game's own text stays.
-using LocalizeFn      = void* (*)(void* result, const char* key, const void* pairs, int count);
+using LocalizeFn      = void* (*)(game::GameString* result, const char* key, const void* pairs, int count);
 LocalizeFn g_localize = nullptr;
 
 void ReplaceAll(std::string& s, std::string_view from, std::string_view to) {
@@ -182,23 +201,33 @@ void ReplaceAll(std::string& s, std::string_view from, std::string_view to) {
         s.replace(i, from.size(), to);
 }
 
-void* LocalizeDetour(void* result, const char* key, const void* pairs, int count) {
+std::string Text(const char* key) {
+    game::GameString text{};
+    g_localize(&text, key, nullptr, 0);
+    std::string out = text.Text();
+    text.Free();
+    return out;
+}
+
+void* LocalizeDetour(game::GameString* result, const char* key, const void* pairs, int count) {
     if (g_consoleBlockedBy.empty() || !key || key[0] != 'M' || std::strcmp(key, "MUST_RESTART_TO_PLAY_MP") != 0)
         return g_localize(result, key, pairs, count);
-    auto* text = static_cast<std::string*>(g_localize(result, "EU4CP_MP_LOCKED_CONSOLE", nullptr, 0));
-    if (*text == "EU4CP_MP_LOCKED_CONSOLE") { // not loaded: keep the game's text
-        std::destroy_at(text);
+    std::string text = Text("EU4CP_MP_LOCKED_CONSOLE");
+    if (text == "EU4CP_MP_LOCKED_CONSOLE") // not loaded: keep the game's text
         return g_localize(result, key, pairs, count);
-    }
     const std::string_view why = Blocking(g_consoleCommand);
     const char* whyKey         = why.starts_with("reloads")                     ? "EU4CP_MP_WHY_RELOAD" :
                                  why.find("database") != std::string_view::npos ? "EU4CP_MP_WHY_DATABASE" :
                                                                                   "EU4CP_MP_WHY_UNCHECKED";
-    alignas(std::string) unsigned char buffer[sizeof(std::string)];
-    auto* whyText = static_cast<std::string*>(g_localize(buffer, whyKey, nullptr, 0));
-    ReplaceAll(*text, "{CMD}", g_consoleCommand);
-    ReplaceAll(*text, "{WHY}", *whyText);
-    std::destroy_at(whyText);
+    ReplaceAll(text, "{CMD}", g_consoleCommand);
+    ReplaceAll(text, "{WHY}", Text(whyKey));
+    std::memset(static_cast<void*>(result), 0, sizeof(game::GameString)); // the caller's raw space for the result
+#ifndef _WIN32
+    result->data = result->inline_;
+#else
+    result->capacity = 15;
+#endif
+    result->Assign(text);
     return result;
 }
 
@@ -211,16 +240,34 @@ AvailabilityFn g_availability = nullptr;
 const void* g_buttonSite      = nullptr; // return address of UpdateMultiplayerButton's availability call
 using MultiPlayerFn           = void (*)(void* state);
 MultiPlayerFn g_multiPlayer   = nullptr;
-using ShowConfirmFn           = void* (*)(const std::string& title,
-                                          const std::string& text,
+using ShowConfirmFn           = void* (*)(const game::GameName& title,
+                                          const game::GameName& text,
                                           bool,
-                                          const std::function<void()>& yes,
-                                          const std::function<void()>& no);
+                                          const game::GameCallback& yes,
+                                          const game::GameCallback& no);
 ShowConfirmFn g_showConfirm   = nullptr;
-using RestartFn               = void (*)(void* app, const std::vector<std::string>& arguments);
+using RestartFn               = void (*)(void* app, const void* arguments); // const CArray<CString>&
 RestartFn g_restart           = nullptr;
 using AppRefFn                = void* (*)();
 AppRefFn g_appInstance        = nullptr;
+void* g_appSeen               = nullptr; // Windows (no AccessInstance there): the application ResetGame was given
+
+void* App() {
+#ifdef _WIN32
+    return g_appSeen;
+#else
+    return g_appInstance();
+#endif
+}
+
+void RestartForMultiplayer() {
+    log::Info("menu_no_restart: restarting the game for multiplayer");
+    const game::GameName arg(std::string("-skiplauncher"));          // short: held in the string itself on Windows
+    const game::GameName* arguments[3] = {&arg, &arg + 1, &arg + 1}; // a vector of one CString: begin, end, capacity
+    if (void* app = App())
+        g_restart(app, arguments);
+}
+void Nothing() {}
 
 bool OnlyConsoleLocks() {
     if (g_consoleBlockedBy.empty() || *g_blockMultiplayer)
@@ -236,14 +283,6 @@ int AvailabilityDetour(const void* view) {
     return r;
 }
 
-std::string Text(const char* key) {
-    alignas(std::string) unsigned char buffer[sizeof(std::string)];
-    auto* s         = static_cast<std::string*>(g_localize(buffer, key, nullptr, 0));
-    std::string out = std::move(*s);
-    std::destroy_at(s);
-    return out;
-}
-
 void MultiPlayerDetour(void* state) {
     if (!OnlyConsoleLocks())
         return g_multiPlayer(state);
@@ -252,15 +291,9 @@ void MultiPlayerDetour(void* state) {
         return; // our texts are not loaded: the button does nothing, as when greyed out
     ReplaceAll(text, "{CMD}", g_consoleCommand);
     log::Info("menu_no_restart: Multiplayer clicked; asking to restart (console command {})", g_consoleCommand);
-    g_showConfirm(
-        Text("EU4CP_MP_RESTART_TITLE"),
-        text,
-        true,
-        [] {
-            log::Info("menu_no_restart: restarting the game for multiplayer");
-            g_restart(g_appInstance(), {std::string("-skiplauncher")});
-        },
-        [] {});
+    const std::string title = Text("EU4CP_MP_RESTART_TITLE");
+    const game::GameCallback yes(&RestartForMultiplayer), no(&Nothing);
+    g_showConfirm(game::GameName(title), game::GameName(text), true, yes, no);
 }
 
 void ResetSwitches() {
@@ -295,13 +328,56 @@ void ResetSwitches() {
 using ClearCachesFn                 = void (*)();
 ClearCachesFn g_clearStrengthCaches = nullptr;
 
+#ifdef _WIN32
+// CStrengthFactorCacheManager::ClearCaches is inlined here (in CGameState::DailyUpdateAI): under the list's mutex, each
+// cache's three hash maps (by unit +0x8, province +0x48, rebel faction +0x88) cleared. The list: data, size.
+struct StrengthCaches {
+    void** mutex                      = nullptr; // the mutex pointer
+    void*** data                      = nullptr; // &list.data
+    int32_t* size                     = nullptr; // &list.size
+    int (*lock)(void*)                = nullptr;
+    int (*unlock)(void*)              = nullptr;
+    void (*clearUnits)(void* map)     = nullptr;
+    void (*clearProvinces)(void* map) = nullptr; // also the rebel factions' (folded)
+} g_caches;
+
+void ClearStrengthCachesWindows() {
+    void* mutex = *g_caches.mutex;
+    if (!mutex) // made with the first cache: none was asked for
+        return;
+    if (g_caches.lock(mutex) != 0) {
+        log::Warn("menu_no_restart: the AI strength caches' mutex could not be locked; not cleared");
+        return;
+    }
+    void** caches = *g_caches.data;
+    for (int32_t i = 0; caches && i < *g_caches.size; ++i) {
+        auto* cache = static_cast<char*>(caches[i]);
+        if (!cache)
+            continue;
+        g_caches.clearUnits(cache + 0x8);
+        g_caches.clearProvinces(cache + 0x48);
+        g_caches.clearProvinces(cache + 0x88);
+    }
+    g_caches.unlock(mutex);
+}
+#endif
+
+void ClearStrengthCaches() {
+#ifdef _WIN32
+    ClearStrengthCachesWindows();
+#else
+    g_clearStrengthCaches();
+#endif
+}
+
 void ResetGameDetour(void* app, bool arg) {
+    g_appSeen = app;
     ResetSwitches();
     RestoreDebugSwitches();
     auto* before               = static_cast<char*>(*g_gameState);
     const int32_t reasonBefore = before ? *reinterpret_cast<int32_t*>(before + g_lockOffset) : 0;
     g_resetGame(app, arg);
-    g_clearStrengthCaches();
+    ClearStrengthCaches();
     auto* gs = static_cast<char*>(*g_gameState);
     if (!gs)
         return;
@@ -420,25 +496,40 @@ void ForgetOldGame(void* app) {
 //   InitGame does: the tag back to "---", the info cleared, then the same choice of save.
 using AccessFn              = void* (*)();
 using AppFn2                = void (*)(void* app);
-using SetContinueFn         = void (*)(void* app, const std::string& save);
+using SetContinueFn         = void (*)(void* app, const game::GameString* save); // const CString&
 AccessFn g_achievements     = nullptr;
 AppFn2 g_findContinue       = nullptr;
 SetContinueFn g_setContinue = nullptr;
 AppFn2 g_clearBasicInfo = nullptr, g_clearHeaderInfo = nullptr;
-const std::string* g_continueSave = nullptr;
+const game::GameString* g_continueSave = nullptr;
+
+// CBasicSaveInfo::Clear (inlined on Windows): not valid, its three names emptied in place, not a directory.
+void ClearBasicSaveInfo(char* info) {
+#ifdef _WIN32
+    info[0x81] = 0;
+    for (int offset : {0, 0x20, 0x40}) { // CString::Clear: the size 0, the buffer kept
+        auto* name                         = reinterpret_cast<game::GameString*>(info + offset);
+        name->size                         = 0;
+        const_cast<char*>(name->Data())[0] = 0;
+    }
+    info[0x80] = 0;
+#else
+    g_clearBasicInfo(info);
+#endif
+}
 int32_t g_achCompleted = 0, g_achLoaded = 0, g_cloudSave = 0, g_achTag = 0, g_continueInfo = 0;
 
 // Returns the tag the Continue save's player has now.
 std::string FindContinueSaveAgain(char* manager) {
     static const char kNoTag[8] = {'-', '-', '-', 0, 0, 0, 0, 0};
     std::memcpy(manager + g_achTag, kNoTag, sizeof kNoTag);
-    if (void* app = g_app()) {
+    if (void* app = App()) {
         if (auto* info = *reinterpret_cast<char**>(static_cast<char*>(app) + g_continueInfo)) {
-            g_clearBasicInfo(info);
+            ClearBasicSaveInfo(info);
             g_clearHeaderInfo(info + 0x88);
         }
-        if (!g_continueSave->empty())
-            g_setContinue(app, *g_continueSave);
+        if (g_continueSave->size != 0)
+            g_setContinue(app, g_continueSave);
         else
             g_findContinue(app);
     }
@@ -614,7 +705,9 @@ void RestartDetour(void* app, const void* args) {
     void* idler = Field<void*>(app, o.appIdler);
     if (!idler)
         return f.restart(app, args);
+    g_appSeen = app;
     InProcessExit(idler);
+    ForgetCampaignState();
     ++g_fixed;
     log::Info("menu_no_restart: back in the main menu without a restart ({} so far)", g_fixed);
 }
@@ -688,9 +781,6 @@ bool Install(PatchContext& ctx) {
         }
     }
     ctx.hooks.Add(g.Get(GameFn::CApplication_Restart), &RestartDetour, &f.restart, "CApplication::Restart");
-    if (!ctx.hooks.Ok())
-        return false;
-    log::Info("menu_no_restart: exit to menu stays in this process (the patch's own exit; this build has none)");
     return true;
 }
 
@@ -700,8 +790,10 @@ bool Install(PatchContext& ctx) {
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    const auto& g = ctx.game;
 #ifdef _WIN32
-    return win::Install(ctx);
+    if (!win::Install(ctx))
+        return false;
 #else
     auto* code                             = static_cast<unsigned char*>(ctx.game.Get(GameFn::CApplication_CanRestart));
     static const unsigned char kExpected[] = {0xb0, 0x01, 0xc3}; // mov $1,%al; ret
@@ -709,30 +801,32 @@ bool Install(PatchContext& ctx) {
         log::Error("menu_no_restart: CApplication::CanRestart is not the expected `mov $1,%al; ret`; not patched");
         return false;
     }
-    g_staleSite       = static_cast<const char*>(ctx.game.Get(GameFn::CInGameIdler_Idle)) +
-                        ctx.game.Offset(GameField::CInGameIdler_Idle_UpdateTIReturn);
-    g_gameState       = ctx.game.As<void*>(GameVar::CCurrentGameState_pInstance);
-    g_ownerOffset     = size_t(ctx.game.Offset(GameField::CGameState_GraphicsOwner));
-    g_app             = reinterpret_cast<AppFn>(ctx.game.Get(GameFn::CApplication_AccessInstance));
-    const auto& g     = ctx.game;
-    o                 = {g.Offset(GameField::CEU4Application_Session),
-                         g.Offset(GameField::CSession_Server),
-                         g.Offset(GameField::CSession_Pending),
-                         g.Offset(GameField::CServer_vUpdate),
-                         g.Offset(GameField::CServer_vCollect),
-                         g.Offset(GameField::CServer_vAsyncCommands)};
-    g_achievements    = reinterpret_cast<AccessFn>(g.Get(GameFn::CAchievementsManager_AccessInstance));
-    g_achCompleted    = g.Offset(GameField::CAchievementsManager_Completed);
-    g_achLoaded       = g.Offset(GameField::CAchievementsManager_LastLoaded);
-    g_cloudSave       = g.Offset(GameField::CCurrentGameState_CloudSave);
-    g_achTag          = g.Offset(GameField::CAchievementsManager_ExpectedTag);
-    g_continueInfo    = g.Offset(GameField::CEU4Application_ContinueInfo);
-    g_findContinue    = reinterpret_cast<AppFn2>(g.Get(GameFn::CEU4Application_FindContinueSave));
-    g_setContinue     = reinterpret_cast<SetContinueFn>(g.Get(GameFn::CEU4Application_SetNewContinueSave));
-    g_clearBasicInfo  = reinterpret_cast<AppFn2>(g.Get(GameFn::CBasicSaveInfo_Clear));
-    g_clearHeaderInfo = reinterpret_cast<AppFn2>(g.Get(GameFn::CSaveHeaderInfo_Clear));
-    g_continueSave    = g.As<std::string>(GameVar::g_ContinueSave);
+    g_staleSite           = static_cast<const char*>(ctx.game.Get(GameFn::CInGameIdler_Idle)) +
+                            ctx.game.Offset(GameField::CInGameIdler_Idle_UpdateTIReturn);
+    g_ownerOffset         = size_t(ctx.game.Offset(GameField::CGameState_GraphicsOwner));
+    g_app                 = reinterpret_cast<AppFn>(ctx.game.Get(GameFn::CApplication_AccessInstance));
+    g_appInstance         = reinterpret_cast<AppRefFn>(g.Get(GameFn::CApplication_AccessInstance));
+    g_clearBasicInfo      = reinterpret_cast<AppFn2>(g.Get(GameFn::CBasicSaveInfo_Clear));
+    g_clearStrengthCaches = reinterpret_cast<ClearCachesFn>(g.Get(GameFn::CStrengthFactorCacheManager_ClearCaches));
     ctx.hooks.Add(ctx.game.Get(GameFn::CEU3Idler_UpdateTI), &UpdateTIDetour, &g_updateTI, "CEU3Idler::UpdateTI");
+#endif
+    g_gameState        = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    o                  = {g.Offset(GameField::CEU4Application_Session),
+                          g.Offset(GameField::CSession_Server),
+                          g.Offset(GameField::CSession_Pending),
+                          g.Offset(GameField::CServer_vUpdate),
+                          g.Offset(GameField::CServer_vCollect),
+                          g.Offset(GameField::CServer_vAsyncCommands)};
+    g_achievements     = reinterpret_cast<AccessFn>(g.Get(GameFn::CAchievementsManager_AccessInstance));
+    g_achCompleted     = g.Offset(GameField::CAchievementsManager_Completed);
+    g_achLoaded        = g.Offset(GameField::CAchievementsManager_LastLoaded);
+    g_cloudSave        = g.Offset(GameField::CCurrentGameState_CloudSave);
+    g_achTag           = g.Offset(GameField::CAchievementsManager_ExpectedTag);
+    g_continueInfo     = g.Offset(GameField::CEU4Application_ContinueInfo);
+    g_findContinue     = reinterpret_cast<AppFn2>(g.Get(GameFn::CEU4Application_FindContinueSave));
+    g_setContinue      = reinterpret_cast<SetContinueFn>(g.Get(GameFn::CEU4Application_SetNewContinueSave));
+    g_clearHeaderInfo  = reinterpret_cast<AppFn2>(g.Get(GameFn::CSaveHeaderInfo_Clear));
+    g_continueSave     = g.As<game::GameString>(GameVar::g_ContinueSave);
     g_blockMultiplayer = g.As<bool>(GameVar::g_bBlockMultiplayer);
     g_lockOffset       = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
     ctx.hooks.Add(g.Get(GameFn::CEU4Application_ResetGame), &ResetGameDetour, &g_resetGame, "CEU4Application::ResetGame");
@@ -751,7 +845,6 @@ bool Install(PatchContext& ctx) {
     }
     g_showConfirm = reinterpret_cast<ShowConfirmFn>(g.Get(GameFn::NDialog_ShowConfirm));
     g_restart     = reinterpret_cast<RestartFn>(g.Get(GameFn::CApplication_Restart));
-    g_appInstance = reinterpret_cast<AppRefFn>(g.Get(GameFn::CApplication_AccessInstance));
     ctx.hooks.Add(g.Get(GameFn::CFrontEndView_GetMultiplayerAvailability),
                   &AvailabilityDetour,
                   &g_availability,
@@ -761,14 +854,22 @@ bool Install(PatchContext& ctx) {
                   &ConsoleExecuteDetour,
                   &g_consoleExecute,
                   "CConsoleCmdManager::Execute");
-    g_clearStrengthCaches = reinterpret_cast<ClearCachesFn>(g.Get(GameFn::CStrengthFactorCacheManager_ClearCaches));
-    g_switches[0]         = {g.As<char>(GameVar::g_bInfiniteCombat), 1, 0, "infinite_combat"};
-    g_switches[1]         = {g.As<char>(GameVar::g_bInstantBuild), 1, 0, "the tutorial's instant buildings"};
-    g_switches[2]         = {g.As<char>(GameVar::g_bInstantColonyBuild), 1, 0, "the tutorial's instant colonies"};
-    g_switches[3]         = {g.As<char>(GameVar::g_nRunYear), 4, 0, "run_year"};
-    g_switches[4]         = {g.As<char>(GameVar::nFixedDice), 4, -1, "fixed_dice"};
-    g_switches[5]         = {g.As<char>(GameVar::s_bDisableDLC), 1, 0, "disable_dlc"};
-    size_t k              = 0;
+#ifdef _WIN32
+    g_caches = {g.As<void*>(GameVar::StrengthCache_Mutex),
+                g.As<void**>(GameVar::StrengthCache_ListData),
+                g.As<int32_t>(GameVar::StrengthCache_ListSize),
+                reinterpret_cast<int (*)(void*)>(g.Get(GameFn::Game_MtxLock)),
+                reinterpret_cast<int (*)(void*)>(g.Get(GameFn::Game_MtxUnlock)),
+                reinterpret_cast<void (*)(void*)>(g.Get(GameFn::StrengthCache_ClearUnits)),
+                reinterpret_cast<void (*)(void*)>(g.Get(GameFn::StrengthCache_ClearProvinces))};
+#endif
+    g_switches[0] = {g.As<char>(GameVar::g_bInfiniteCombat), 1, 0, "infinite_combat"};
+    g_switches[1] = {g.As<char>(GameVar::g_bInstantBuild), 1, 0, "the tutorial's instant buildings"};
+    g_switches[2] = {g.As<char>(GameVar::g_bInstantColonyBuild), 1, 0, "the tutorial's instant colonies"};
+    g_switches[3] = {g.As<char>(GameVar::g_nRunYear), 4, 0, "run_year"};
+    g_switches[4] = {g.As<char>(GameVar::nFixedDice), 4, -1, "fixed_dice"};
+    g_switches[5] = {g.As<char>(GameVar::s_bDisableDLC), 1, 0, "disable_dlc"};
+    size_t k      = 0;
     if (g.Has(GameVar::g_bEnableFrameSmoothLogging))
         g_debugSwitches[k++] = {g.As<char>(GameVar::g_bEnableFrameSmoothLogging), 1, {}, "smoothframelog"};
     if (g.Has(GameVar::g_bShowDebugModifierView))
@@ -800,6 +901,10 @@ bool Install(PatchContext& ctx) {
     // Last, once the fixes are ready: without them the in-process path crashes.
     if (!ctx.hooks.Ok())
         return false;
+#ifdef _WIN32
+    log::Info("menu_no_restart: exit to menu stays in this process (the patch's own exit; this build has none)");
+    return true;
+#else
     const unsigned char falseByte = 0x00;
     if (!platform::PatchCode(code + 1, &falseByte, 1)) {
         log::Error("menu_no_restart: cannot write CApplication::CanRestart");

@@ -200,3 +200,15 @@ EU4CP_WINDOWS_FIELD(CSession_Pending, 0x140)
 EU4CP_WINDOWS_FIELD(CServer_vUpdate, 0x38)
 EU4CP_WINDOWS_FIELD(CServer_vCollect, 0x48)
 EU4CP_WINDOWS_FIELD(CServer_vAsyncCommands, 0x88)
+
+// --- menu_no_restart's fixes (eu4.pdb): CGameState::_PotentialCorruption (the multiplayer lock's reason),
+// CCurrentGameState::_bIsCloudSave, CAchievementsManager's _CompletedIds, _LastLoadedIndexes and
+// _OriginalPlayerCountry (the Continue save's tag), CEU4Application::_pContinueSave (an SSaveInfo: CBasicSaveInfo,
+// then CSaveHeaderInfo at +0x88); CFrontEndState::Update's availability call returns at +0x50.
+EU4CP_WINDOWS_FIELD(CGameState_MultiplayerLock, 0x23b4)
+EU4CP_WINDOWS_FIELD(CCurrentGameState_CloudSave, 0x7481)
+EU4CP_WINDOWS_FIELD(CAchievementsManager_Completed, 0x50)
+EU4CP_WINDOWS_FIELD(CAchievementsManager_LastLoaded, 0x88)
+EU4CP_WINDOWS_FIELD(CAchievementsManager_ExpectedTag, 0x80)
+EU4CP_WINDOWS_FIELD(CEU4Application_ContinueInfo, 0x5d8)
+EU4CP_WINDOWS_FIELD(UpdateMultiplayerButton_AvailabilityReturn, 0x50)

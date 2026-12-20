@@ -44,9 +44,11 @@
 #include <vector>
 
 #include "core/Log.h"
+#include "game/GameTypes.h"
 #include "patches/Patches.h"
 #include "patches/autotest/AutotestScenario.h"
 #include "patches/autotest/UiDriver.h"
+#include "platform/Platform.h"
 
 namespace eu4cp::autotest {
 
@@ -93,9 +95,14 @@ void QuitNextUpdate() {
 std::filesystem::path* g_dir = nullptr;
 std::string* g_scenario      = nullptr;
 std::string* g_console       = nullptr;
-// CConsoleCmdManager::Execute(CArray<CString> const&): CArray<CString> is a std::vector of CString, which is a
-// std::string; the result comes back by value (a flag byte, then a CString at +8), its address passed first.
-using ConsoleExecuteFn            = void* (*)(void* result, void* manager, const std::vector<std::string>* words);
+// CConsoleCmdManager::Execute(CArray<CString> const&): CArray<CString> is a vector of CString (begin, end, capacity);
+// the result comes back by value (a flag byte, then a CString at +8): its address passed first on Linux, after the
+// manager on Windows (an MSVC member function).
+#ifdef _WIN32
+using ConsoleExecuteFn = void* (*)(void* manager, void* result, const void* words);
+#else
+using ConsoleExecuteFn = void* (*)(void* result, void* manager, const void* words);
+#endif
 ConsoleExecuteFn g_consoleExecute = nullptr;
 void** g_consoleManager           = nullptr;
 
@@ -122,11 +129,20 @@ void RunConsole() {
         }
         if (words.empty())
             continue;
+        std::vector<game::GameName> names; // the game's CStrings (the words outlive the call)
+        names.reserve(words.size());
+        for (const std::string& w : words)
+            names.emplace_back(w);
+        const game::GameName* vector[3]        = {names.data(), names.data() + names.size(), names.data() + names.size()};
         alignas(16) unsigned char result[0x40] = {};
-        g_consoleExecute(result, *g_consoleManager, &words);
-        auto* text = reinterpret_cast<std::string*>(result + 8);
-        log::Info("autotest: console \"{}\" ran: \"{}\"", command.substr(command.find_first_not_of(' ')), *text);
-        std::destroy_at(text);
+#ifdef _WIN32
+        g_consoleExecute(*g_consoleManager, result, vector);
+#else
+        g_consoleExecute(result, *g_consoleManager, vector);
+#endif
+        auto* text = reinterpret_cast<game::GameString*>(result + 8);
+        log::Info("autotest: console \"{}\" ran: \"{}\"", command.substr(command.find_first_not_of(' ')), text->Text());
+        text->Free();
     }
 }
 std::string* g_save    = nullptr; // save = (file name in "save games")
@@ -385,13 +401,12 @@ void IdleDetour(void* idler, bool arg) {
     }
     if (g_menuAfter > 0 && g_menuDone < g_menuCycles && done >= g_menuAfter) {
         ++g_menuDone;
-        long rssPages = 0;
-        if (std::ifstream statm("/proc/self/statm"); statm)
-            statm >> rssPages >> rssPages;
-        log::Info("autotest: exit to menu {} of {}; resident memory {} MB",
+        const platform::MemoryUse memory = platform::CurrentMemory();
+        log::Info("autotest: exit to menu {} of {}; resident memory {} MB, committed {} MB",
                   g_menuDone,
                   g_menuCycles,
-                  rssPages * 4096 / (1024 * 1024));
+                  memory.resident / (1024 * 1024),
+                  memory.committed / (1024 * 1024));
         if (g_save) {
             const auto dir = g_dir->parent_path();
             if (std::ofstream out(dir / "continue_game.json", std::ios::trunc); out)
@@ -819,6 +834,8 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
         SetScenario(*g_scenario, g);
     if (g_console) {
         if (!g.Has(GameFn::CConsoleCmdManager_Execute) || !g.Has(GameVar::CConsoleCmdManager_pInstance))
+            return Refuse("cannot run console commands");
+        if (!game::BindHeap(g)) // the reply is freed on the game's heap
             return Refuse("cannot run console commands");
         g_consoleExecute = reinterpret_cast<ConsoleExecuteFn>(g.Get(GameFn::CConsoleCmdManager_Execute));
         g_consoleManager = g.As<void*>(GameVar::CConsoleCmdManager_pInstance);

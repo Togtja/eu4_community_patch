@@ -1,6 +1,8 @@
 #include <windows.h>
 
 #include <shlobj.h>
+// after windows.h
+#include <psapi.h>
 
 #include <cstring>
 #include <fstream>
@@ -115,6 +117,15 @@ std::filesystem::path DataDirectory() {
 std::FILE* OpenFile(const std::filesystem::path& path, const char* mode) {
     const std::wstring wide(mode, mode + std::strlen(mode));
     return _wfopen(path.c_str(), wide.c_str());
+}
+
+MemoryUse CurrentMemory() {
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof counters;
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof counters))
+        return {};
+    // Wine leaves PrivateUsage at 0; the commit charge is the same figure on Windows.
+    return {counters.WorkingSetSize, counters.PrivateUsage ? counters.PrivateUsage : counters.PagefileUsage};
 }
 
 bool PatchCode(void* address, const void* bytes, size_t size) {

@@ -35,6 +35,8 @@ struct GameString {
     void Free();
     // Takes the other's text (an MSVC string holds no pointer to itself, so its bytes move as they are).
     void MoveFrom(GameString& other);
+    // Replaces the text, in the game's heap as MSVC allocates it (what Free gives back).
+    void Assign(const std::string& text);
 };
 static_assert(sizeof(GameString) == 0x20);
 
@@ -71,6 +73,7 @@ struct GameString {
     std::string Text() const { return std::string(data, size); }
     void Free();
     void MoveFrom(GameString& other);
+    void Assign(const std::string& text); // malloc'd, as the game's own strings
 };
 using GameName     = std::string; // the game's own type here
 using GameCallback = std::function<void()>;
