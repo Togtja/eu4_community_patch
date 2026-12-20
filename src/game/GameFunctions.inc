@@ -285,3 +285,25 @@ EU4CP_GAME_FN(CSaveHeaderInfo_Clear, "void CSaveHeaderInfo::Clear()")
 EU4CP_GAME_FN(CalcChecksums,
               "void CalcChecksums<CBasicChecksum>(const CGameState*, CArray<CBasicChecksum>&) - the day's 140 sync checksums")
 EU4CP_GAME_FN(CDailyTickCommand_Execute, "void CDailyTickCommand::Execute() const - a day's tick, run by every player")
+// menu_no_restart's own exit on Windows (whose build has no in-process exit): the steps of the Linux one
+EU4CP_GAME_FN(CInGameIdler_SendSessionOverTelemetryEvent, "void CInGameIdler::SendSessionOverTelemetryEvent(bool, bool)")
+EU4CP_GAME_FN(CInGameIdler_HideViews, "void CInGameIdler::HideViews()")
+EU4CP_GAME_FN(CAlertManager_Destructor, "CAlertManager::~CAlertManager()")
+EU4CP_GAME_FN(EU4MusicStop, "void EU4MusicStop()")
+EU4CP_GAME_FN(NBusyCursor_SetBusy, "void NBusyCursor::SetBusy(bool)")
+EU4CP_GAME_FN(CreateLoadScreen, "void CreateLoadScreen(CEU3Graphics&, CGui&, bool)")
+EU4CP_GAME_FN(ShowLoadscreenWindow, "void ShowLoadscreenWindow()")
+EU4CP_GAME_FN(CEU4Application_RenderLoadScreenIfAllowed,
+              "void CEU4Application::RenderLoadScreenIfAllowed(const CString&, bool, bool)")
+EU4CP_GAME_FN(CCurrentGameState_SetGameStarted, "void CCurrentGameState::SetGameStarted(bool)")
+EU4CP_GAME_FN(CGameState_IsRandomNewWorld, "bool CGameState::IsRandomNewWorld() const")
+EU4CP_GAME_FN(CGameState_SetRandomNewWorld, "void CGameState::SetRandomNewWorld(bool)")
+EU4CP_GAME_FN(CMapRandomize_SetSeed, "void CMapRandomize::SetSeed(int)")
+EU4CP_GAME_FN(CMapRandomize_Restore, "bool CMapRandomize::Restore(bool) - puts the map back as before a Random New World")
+EU4CP_GAME_FN(CGameState_UpdateUsedProvinces, "void CGameState::UpdateUsedProvinces()")
+EU4CP_GAME_FN(CInGameIdler_ResetGamestate,
+              "void CInGameIdler::ResetGamestate(bool) - the world reset, the in-game idler kept as the graphics owner")
+EU4CP_GAME_FN(CFrontEnd_Ctor, "CFrontEnd::CFrontEnd(CEU3Graphics*, CEU3Gui*, CEU4Application&) - the main menu idler")
+EU4CP_GAME_FN(CApplication_SetIdler,
+              "void CApplication::SetIdler(std::unique_ptr<CIdler>, bool) - the switch happens after the frame")
+EU4CP_GAME_FN(CEU3Minimap_RemoveLines, "void CEU3Minimap::RemoveLines()")

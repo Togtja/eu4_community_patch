@@ -1,6 +1,9 @@
 // Linux GameBinding: every function and variable by its symbol name in the executable's .symtab.
 
+#include <algorithm>
 #include <link.h>
+#include <span>
+#include <string_view>
 
 #include <vector>
 
@@ -39,15 +42,39 @@ constexpr LinuxVar kVariables[] = {
 #undef EU4CP_LINUX_FN
 #undef EU4CP_LINUX_NONE
 
+// The ids the tables mark as having nothing in this build (each with its reason there): not reported as missing.
+#define EU4CP_LINUX_FN(id, symbol)
+#define EU4CP_LINUX_VAR(id, symbol)
+#define EU4CP_LINUX_NONE(id) #id,
+constexpr std::string_view kNoSymbol[] = {
+#include "game/linux/LinuxSymbols.inc"
+};
+#undef EU4CP_LINUX_NONE
+#undef EU4CP_LINUX_VAR
+#undef EU4CP_LINUX_FN
+#define EU4CP_LINUX_FIELD(id, offset)
+#define EU4CP_LINUX_FIELD_NONE(id) #id,
+constexpr std::string_view kNoField[] = {
+#include "game/linux/LinuxFields.inc"
+};
+#undef EU4CP_LINUX_FIELD_NONE
+#undef EU4CP_LINUX_FIELD
+
+bool MarkedNone(std::span<const std::string_view> marked, std::string_view id) {
+    return std::ranges::find(marked, id) != marked.end();
+}
+
 struct LinuxField {
     GameField field;
     int32_t offset;
 };
+#define EU4CP_LINUX_FIELD_NONE(id)
 constexpr LinuxField kFields[] = {
 #define EU4CP_LINUX_FIELD(id, offset) {GameField::id, offset},
 #include "game/linux/LinuxFields.inc"
 #undef EU4CP_LINUX_FIELD
 };
+#undef EU4CP_LINUX_FIELD_NONE
 
 // Load bias of the main executable: 0 for the non-PIE EU4 build, kept for safety.
 uintptr_t MainLoadBias() {
@@ -108,7 +135,7 @@ size_t ResolveBinding(GameBinding& binding) {
     for (const auto& f : kFields)
         binding.fields[size_t(f.field)] = f.offset;
     for (size_t i = 0; i < size_t(GameField::Count); ++i)
-        if (binding.fields[i] < 0)
+        if (binding.fields[i] < 0 && !MarkedNone(kNoField, GameFieldId(GameField(i))))
             log::Warn("binding: field {} has no Linux offset", GameFieldId(GameField(i)));
 
     // An id without a Linux row stays unresolved; report it so the table cannot silently fall behind.
@@ -116,14 +143,14 @@ size_t ResolveBinding(GameBinding& binding) {
         bool mapped = false;
         for (const auto& f : kFunctions)
             mapped |= size_t(f.fn) == i;
-        if (!mapped)
+        if (!mapped && !MarkedNone(kNoSymbol, GameFnId(GameFn(i))))
             log::Warn("binding: function {} has no Linux symbol", GameFnId(GameFn(i)));
     }
     for (size_t i = 0; i < size_t(GameVar::Count); ++i) {
         bool mapped = false;
         for (const auto& v : kVariables)
             mapped |= size_t(v.var) == i;
-        if (!mapped)
+        if (!mapped && !MarkedNone(kNoSymbol, GameVarId(GameVar(i))))
             log::Warn("binding: variable {} has no Linux symbol", GameVarId(GameVar(i)));
     }
     return resolved;

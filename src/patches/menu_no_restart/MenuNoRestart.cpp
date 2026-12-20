@@ -61,6 +61,8 @@
 #include <vector>
 
 #include "core/Log.h"
+#include "core/Session.h"
+#include "game/GameTypes.h"
 #include "patches/Patches.h"
 #include "platform/Platform.h"
 
@@ -355,9 +357,14 @@ struct CommandVector { // std::vector<CCommand*>
     void** capacity;
 };
 
+// The command's deleting destructor: Itanium slot 1; MSVC slot 0, the scalar deleting destructor with flags 1.
 void DeleteCommand(void* command) {
+#ifdef _WIN32
+    Virtual<void* (*)(void*, unsigned)>(command, 0)(command, 1);
+#else
     Virtual<void (*)(void*)>(command, 8)(command);
-} // deleting destructor
+#endif
+}
 
 // Takes the commands out of a CList the server returned, as ProcessCommands does; returns how many.
 int Drain(List* list, std::vector<void*>& out) {
@@ -367,7 +374,7 @@ int Drain(List* list, std::vector<void*>& out) {
     for (ListNode* node = list->head; node;) {
         ListNode* next = node->next;
         out.push_back(node->command);
-        std::free(node); // the game's operator delete
+        game::Deallocate(node, sizeof(ListNode)); // the game's operator delete
         node = next;
         ++n;
     }
@@ -376,8 +383,7 @@ int Drain(List* list, std::vector<void*>& out) {
 }
 
 // Puts the session where a fresh process has it before a save is loaded (see the top of the file).
-void ForgetOldGame() {
-    void* app     = g_app();
+void ForgetOldGame(void* app) {
     void* session = app ? Field<void*>(app, o.session) : nullptr;
     if (!session)
         return;
@@ -467,7 +473,7 @@ void UpdateTIDetour(void* idler) {
         auto* gs = static_cast<char*>(*g_gameState);
         idler    = gs ? *reinterpret_cast<void**>(gs + g_ownerOffset) : nullptr;
         ++g_fixed;
-        ForgetOldGame();
+        ForgetOldGame(g_app());
         ForgetCampaignState();
         log::Info("menu_no_restart: back in the main menu without a restart ({} so far)", g_fixed);
         if (!idler)
@@ -476,9 +482,227 @@ void UpdateTIDetour(void* idler) {
     g_updateTI(idler);
 }
 
+#ifdef _WIN32
+// ---- Windows: the in-process exit, which this build does not have -----------------------------------------------
+//
+// The Windows build was compiled with the restart only: CInGameIdler::Idle's Exit to Menu runs NiceMultiplayerExit and
+// HandleIronmanSave, then CApplication::Restart(app, {"-skiplauncher"}), which only sets the quit and restart flags
+// (app+0x83, +0x84); CanRestart and the in-process branch are gone. The patch hooks Restart: called from that one place
+// (its return address) in single player, it runs the steps of the Linux build's in-process branch instead and returns
+// without the flags, and Idle goes on as it does on Linux after that branch. Each step is the game's own function where
+// this build has it; where it is inlined here, the patch does what the Linux function does (named on each step). In a
+// multiplayer game the restart stays.
+namespace win {
+
+struct Functions {
+    void (*restart)(void* app, const void* args);
+    void (*telemetry)(void* idler, bool, bool);
+    void (*hideViews)(void* idler);
+    void (*alertDestructor)(void* alerts);
+    void (*musicStop)();
+    void (*setBusy)(bool busy);
+    void (*createLoadScreen)(void* graphics, void* gui, bool);
+    void (*showLoadscreen)();
+    void (*renderLoadScreen)(void* app, const game::GameString& text, bool, bool);
+    void (*setGameStarted)(void* gameState, bool started);
+    bool (*isRandomNewWorld)(const void* gameState);
+    void (*setRandomNewWorld)(void* gameState, bool on);
+    void (*setSeed)(void* randomize, int seed);
+    bool (*restoreMap)(void* randomize, bool);
+    void (*updateUsedProvinces)(void* gameState);
+    void (*resetGamestate)(void* idler, bool);
+    void* (*frontEnd)(void* memory, void* graphics, void* gui, void* app);
+    void (*setIdler)(void* app, void** idler, bool);
+    void (*removeLines)(void* minimap);
+    void (*updateTI)(void* idler);
+    void (*localize)(game::GameString* out, const char* key, const void* pairs, int count);
+} f{};
+
+struct Offsets {
+    int32_t appIdler, idlerApp, idlerGui, alerts, alertsSize, warOverview, minimapPanel, minimap, warList, graphics, tutorial,
+        appMap, appGraphics, appGui, provinces, provinceSize, mapIcons, randomize, worldSeed, seed, frontEndSize, viewState,
+        guiObjects, vKillObject, vOnKillAll;
+} o{};
+
+const void* g_exitSite = nullptr; // return address of Idle's Restart call
+void** g_buttonMenu    = nullptr; // &CButtonMenu::_pMainButtonMenu
+
+// MSVC: slot 0 is the scalar deleting destructor; flags 1 frees the object.
+void DeleteObject(void* object) {
+    Virtual<void* (*)(void*, unsigned)>(object, 0)(object, 1);
+}
+
+// CGui::KillAll (inlined here): every object's KillObject, the list read again each time, then OnKillAll.
+void KillAll(void* gui) {
+    for (size_t i = 0;; ++i) {
+        auto* const* begin = Field<void* const*>(gui, o.guiObjects);
+        auto* const* end   = Field<void* const*>(gui, o.guiObjects + 8);
+        if (begin + i >= end)
+            break;
+        Virtual<void (*)(void*)>(begin[i], o.vKillObject)(begin[i]);
+    }
+    Virtual<void (*)(void*)>(gui, o.vOnKillAll)(gui);
+}
+
+// CEU3GraphicalMap::PurgeMapIconWindows (inlined here): each province's map icons forgotten.
+void PurgeMapIcons(void* map) {
+    auto* provinces         = Field<char*>(map, o.provinces);
+    const int32_t n         = Field<int32_t>(map, o.provinces + 12);
+    constexpr size_t kIcons = 59 * sizeof(void*);
+    for (int32_t i = 0; provinces && i < n; ++i)
+        std::memset(provinces + size_t(i) * size_t(o.provinceSize) + o.mapIcons, 0, kIcons);
+}
+
+void InProcessExit(void* idler) {
+    void* app       = Field<void*>(idler, o.idlerApp);
+    void* gui       = Field<void*>(idler, o.idlerGui);
+    void* gameState = *g_gameState;
+    f.telemetry(idler, false, false);
+    f.hideViews(idler);
+    if (void*& alerts = Field<void*>(idler, o.alerts)) {
+        f.alertDestructor(alerts);
+        game::Deallocate(alerts, size_t(o.alertsSize));
+        alerts = nullptr;
+    }
+    f.musicStop();
+    if (void*& overview = Field<void*>(idler, o.warOverview)) {
+        DeleteObject(overview);
+        overview = nullptr;
+    }
+    KillAll(gui);
+    // CButtonMenu::Reset deletes the main button menu; its destructor is inlined here, and the game makes a new menu
+    // when the pointer is null (CGui::HandleMouseEvent), so the old one is only let go.
+    *g_buttonMenu = nullptr;
+    if (void* panel = Field<void*>(idler, o.minimapPanel)) // CMinimapPanel::OnQuit
+        if (void* minimap = Field<void*>(panel, o.minimap))
+            f.removeLines(minimap);
+    if (void* map = Field<void*>(app, o.appMap))
+        PurgeMapIcons(map);
+    f.setBusy(true);
+    f.createLoadScreen(Field<void*>(app, o.appGraphics), Field<void*>(app, o.appGui), true); // CreateLoadScreenIfAllowed
+    f.showLoadscreen();
+    game::GameString text{};
+    f.localize(&text, "RESETTING_GAMESTATE", nullptr, 0);
+    f.renderLoadScreen(app, text, false, true);
+    text.Free();
+    Field<void*>(idler, o.warList) = nullptr;
+    if (gameState) {
+        f.setGameStarted(gameState, false);
+        if (f.isRandomNewWorld(gameState)) { // the seed set again (SetRandomNewWorldSeed), the map put back
+            void* randomize = Field<void*>(gameState, o.randomize);
+            f.setSeed(randomize, Field<int32_t>(randomize, o.seed));
+            Field<int32_t>(gameState, o.worldSeed) = Field<int32_t>(randomize, o.seed);
+            f.setRandomNewWorld(gameState, false);
+            f.restoreMap(Field<void*>(gameState, o.randomize), true);
+            f.updateUsedProvinces(gameState);
+        }
+    }
+    f.resetGamestate(idler, false);
+    void* menu = game::Allocate(size_t(o.frontEndSize));
+    f.frontEnd(menu, Field<void*>(idler, o.graphics), gui, app);
+    if (Field<void*>(idler, o.tutorial)) // CFrontEnd::SetState(5), inlined here
+        Field<int32_t>(menu, o.viewState) = 5;
+    f.setIdler(app, &menu, false); // takes the idler (MSVC: the callee owns a by-value argument)
+    f.setBusy(false);
+    f.updateTI(idler); // as Linux: the map's texts marked for an update (the old idler lives until Idle returns)
+    ForgetOldGame(app);
+}
+
+void RestartDetour(void* app, const void* args) {
+    if (__builtin_return_address(0) != g_exitSite || session::Current() == session::Kind::Multi)
+        return f.restart(app, args);
+    void* idler = Field<void*>(app, o.appIdler);
+    if (!idler)
+        return f.restart(app, args);
+    InProcessExit(idler);
+    ++g_fixed;
+    log::Info("menu_no_restart: back in the main menu without a restart ({} so far)", g_fixed);
+}
+
+bool Install(PatchContext& ctx) {
+    const auto& g      = ctx.game;
+    f.telemetry        = reinterpret_cast<decltype(f.telemetry)>(g.Get(GameFn::CInGameIdler_SendSessionOverTelemetryEvent));
+    f.hideViews        = reinterpret_cast<decltype(f.hideViews)>(g.Get(GameFn::CInGameIdler_HideViews));
+    f.alertDestructor  = reinterpret_cast<decltype(f.alertDestructor)>(g.Get(GameFn::CAlertManager_Destructor));
+    f.musicStop        = reinterpret_cast<decltype(f.musicStop)>(g.Get(GameFn::EU4MusicStop));
+    f.setBusy          = reinterpret_cast<decltype(f.setBusy)>(g.Get(GameFn::NBusyCursor_SetBusy));
+    f.createLoadScreen = reinterpret_cast<decltype(f.createLoadScreen)>(g.Get(GameFn::CreateLoadScreen));
+    f.showLoadscreen   = reinterpret_cast<decltype(f.showLoadscreen)>(g.Get(GameFn::ShowLoadscreenWindow));
+    f.renderLoadScreen = reinterpret_cast<decltype(f.renderLoadScreen)>(g.Get(GameFn::CEU4Application_RenderLoadScreenIfAllowed));
+    f.setGameStarted   = reinterpret_cast<decltype(f.setGameStarted)>(g.Get(GameFn::CCurrentGameState_SetGameStarted));
+    f.isRandomNewWorld = reinterpret_cast<decltype(f.isRandomNewWorld)>(g.Get(GameFn::CGameState_IsRandomNewWorld));
+    f.setRandomNewWorld   = reinterpret_cast<decltype(f.setRandomNewWorld)>(g.Get(GameFn::CGameState_SetRandomNewWorld));
+    f.setSeed             = reinterpret_cast<decltype(f.setSeed)>(g.Get(GameFn::CMapRandomize_SetSeed));
+    f.restoreMap          = reinterpret_cast<decltype(f.restoreMap)>(g.Get(GameFn::CMapRandomize_Restore));
+    f.updateUsedProvinces = reinterpret_cast<decltype(f.updateUsedProvinces)>(g.Get(GameFn::CGameState_UpdateUsedProvinces));
+    f.resetGamestate      = reinterpret_cast<decltype(f.resetGamestate)>(g.Get(GameFn::CInGameIdler_ResetGamestate));
+    f.frontEnd            = reinterpret_cast<decltype(f.frontEnd)>(g.Get(GameFn::CFrontEnd_Ctor));
+    f.setIdler            = reinterpret_cast<decltype(f.setIdler)>(g.Get(GameFn::CApplication_SetIdler));
+    f.removeLines         = reinterpret_cast<decltype(f.removeLines)>(g.Get(GameFn::CEU3Minimap_RemoveLines));
+    f.updateTI            = reinterpret_cast<decltype(f.updateTI)>(g.Get(GameFn::CEU3Idler_UpdateTI));
+    f.localize            = reinterpret_cast<decltype(f.localize)>(g.Get(GameFn::PdxLocalizeAndReplace));
+    o                     = {g.Offset(GameField::CApplication_Idler),
+                             g.Offset(GameField::CEU3Idler_App),
+                             g.Offset(GameField::CEU3Idler_Gui),
+                             g.Offset(GameField::CInGameIdler_AlertManager),
+                             g.Offset(GameField::CAlertManager_Size),
+                             g.Offset(GameField::CInGameIdler_WarOverview),
+                             g.Offset(GameField::CInGameIdler_MinimapPanel),
+                             g.Offset(GameField::CMinimapPanel_Minimap),
+                             g.Offset(GameField::CInGameIdler_WarList),
+                             g.Offset(GameField::CInGameIdler_Graphics),
+                             g.Offset(GameField::CInGameIdler_Tutorial),
+                             g.Offset(GameField::CEU4Application_Map),
+                             g.Offset(GameField::CEU4Application_Graphics),
+                             g.Offset(GameField::CEU4Application_Gui),
+                             g.Offset(GameField::CEU3GraphicalMap_ProvinceGraphics),
+                             g.Offset(GameField::CProvinceGraphics_Size),
+                             g.Offset(GameField::CProvinceGraphics_MapIcons),
+                             g.Offset(GameField::CGameState_MapRandomize),
+                             g.Offset(GameField::CGameState_RandomWorldSeed),
+                             g.Offset(GameField::CMapRandomize_Seed),
+                             g.Offset(GameField::CFrontEnd_Size),
+                             g.Offset(GameField::CFrontEnd_ViewState),
+                             g.Offset(GameField::CGui_Objects),
+                             g.Offset(GameField::CGuiObject_vKillObject),
+                             g.Offset(GameField::CGui_vOnKillAll)};
+    menu_no_restart::o    = {g.Offset(GameField::CEU4Application_Session),
+                             g.Offset(GameField::CSession_Server),
+                             g.Offset(GameField::CSession_Pending),
+                             g.Offset(GameField::CServer_vUpdate),
+                             g.Offset(GameField::CServer_vCollect),
+                             g.Offset(GameField::CServer_vAsyncCommands)};
+    g_gameState           = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_buttonMenu          = g.As<void*>(GameVar::CButtonMenu_pMainButtonMenu);
+    g_exitSite =
+        static_cast<const char*>(g.Get(GameFn::CInGameIdler_Idle)) + g.Offset(GameField::CInGameIdler_Idle_RestartReturn);
+    if (!game::BindHeap(g))
+        return false;
+    { // the call there must be Restart's, or this is another build
+        const auto* r = static_cast<const uint8_t*>(g_exitSite);
+        int32_t rel   = 0;
+        std::memcpy(&rel, r - 4, 4);
+        if (r[-5] != 0xe8 || r + rel != g.Get(GameFn::CApplication_Restart)) {
+            log::Error("menu_no_restart: CInGameIdler::Idle does not call CApplication::Restart where expected; not patched");
+            return false;
+        }
+    }
+    ctx.hooks.Add(g.Get(GameFn::CApplication_Restart), &RestartDetour, &f.restart, "CApplication::Restart");
+    if (!ctx.hooks.Ok())
+        return false;
+    log::Info("menu_no_restart: exit to menu stays in this process (the patch's own exit; this build has none)");
+    return true;
+}
+
+} // namespace win
+#endif
+
 } // namespace
 
 bool Install(PatchContext& ctx) {
+#ifdef _WIN32
+    return win::Install(ctx);
+#else
     auto* code                             = static_cast<unsigned char*>(ctx.game.Get(GameFn::CApplication_CanRestart));
     static const unsigned char kExpected[] = {0xb0, 0x01, 0xc3}; // mov $1,%al; ret
     if (std::memcmp(code, kExpected, sizeof(kExpected)) != 0) {
@@ -583,6 +807,7 @@ bool Install(PatchContext& ctx) {
     }
     log::Info("menu_no_restart: exit to menu stays in this process (CApplication::CanRestart returns false)");
     return true;
+#endif
 }
 
 } // namespace eu4cp::menu_no_restart

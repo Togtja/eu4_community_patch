@@ -67,3 +67,4 @@ EU4CP_GAME_VAR(g_ContinueSave, 32, "CString g_ContinueSave: the save -continuela
 EU4CP_GAME_VAR(CBasicChecksum_vtable, 0x58, "vtable for CBasicChecksum (one of the 140 sync checksum parts)")
 EU4CP_GAME_VAR(CLexer_nBase, 4, "int CLexer::_nBase (IsDynamic, inlined on Windows: _nBase < token < _nUsedLookupIndicies)")
 EU4CP_GAME_VAR(CLexer_nUsedLookupIndicies, 4, "int CLexer::_nUsedLookupIndicies")
+EU4CP_GAME_VAR(CButtonMenu_pMainButtonMenu, 8, "CButtonMenu* CButtonMenu::_pMainButtonMenu (made again when null)")

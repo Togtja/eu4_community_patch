@@ -220,4 +220,33 @@ EU4CP_WINDOWS_VAR(CBasicChecksum_vtable, "4C 8D 1D ?? ?? ?? ?? 48 8D 14 C8 B9 8C
 // --- autotest desync (desync_after): CCountryDataBase::GetTag(const char*, bool) returns its CCountryTag through a
 // hidden pointer (rdx), the name and flag in r8 and r9.
 EU4CP_WINDOWS_FN(CCountryDataBase_GetTag, "40 55 56 57 41 54 48 83 EC 28 48 8B FA")
+// --- menu_no_restart (names from eu4.pdb). CInGameIdler::Idle's Exit to Menu: NiceMultiplayerExit, HandleIronmanSave,
+// then CApplication::Restart(app, {"-skiplauncher"}), which only sets app+0x83/0x84; there the patch runs the steps of
+// the Linux build's in-process exit instead. UpdateTI and RenderLoadScreenIfAllowed are only called.
+EU4CP_WINDOWS_FN(CApplication_Restart, "66 C7 81 83 00 00 00 01 01 48 81 C1 88 00 00 00")
+EU4CP_WINDOWS_FN(CEU3Idler_UpdateTI, "48 8B 81 28 03 00 00 66 C7 81 32 03 00 00 01 01 48 8B 90 60 03 00 00 48 85 D2 74 ?? C6 82 A0 25 00 00 01 E9 ?? ?? ?? ?? CC")
+EU4CP_WINDOWS_FN(CInGameIdler_SendSessionOverTelemetryEvent, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 70 48 8B F1 48 8B 1D ?? ?? ?? ?? 45 33 C9")
+EU4CP_WINDOWS_FN(CInGameIdler_HideViews, "48 89 5C 24 10 57 48 83 EC 20 48 8B F9 33 DB")
+EU4CP_WINDOWS_FN(CAlertManager_Destructor, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 40 48 8B D9 45 33 FF")
+EU4CP_WINDOWS_FN(EU4MusicStop, "48 8B 05 ?? ?? ?? ?? 45 33 C0 48 8B 88 48 03 00 00")
+EU4CP_WINDOWS_FN(NBusyCursor_SetBusy, "40 53 48 83 EC 20 0F B6 D9 E8 ?? ?? ?? ?? 4C 8B C0")
+EU4CP_WINDOWS_FN(CreateLoadScreen, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8B EC 48 83 EC 60 41 0F B6 F0")
+EU4CP_WINDOWS_FN(ShowLoadscreenWindow, "48 83 EC 48 48 8B 0D ?? ?? ?? ?? 48 85 C9")
+EU4CP_WINDOWS_FN(CEU4Application_RenderLoadScreenIfAllowed, "48 8B 89 50 03 00 00 E9 ?? ?? ?? ?? CC")
+EU4CP_WINDOWS_FN(CCurrentGameState_SetGameStarted, "48 89 5C 24 08 57 48 83 EC 40 4C 8B C1")
+EU4CP_WINDOWS_FN(CGameState_IsRandomNewWorld, "48 8B 81 60 22 00 00 8B 80 B0 00 00 00")
+EU4CP_WINDOWS_FN(CGameState_SetRandomNewWorld, "48 89 5C 24 08 48 89 6C 24 10 56 57 41 56 48 83 EC 60 44 0F B6 F2")
+EU4CP_WINDOWS_FN(CMapRandomize_SetSeed, "48 89 5C 24 10 57 48 83 EC 20 80 3D ?? ?? ?? ?? 00 8B FA")
+EU4CP_WINDOWS_FN(CMapRandomize_Restore, "48 89 5C 24 20 88 54 24 10 55 56 57 41 54")
+EU4CP_WINDOWS_FN(CGameState_UpdateUsedProvinces, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D B9 90 1C 00 00")
+EU4CP_WINDOWS_FN(CInGameIdler_ResetGamestate, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00 0F B6 FA")
+EU4CP_WINDOWS_FN(CFrontEnd_Ctor, "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 48 89 48 08 55 41 54 41 55 41 56 41 57 48 8D 68 A1")
+EU4CP_WINDOWS_FN(CApplication_SetIdler, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B DA C6 41 48 01")
+EU4CP_WINDOWS_FN(CEU3Minimap_RemoveLines, "40 53 48 83 EC 20 48 8B D9 48 8B 89 48 02 00 00 48 85 C9")
+// CGui::HandleMouseEvent makes the main button menu when the pointer is null (new 0xe0).
+EU4CP_WINDOWS_VAR(CButtonMenu_pMainButtonMenu, "48 8B 05 ?? ?? ?? ?? 48 85 C0 75 1F B9 E0 00 00 00 E8 ?? ?? ?? ?? 48 89 44 24 60 48 8B C8 E8", 3, 7)
+// --- autotest exit to menu (menu_after): CInGameIdler::EndGame sets the idler's exit flag (+0x12d9) Idle's Exit to
+// Menu tests; g_bContinue, read and cleared in the main menu (as -continuelastsave sets it).
+EU4CP_WINDOWS_FN(CInGameIdler_EndGame, "C6 81 D9 12 00 00 01 C3 CC")
+EU4CP_WINDOWS_VAR(g_bContinue, "80 3D ?? ?? ?? ?? 00 48 8B D9 74 11 C6 05 ?? ?? ?? ?? 00", 2, 7)
 // clang-format on

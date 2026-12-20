@@ -160,3 +160,43 @@ EU4CP_WINDOWS_FIELD(CEditBox_TextBuffer, 0xc8)
 
 // --- autotest desync: CCountry::_vPrestige (eu4.pdb).
 EU4CP_WINDOWS_FIELD(CCountry_Prestige, 0xcf8)
+
+// --- menu_no_restart's own exit (eu4.pdb layouts). CInGameIdler::Idle's Restart call returns at Idle + 0x2538. The
+// Linux exit's fields are 8 bytes further on there (alert manager 0x13f8, war overview 0x10b0, minimap panel 0x10d8,
+// war list 0x11a0, graphics 0x11b8, tutorial 0x1438); CGui::KillAll is inlined (each object's KillObject, then OnKillAll);
+// CProvinceGraphics is 0x1400 bytes with its map icons at +0x848 (Linux 0x13d8, +0x818); new CFrontEnd: 0xb38 bytes.
+EU4CP_WINDOWS_FIELD(CInGameIdler_Idle_RestartReturn, 0x2538)
+EU4CP_WINDOWS_FIELD(CInGameIdler_AlertManager, 0x13f0)
+EU4CP_WINDOWS_FIELD(CInGameIdler_WarOverview, 0x10a8)
+EU4CP_WINDOWS_FIELD(CInGameIdler_MinimapPanel, 0x10d0)
+EU4CP_WINDOWS_FIELD(CInGameIdler_WarList, 0x1198)
+EU4CP_WINDOWS_FIELD(CInGameIdler_Graphics, 0x11b0)
+EU4CP_WINDOWS_FIELD(CInGameIdler_Tutorial, 0x1430)
+EU4CP_WINDOWS_FIELD(CEU3Idler_Gui, 0x50)
+EU4CP_WINDOWS_FIELD(CEU3Idler_App, 0x328)
+EU4CP_WINDOWS_FIELD(CApplication_Idler, 0x40)
+EU4CP_WINDOWS_FIELD(CMinimapPanel_Minimap, 0x778)
+EU4CP_WINDOWS_FIELD(CEU4Application_Map, 0x360)
+EU4CP_WINDOWS_FIELD(CEU4Application_Graphics, 0x350)
+EU4CP_WINDOWS_FIELD(CEU4Application_Gui, 0x358)
+EU4CP_WINDOWS_FIELD(CEU3GraphicalMap_ProvinceGraphics, 0x70)
+EU4CP_WINDOWS_FIELD(CProvinceGraphics_Size, 0x1400)
+EU4CP_WINDOWS_FIELD(CProvinceGraphics_MapIcons, 0x848)
+EU4CP_WINDOWS_FIELD(CGameState_MapRandomize, 0x2260)
+EU4CP_WINDOWS_FIELD(CGameState_RandomWorldSeed, 0x2268)
+EU4CP_WINDOWS_FIELD(CMapRandomize_Seed, 0xb0)
+EU4CP_WINDOWS_FIELD(CFrontEnd_ViewState, 0x8f0)
+EU4CP_WINDOWS_FIELD(CFrontEnd_Size, 0xb38)
+EU4CP_WINDOWS_FIELD(CAlertManager_Size, 0x7000)
+EU4CP_WINDOWS_FIELD(CGui_vOnKillAll, 0xc8)
+EU4CP_WINDOWS_FIELD(CGuiObject_vKillObject, 0x78)
+
+// --- menu_no_restart: the old game's commands. CSession::Update: (session+0x58)->vtable[0x38](false); ProcessCommands:
+// (session+0x58)->vtable[0x48]() and [0x88]() lists (node: command +0, next +0x10) appended to _OrderList (+0x140).
+// The application's session: _pSession at +0x370.
+EU4CP_WINDOWS_FIELD(CEU4Application_Session, 0x370)
+EU4CP_WINDOWS_FIELD(CSession_Server, 0x58)
+EU4CP_WINDOWS_FIELD(CSession_Pending, 0x140)
+EU4CP_WINDOWS_FIELD(CServer_vUpdate, 0x38)
+EU4CP_WINDOWS_FIELD(CServer_vCollect, 0x48)
+EU4CP_WINDOWS_FIELD(CServer_vAsyncCommands, 0x88)
