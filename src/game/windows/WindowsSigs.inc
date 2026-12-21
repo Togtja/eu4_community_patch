@@ -326,4 +326,19 @@ EU4CP_WINDOWS_FN(CIntegerFlags_Clear, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC
 EU4CP_WINDOWS_VAR(CNullMonarch_pNullMonarch, "8B 05 ?? ?? ?? ?? 48 85 C0 0F 85 8E", 2, 6)
 EU4CP_WINDOWS_VAR(CNullHeir_pNullHeir, "89 1D ?? ?? ?? ?? 41 B0", 2, 6)
 EU4CP_WINDOWS_VAR(CNullQueen_pNullQueen, "89 3D ?? ?? ?? ?? 41 B8", 2, 6)
+// --- gameplay patches (eu4.pdb). Windows' CCountry::MonthlyUpdateSerial decays tradition through AddArmyTradition and
+// AddNavyTradition, which the Linux build inlines.
+EU4CP_WINDOWS_FN(CCountry_CheckDiplomacyChange, "48 89 5C 24 18 48 89 6C 24 20 56 57 41 56 48 83 EC 30 48 8B E9")
+EU4CP_WINDOWS_FN(CGregorianDate_GetDayOfMonth, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 FF 48 8B E9")
+EU4CP_WINDOWS_FN(CCountry_MonthlyUpdateSerial, "48 8B C4 48 89 58 10 44 88 40 18 48 89 48 08 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 A8 FD FF FF")
+EU4CP_WINDOWS_FN(CCountry_UpdateEstates, "44 88 44 24 18 88 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 E8 FE FF FF")
+EU4CP_WINDOWS_FN(CEstateType_IsValidForCountry, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 4C 89 74 24 20 55 48 8D 6C 24 A9 48 81 EC F0 00 00 00 48 8B DA")
+EU4CP_WINDOWS_FN(CCountry_HasEstate, "4C 8B 91 B0 21 00 00 4C 8B DA 4C 8B 89 B8 21 00 00 48 B8 0D C3 30 0C C3 30 0C C3 4D 2B CA 45 33 C0 49 F7 E9 49 03 D1 48 C1 FA 07 48 8B C2 48 C1 E8 3F 48 03 D0 85 D2 7E ?? 0F 1F 80 00 00 00 00")
+EU4CP_WINDOWS_FN(CCountry_DailyUpdateSerial, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 E8 F9 FF FF 48 81 EC 18 07 00 00 4C 8B F1")
+EU4CP_WINDOWS_FN(CCountry_AddArmyTradition, "48 83 EC 28 8B 12 44 8B 81 40 0E 00 00")
+EU4CP_WINDOWS_FN(CCountry_AddNavyTradition, "48 83 EC 28 8B 12 44 8B 81 44 0E 00 00")
+EU4CP_WINDOWS_FN(CCountry_CalculateModifier, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 45 0F B6 E0")
+// --- the multiplayer handshake (CSession::SetVersion is inlined; see InstallHandshake in core/Runtime.cpp)
+EU4CP_WINDOWS_FN(CVersion_Assign, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 42 08 48 8B F2 89 41 08 48 8B F9 8B 42 10 89 41 10 0F 10 42 14")
+EU4CP_WINDOWS_FN(CString_AppendCStr, "40 53 48 83 EC 20 48 8B D9 49 C7 C0 FF FF FF FF")
 // clang-format on

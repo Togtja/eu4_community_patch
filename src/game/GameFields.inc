@@ -129,10 +129,12 @@ EU4CP_GAME_FIELD(
 EU4CP_GAME_FIELD(CCountry_NeedsRefresh,
                  "bool CCountry: needs a full refresh in its next DailyUpdateSerial (CCountry::SetNeedsRefresh)")
 EU4CP_GAME_FIELD(CCountry_NeedsRefreshFileline, "const char* CCountry: where the refresh was asked (CCountry::SetNeedsRefresh)")
-EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn,
-                 "code offset in CCountry::MonthlyUpdateSerial just after its SetArmyTradition (decay) call")
-EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn,
-                 "code offset in CCountry::MonthlyUpdateSerial just after its SetNavyTradition (decay) call")
+EU4CP_GAME_FIELD(
+    CCountry_MonthlyUpdate_ArmyTraditionReturn,
+    "code offset in CCountry::MonthlyUpdateSerial just after its SetArmyTradition (decay) call (Windows: AddArmyTradition)")
+EU4CP_GAME_FIELD(
+    CCountry_MonthlyUpdate_NavyTraditionReturn,
+    "code offset in CCountry::MonthlyUpdateSerial just after its SetNavyTradition (decay) call (Windows: AddNavyTradition)")
 EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn,
                  "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")
 EU4CP_GAME_FIELD(CSettingsScreen_Idler, "CSettingsScreen: its CEU3Idler* (constructor argument)")

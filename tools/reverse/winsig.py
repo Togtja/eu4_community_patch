@@ -10,6 +10,8 @@
                                                           (start, end); a chained entry is followed to its primary
   tools/reverse/winsig.py EXE --parts 0x1408E9650         every unwind entry (piece) of the function starting there
   tools/reverse/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
+  tools/reverse/winsig.py EXE --callers 0x1403570A0       every direct call (E8) or jump (E9) to that address, with the
+                                                          function each is in (from the unwind table)
   tools/reverse/winsig.py EXE --check src/game/windows/WindowsSigs.inc
                                                           each row of the table: must match once; prints the address
 Patterns are as in WindowsSigs.inc: hex bytes, "??" for any byte. Only executable sections are searched.
@@ -152,9 +154,30 @@ def main():
     ap.add_argument("--read", metavar="ADDRESS")
     ap.add_argument("--func", metavar="ADDRESS")
     ap.add_argument("--parts", metavar="ADDRESS")
+    ap.add_argument("--callers", metavar="ADDRESS")
     a = ap.parse_args()
     data = open(a.exe, "rb").read()
     secs = sections(data)
+    if a.callers:
+        target = int(a.callers, 16) - BASE
+        table = pdata(data, secs)
+        rx = re.compile(b"(?=[\xe8\xe9](....))", re.DOTALL)
+        n = 0
+        for rva, vsize, raw, rawsize, flags in secs:
+            if not flags & 0x20000000:
+                continue
+            chunk = data[raw : raw + min(vsize, rawsize)]
+            for m in rx.finditer(chunk):
+                at = rva + m.start()
+                if at + 5 + struct.unpack("<i", m.group(1))[0] != target:
+                    continue
+                f = containing(data, secs, at, table)
+                kind = "call" if chunk[m.start()] == 0xE8 else "jmp "
+                where = f"in {BASE + f[0]:#x}+{at - f[0]:#x}" if f else "in no unwind entry"
+                print(f"{kind} at {BASE + at:#x} {where}")
+                n += 1
+        print(f"{n} caller(s)")
+        return
     if a.parts:
         start = int(a.parts, 16) - BASE
         for b, e, u in pdata(data, secs):

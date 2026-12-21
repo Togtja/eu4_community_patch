@@ -16,6 +16,10 @@
 // opinions of others). Without it that data updates when something else refreshes the country.
 //
 // Not while a save loads, and only while the patch's gate is open.
+//
+// Windows: MonthlyUpdateSerial decays through CCountry::AddArmyTradition / AddNavyTradition (Set with the sum), which
+// the Linux build inlines; the patch hooks those there, at their return addresses in MonthlyUpdateSerial. Checked in
+// that build too: CalculateModifier follows the decay, and no branch between them passes it.
 
 #include <atomic>
 #include <cstdint>
@@ -99,9 +103,14 @@ bool Install(PatchContext& ctx) {
     const auto* army    = monthly + g.Offset(GameField::CCountry_MonthlyUpdate_ArmyTraditionReturn);
     const auto* navy    = monthly + g.Offset(GameField::CCountry_MonthlyUpdate_NavyTraditionReturn);
     const auto* calc    = monthly + g.Offset(GameField::CCountry_MonthlyUpdate_CalculateModifierReturn);
+#ifdef _WIN32
+    const GameFn armyFn = GameFn::CCountry_AddArmyTradition, navyFn = GameFn::CCountry_AddNavyTradition;
+#else
+    const GameFn armyFn = GameFn::CCountry_SetArmyTradition, navyFn = GameFn::CCountry_SetNavyTradition;
+#endif
     // The decay calls, and the modifier recalculation after them that makes the dropped refresh safe, must be where
     // this build has them; and the recalculation must come after the decay.
-    if (!CallsAt(army, g.Get(GameFn::CCountry_SetArmyTradition)) || !CallsAt(navy, g.Get(GameFn::CCountry_SetNavyTradition)) ||
+    if (!CallsAt(army, g.Get(armyFn)) || !CallsAt(navy, g.Get(navyFn)) ||
         !CallsAt(calc, g.Get(GameFn::CCountry_CalculateModifier)) || army >= navy || navy >= calc) {
         log::Error("tradition_refresh: CCountry::MonthlyUpdateSerial does not have the expected decay and "
                    "CalculateModifier calls");
@@ -109,8 +118,8 @@ bool Install(PatchContext& ctx) {
     }
     g_armyReturn = army;
     g_navyReturn = navy;
-    ctx.hooks.Add(g.Get(GameFn::CCountry_SetArmyTradition), &SetArmyDetour, &g_setArmy, "CCountry::SetArmyTradition");
-    ctx.hooks.Add(g.Get(GameFn::CCountry_SetNavyTradition), &SetNavyDetour, &g_setNavy, "CCountry::SetNavyTradition");
+    ctx.hooks.Add(g.Get(armyFn), &SetArmyDetour, &g_setArmy, GameFnId(armyFn));
+    ctx.hooks.Add(g.Get(navyFn), &SetNavyDetour, &g_setNavy, GameFnId(navyFn));
     return ctx.hooks.Ok();
 }
 

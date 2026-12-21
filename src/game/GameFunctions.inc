@@ -107,6 +107,8 @@ EU4CP_GAME_FN(CWriter_WriteEndList, "void CWriter::WriteEndList()")
 // Session tracking (core).
 EU4CP_GAME_FN(CSession_SetVersion, "void CSession::SetVersion(const CVersion&) - the version exchanged when a player joins")
 EU4CP_GAME_FN(CString_AppendCStr, "CString& CString::operator+=(const char*)")
+EU4CP_GAME_FN(CVersion_Assign,
+              "CVersion& CVersion::operator=(const CVersion&) (Windows: what the inlined CSession::SetVersion calls)")
 EU4CP_GAME_FN(CInGameIdler_Ctor,
               "CInGameIdler::CInGameIdler(CEU3Graphics*, CEU3Gui*, CEU4Application&, const CMultiplayerConfiguration&, const "
               "CEU3Camera*) - once per game started")
@@ -143,6 +145,10 @@ EU4CP_GAME_FN(CCountry_DailyUpdateSerial, "void CCountry::DailyUpdateSerial()")
 // tradition_refresh
 EU4CP_GAME_FN(CCountry_SetArmyTradition, "void CCountry::SetArmyTradition(CFixedPoint)")
 EU4CP_GAME_FN(CCountry_SetNavyTradition, "void CCountry::SetNavyTradition(CFixedPoint)")
+EU4CP_GAME_FN(CCountry_AddArmyTradition,
+              "void CCountry::AddArmyTradition(CFixedPoint) - Set with the sum (Windows: the monthly decay calls it)")
+EU4CP_GAME_FN(CCountry_AddNavyTradition,
+              "void CCountry::AddNavyTradition(CFixedPoint) - Set with the sum (Windows: the monthly decay calls it)")
 EU4CP_GAME_FN(CCountry_CalculateModifier, "void CCountry::CalculateModifier(const char*, bool)")
 
 // fix_support_independence_crash

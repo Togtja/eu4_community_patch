@@ -113,6 +113,9 @@ rely on Phase 1 startup gains.
   into a pattern. The patch itself still finds everything by pattern.
 - Next: the patterns (EU4Perf's `SigTable.inc` first) and the MSVC field offsets, patch by patch; then patterns for
   what EU4Perf does not cover (return to menu, leak fixes, settings menu, the autotest driver).
+- Done (2026-12-22): every patch runs on the GOG Windows build, including the gameplay patches and the multiplayer
+  handshake; `tools/test/mp_test.sh` plays Linux against Windows (either side hosting), in sync with every gameplay
+  patch on.
 - Steam's Windows `eu4.exe` likely has Steam's DRM wrapper; the code is only unpacked at run time. Look at it then.
 
 **4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand. Look into

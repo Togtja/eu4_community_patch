@@ -76,16 +76,23 @@ constexpr GameFn kSupportFixNeeds[]     = {GameFn::CDependency_OnDisable,
                                            GameFn::CCountry_RefreshKnowledge,
                                            GameFn::CCountryCachedData_CalcDiploRelations};
 constexpr GameField kSupportFixFields[] = {GameField::CCountry_CachedData, GameField::CDependency_OnDisable_SubjectRefreshReturn};
-constexpr GameFn kTraditionNeeds[]      = {GameFn::CCountry_SetArmyTradition,
-                                           GameFn::CCountry_SetNavyTradition,
-                                           GameFn::CCountry_CalculateModifier,
-                                           GameFn::CCountry_MonthlyUpdateSerial};
-constexpr GameField kTraditionFields[]  = {GameField::CGameState_Loader,
-                                           GameField::CCountry_NeedsRefresh,
-                                           GameField::CCountry_NeedsRefreshFileline,
-                                           GameField::CCountry_MonthlyUpdate_ArmyTraditionReturn,
-                                           GameField::CCountry_MonthlyUpdate_NavyTraditionReturn,
-                                           GameField::CCountry_MonthlyUpdate_CalculateModifierReturn};
+#ifdef _WIN32 // the monthly decay calls AddArmyTradition / AddNavyTradition there (inlined on Linux)
+constexpr GameFn kTraditionNeeds[] = {GameFn::CCountry_AddArmyTradition,
+                                      GameFn::CCountry_AddNavyTradition,
+                                      GameFn::CCountry_CalculateModifier,
+                                      GameFn::CCountry_MonthlyUpdateSerial};
+#else
+constexpr GameFn kTraditionNeeds[] = {GameFn::CCountry_SetArmyTradition,
+                                      GameFn::CCountry_SetNavyTradition,
+                                      GameFn::CCountry_CalculateModifier,
+                                      GameFn::CCountry_MonthlyUpdateSerial};
+#endif
+constexpr GameField kTraditionFields[] = {GameField::CGameState_Loader,
+                                          GameField::CCountry_NeedsRefresh,
+                                          GameField::CCountry_NeedsRefreshFileline,
+                                          GameField::CCountry_MonthlyUpdate_ArmyTraditionReturn,
+                                          GameField::CCountry_MonthlyUpdate_NavyTraditionReturn,
+                                          GameField::CCountry_MonthlyUpdate_CalculateModifierReturn};
 // Also AudioMusicClose, or what it is inlined as: music_parallel::Install checks.
 constexpr GameFn kMusicNeeds[] = {GameFn::AudioMusicCreate, GameFn::AudioMusicOpen, GameFn::NAssetFactoryAudio_LoadAssetsAudio};
 constexpr GameField kMusicFields[] = {GameField::SMusicDesc_Path,

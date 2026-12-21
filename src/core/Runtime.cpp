@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <memory>
@@ -210,20 +211,47 @@ using AppendFn            = void* (*)(void* str, const char* text);
 AppendFn g_append         = nullptr;
 size_t g_sessionVersion = 0, g_versionExeChecksum = 0;
 std::string* g_fingerprint = nullptr; // heap: no dynamic initialisers in this library
-void SetVersionDetour(void* session, const void* version) {
-    g_setVersion(session, version);
+void Stamp(void* session) {
     g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, g_fingerprint->c_str());
     const bool first = !session::HandshakeOk();
     session::SessionVersionStamped();
     if (first)
         log::Info("session: multiplayer version stamped with eu4cp fingerprint {}", *g_fingerprint);
 }
+void SetVersionDetour(void* session, const void* version) {
+    g_setVersion(session, version);
+    Stamp(session);
+}
+
+#ifdef _WIN32
+// The Windows build inlines CSession::SetVersion as CVersion::operator= on the session's version. Of that function's
+// seven callers, exactly the three that copy into a session (CIngameLobby's constructor, CFrontendMultiplayerView::
+// StartHosted and ::ConnectToGameWithConfig) load the destination as `lea rcx, [reg + CSession_Version]` right before
+// the call; the detour stamps only after such a call, so it never reads around other CVersion objects.
+using AssignFn    = void* (*)(void* dst, const void* src);
+AssignFn g_assign = nullptr;
+bool IntoSession(const uint8_t* ret) {
+    int32_t disp = 0;
+    std::memcpy(&disp, ret - 9, 4);
+    return ret[-12] == 0x48 && ret[-11] == 0x8d && (ret[-10] & 0xf8) == 0x88 && ret[-10] != 0x8c &&
+           disp == int32_t(g_sessionVersion) && ret[-5] == 0xe8;
+}
+void* AssignDetour(void* dst, const void* src) {
+    void* r = g_assign(dst, src);
+    if (IntoSession(static_cast<const uint8_t*>(__builtin_return_address(0))))
+        Stamp(static_cast<uint8_t*>(dst) - g_sessionVersion);
+    return r;
+}
+constexpr GameFn kVersionHook = GameFn::CVersion_Assign;
+#else
+constexpr GameFn kVersionHook = GameFn::CSession_SetVersion;
+#endif
 
 void InstallHandshake(const GameBinding& game, const Config& config) {
     if (!config.GetBool("multiplayer", "enabled"))
         return;
-    if (!game.Has(GameFn::CSession_SetVersion) || !game.Has(GameFn::CString_AppendCStr) ||
-        !game.Has(GameField::CSession_Version) || !game.Has(GameField::CVersion_ExeChecksum)) {
+    if (!game.Has(kVersionHook) || !game.Has(GameFn::CString_AppendCStr) || !game.Has(GameField::CSession_Version) ||
+        !game.Has(GameField::CVersion_ExeChecksum)) {
         log::Warn("session: the multiplayer version check is not known; gameplay patches stay off in multiplayer");
         return;
     }
@@ -232,7 +260,11 @@ void InstallHandshake(const GameBinding& game, const Config& config) {
     g_versionExeChecksum = size_t(game.Offset(GameField::CVersion_ExeChecksum));
     g_fingerprint        = new std::string(session::Fingerprint());
     auto hooks           = std::make_unique<HookSet>();
-    hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
+#ifdef _WIN32
+    hooks->Add(game.Get(kVersionHook), &AssignDetour, &g_assign, "CVersion::operator=");
+#else
+    hooks->Add(game.Get(kVersionHook), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
+#endif
     if (!hooks->Ok() || !hooks->Install())
         return log::Error("session: handshake not installed; gameplay patches stay off in multiplayer");
     (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends

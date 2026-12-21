@@ -261,3 +261,18 @@ EU4CP_WINDOWS_FIELD(CMonarch_Religion, 0x58)
 EU4CP_WINDOWS_FIELD(CMonarch_Culture, 0x60)
 EU4CP_WINDOWS_FIELD(CMonarch_Dynasty, 0x68)
 EU4CP_WINDOWS_FIELD(CMonarch_RulerFlags, 0xa0)
+// Gameplay patches (eu4.pdb; the code offsets are return addresses of calls, checked by each patch at install)
+EU4CP_WINDOWS_FIELD(CGameState_Loader, 0x74c8)
+EU4CP_WINDOWS_FIELD(CCountry_Tag, 0x20)
+EU4CP_WINDOWS_FIELD(CCountry_TagType, 0x26)             // CCountryTag::_Type
+EU4CP_WINDOWS_FIELD(CCountry_NumOwnedProvinces, 0x1344) // _OwnedProvinces (+0x1330), a CPdxArray: _nSize
+EU4CP_WINDOWS_FIELD(CCountry_NeedsRefresh, 0x2882)
+EU4CP_WINDOWS_FIELD(CCountry_NeedsRefreshFileline, 0x2858)
+EU4CP_WINDOWS_FIELD(CGameState_MonthlyUpdate_CountryReturn, 0x6b8)
+EU4CP_WINDOWS_FIELD(CCountry_DailyUpdateSerial_EstatesReturn, 0x12f0)
+EU4CP_WINDOWS_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn, 0x2cff)
+EU4CP_WINDOWS_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, 0x2d1a)
+EU4CP_WINDOWS_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, 0x2dc5)
+// The multiplayer handshake (eu4.pdb): CSession::_Version; CVersion::_HexExeDigest, which CVersion::operator== compares
+EU4CP_WINDOWS_FIELD(CSession_Version, 0x488)
+EU4CP_WINDOWS_FIELD(CVersion_ExeChecksum, 0x138)
