@@ -41,9 +41,12 @@ struct PatchDef {
     // A bug fix (Simulation class): written under [fixes]; defaultOn applies to its single-player switch and to its
     // multiplayer.<patch> switch (which acts only with multiplayer = 1, where every player has the same settings).
     bool bugFix = false;
-    std::span<const GameFn> needs;             // game functions that must resolve, else the patch stays off
-    std::span<const GameVar> needsVars;        // game variables that must resolve, else the patch stays off
-    std::span<const GameField> needsFields;    // field offsets that must be known, else the patch stays off
+    std::span<const GameFn> needs;          // game functions that must resolve, else the patch stays off
+    std::span<const GameVar> needsVars;     // game variables that must resolve, else the patch stays off
+    std::span<const GameField> needsFields; // field offsets that must be known, else the patch stays off
+    // Another patch's key (earlier in AllPatches()): turned on with this one, whatever its own setting; if it is not
+    // installed, this one stays off too.
+    const char* needsPatch          = nullptr;
     void (*declareOptions)(Config&) = nullptr; // optional: options declared in section `key`, written as key.option
     bool (*install)(PatchContext&)  = nullptr;
     void (*report)()                = nullptr; // optional: log a summary (called at the main menu, see ReportInstalledPatches)

@@ -64,7 +64,7 @@
  EU4CP_NAME_tradition_refresh:0 "Lighter tradition decay"
  EU4CP_TIP_tradition_refresh:0 "Monthly army and navy tradition decay no longer forces a full refresh of every country. About §G+14%§! speed.\n§RDrawback (the largest):§! for quiet countries some values can be months out of date: loan size, average unrest and autonomy, trade protection, state development, and the AI's opinions of other countries."
  EU4CP_NAME_fix_reset_leaks:0 "Exit-to-menu leaks"
- EU4CP_TIP_fix_reset_leaks:0 "When the game resets its world (an exit to the menu without a restart, or loading a save from inside a campaign), it loses part of the old campaign's memory: about §Y11 MB per exit§! from a 1720 save. The fix frees it. Memory only: the game computes the same results."
+ EU4CP_TIP_fix_reset_leaks:0 "When the game resets its world (an exit to the menu without a restart, or loading a save from inside a campaign), it loses part of the old campaign's memory: about §Y11 MB per exit§! from a 1720 save. The fix frees it. Always on while §YExit to menu without restart§! is on. Memory only: the game computes the same results."
  EU4CP_NAME_fix_subject_modifier_leak:0 "Subject modifier leak"
  EU4CP_TIP_fix_subject_modifier_leak:0 "Each recalculation of an overlord's modifiers allocates one modifier per subject that the unpatched game never frees, so memory keeps growing in a long campaign (about §Y1 MB per game year§! in a 1720 test game, more with many subjects). The fix frees them. Memory only: the game computes the same results."
  EU4CP_MP_LOCKED_CONSOLE:0 "§RYou must restart the game to play multiplayer, because the console command §Y{CMD}§! was used in this session: {WHY}§!\n\nClick to restart the game."

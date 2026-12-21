@@ -602,7 +602,7 @@ const PatchDef kPatches[] = {
         .description = "The game's world reset (an exit to the menu without a restart, or loading a save from inside a "
                        "campaign) loses part of the old campaign's memory, about 11 MB per exit from a 1720 save (found "
                        "by Hamweard). The fix frees it as the game drops it. Memory only: the game computes the same "
-                       "results",
+                       "results. Always on while menu_no_restart is on",
         .cls         = PatchClass::Local,
         .defaultOn   = true,
         .needs       = kResetLeakNeeds,
@@ -695,6 +695,7 @@ const PatchDef kPatches[] = {
         .needs       = kMenuNoRestartNeeds,
         .needsVars   = kMenuNoRestartVars,
         .needsFields = kMenuNoRestartFields,
+        .needsPatch  = "fix_reset_leaks", // each exit would otherwise keep about 18 MB of the old campaign
         .install     = menu_no_restart::Install,
     },
     {

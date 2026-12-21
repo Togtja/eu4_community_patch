@@ -8,6 +8,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/Config.h"
@@ -308,7 +309,24 @@ static void TestTranslations() {
     }
 }
 
+// A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.
+static void TestNeededPatches() {
+    const auto all = AllPatches();
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (!all[i].needsPatch)
+            continue;
+        bool earlier = false;
+        for (size_t j = 0; j < i; ++j)
+            earlier = earlier || std::string_view(all[j].key) == all[i].needsPatch;
+        if (!earlier) {
+            std::printf("FAIL: %s needs %s, which is not earlier in AllPatches()\n", all[i].key, all[i].needsPatch);
+            ++g_failures;
+        }
+    }
+}
+
 int main() {
+    TestNeededPatches();
     TestSha256();
     TestConfig();
     TestSessionGates();

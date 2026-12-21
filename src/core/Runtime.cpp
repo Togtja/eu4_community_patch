@@ -1,11 +1,13 @@
 #include "core/Runtime.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/Config.h"
@@ -95,12 +97,32 @@ void InstallPatches(const GameBinding& game,
     size_t installed = 0, enabled = 0;
     const bool multiplayerMode = config.GetBool("multiplayer", "enabled");
     session::SetMultiplayerMode(multiplayerMode);
-    for (const PatchDef& p : AllPatches()) {
-        const bool single = config.GetBool("patches", p.key);
+    const std::span<const PatchDef> all = AllPatches();
+    // A patch another enabled patch needs (PatchDef::needsPatch) is on whatever its own setting.
+    std::vector<const char*> neededBy(all.size(), nullptr);
+    for (const PatchDef& p : all) {
+        if (!p.needsPatch || !config.GetBool("patches", p.key))
+            continue;
+        for (size_t i = 0; i < all.size(); ++i)
+            if (std::string_view(all[i].key) == p.needsPatch)
+                neededBy[i] = p.key;
+    }
+    for (size_t i = 0; i < all.size(); ++i) {
+        const PatchDef& p = all[i];
+        bool single       = config.GetBool("patches", p.key);
         const bool multi  = p.cls == PatchClass::Simulation && multiplayerMode && config.GetBool("multiplayer", p.key);
+        if (!single && !multi && neededBy[i]) {
+            log::Info("patch {}: turned on, as {} needs it", p.key, neededBy[i]);
+            single = true;
+        }
         if (!single && !multi)
             continue;
         ++enabled;
+        if (p.needsPatch &&
+            std::ranges::none_of(g_installed, [&](const PatchDef* q) { return std::string_view(q->key) == p.needsPatch; })) {
+            log::Warn("patch {}: needs patch {}, which is not installed; skipped", p.key, p.needsPatch);
+            continue;
+        }
 
         bool resolvable = true;
         for (GameFn fn : p.needs) {
