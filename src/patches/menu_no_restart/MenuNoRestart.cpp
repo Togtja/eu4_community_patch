@@ -42,7 +42,7 @@
 // the lock until a restart, and the log says which. Commands the game refuses ("only for developers", "not found")
 // count for nothing. The switches only the console or the tutorial set are put back at every reset (ResetSwitches),
 // the console's debug and display switches to their values before the first command (the console's own snapshot),
-// and the AI's strength caches are emptied.
+// the null ruler, heir and consort to what the first main menu had, and the AI's strength caches are emptied.
 //
 // tools/test/menu_roundtrip.sh checks the result: with the game's fixed random seed (-seed=N), a save continued after an
 // in-process return to the menu and run for N days must be the same as the save run for N days in a fresh process
@@ -276,7 +276,82 @@ bool OnlyConsoleLocks() {
     return gs && *reinterpret_cast<int32_t*>(gs + g_lockOffset) == 1;
 }
 
+// The ruler, heir and consort of a country that has none: three objects the game makes once per process, on first use,
+// and never resets. Effects on such a country write into them (set_heir_culture on a country without an heir sets the
+// null heir's culture, for every country without one), so a campaign after a return would start with what the last
+// one wrote (found by Hamweard: a mod's event left a culture in the null heir, and the next campaign went another way
+// than a fresh start). Each is kept as the main menu sees it before the process's first world reset (any campaign ends
+// with one before the menu shows again) and put back after every reset: religion, culture, dynasty, and no flags. The
+// objects stay where they are, as the game compares characters with them.
+struct NullCharacter {
+    const char* name = "";
+    void** global    = nullptr;
+    char* object     = nullptr; // as kept
+    void* religion   = nullptr;
+    void* culture    = nullptr;
+    void* dynasty    = nullptr;
+};
+NullCharacter g_nullCharacters[3] = {{"ruler"}, {"heir"}, {"consort"}};
+struct CharacterOffsets {
+    int32_t religion, culture, dynasty, flags;
+} g_character{};
+void (*g_clearFlags)(void* flags) = nullptr;
+bool g_resetSeen                  = false;
+constexpr int32_t kFlagsBegin = 0x10, kFlagsEnd = 0x18; // CIntegerFlags::_Flags, a CArray<short> (both builds)
+
+// NOLINTNEXTLINE(readability-non-const-parameter): the caller writes through the reference
+void*& Pointer(char* object, int32_t offset) {
+    return *reinterpret_cast<void**>(object + offset);
+}
+
+void KeepNullCharacters() {
+    for (auto& c : g_nullCharacters) {
+        auto* o = static_cast<char*>(*c.global);
+        if (c.object || !o)
+            continue;
+        c.object   = o;
+        c.religion = Pointer(o, g_character.religion);
+        c.culture  = Pointer(o, g_character.culture);
+        c.dynasty  = Pointer(o, g_character.dynasty);
+        log::Info("menu_no_restart: null {} kept", c.name);
+    }
+}
+
+void RestoreNullCharacters() {
+    for (auto& c : g_nullCharacters) {
+        auto* o = static_cast<char*>(*c.global);
+        if (!o)
+            continue;
+        if (o != c.object) {
+            log::Warn("menu_no_restart: null {} not put back: {}",
+                      c.name,
+                      c.object ? "not the object the main menu had" : "the game made it only after the first menu");
+            continue;
+        }
+        char* flags        = o + g_character.flags;
+        const auto* begin  = static_cast<const char*>(Pointer(flags, kFlagsBegin));
+        const auto* end    = static_cast<const char*>(Pointer(flags, kFlagsEnd));
+        const auto nFlags  = size_t(end - begin) / sizeof(int16_t);
+        const bool changed = Pointer(o, g_character.religion) != c.religion || Pointer(o, g_character.culture) != c.culture ||
+                             Pointer(o, g_character.dynasty) != c.dynasty || nFlags != 0;
+        if (!changed)
+            continue;
+        log::Info("menu_no_restart: null {} put back ({}{}{}{} flags cleared)",
+                  c.name,
+                  Pointer(o, g_character.religion) != c.religion ? "religion, " : "",
+                  Pointer(o, g_character.culture) != c.culture ? "culture, " : "",
+                  Pointer(o, g_character.dynasty) != c.dynasty ? "dynasty, " : "",
+                  nFlags);
+        Pointer(o, g_character.religion) = c.religion;
+        Pointer(o, g_character.culture)  = c.culture;
+        Pointer(o, g_character.dynasty)  = c.dynasty;
+        g_clearFlags(flags);
+    }
+}
+
 int AvailabilityDetour(const void* view) {
+    if (!g_resetSeen)
+        KeepNullCharacters();
     const int r = g_availability(view);
     if (r != 0 && __builtin_return_address(0) == g_buttonSite && OnlyConsoleLocks())
         return 0;
@@ -376,6 +451,8 @@ void ResetGameDetour(void* app, bool arg) {
     auto* before               = static_cast<char*>(*g_gameState);
     const int32_t reasonBefore = before ? *reinterpret_cast<int32_t*>(before + g_lockOffset) : 0;
     g_resetGame(app, arg);
+    g_resetSeen = true;
+    RestoreNullCharacters();
     ClearStrengthCaches();
     auto* gs = static_cast<char*>(*g_gameState);
     if (!gs)
@@ -850,25 +927,33 @@ bool Install(PatchContext& ctx) {
     g_clearStrengthCaches = reinterpret_cast<ClearCachesFn>(g.Get(GameFn::CStrengthFactorCacheManager_ClearCaches));
     ctx.hooks.Add(ctx.game.Get(GameFn::CEU3Idler_UpdateTI), &UpdateTIDetour, &g_updateTI, "CEU3Idler::UpdateTI");
 #endif
-    g_gameState        = g.As<void*>(GameVar::CCurrentGameState_pInstance);
-    o                  = {g.Offset(GameField::CEU4Application_Session),
-                          g.Offset(GameField::CSession_Server),
-                          g.Offset(GameField::CSession_Pending),
-                          g.Offset(GameField::CServer_vUpdate),
-                          g.Offset(GameField::CServer_vCollect),
-                          g.Offset(GameField::CServer_vAsyncCommands)};
-    g_achievements     = reinterpret_cast<AccessFn>(g.Get(GameFn::CAchievementsManager_AccessInstance));
-    g_achCompleted     = g.Offset(GameField::CAchievementsManager_Completed);
-    g_achLoaded        = g.Offset(GameField::CAchievementsManager_LastLoaded);
-    g_cloudSave        = g.Offset(GameField::CCurrentGameState_CloudSave);
-    g_achTag           = g.Offset(GameField::CAchievementsManager_ExpectedTag);
-    g_continueInfo     = g.Offset(GameField::CEU4Application_ContinueInfo);
-    g_findContinue     = reinterpret_cast<AppFn2>(g.Get(GameFn::CEU4Application_FindContinueSave));
-    g_setContinue      = reinterpret_cast<SetContinueFn>(g.Get(GameFn::CEU4Application_SetNewContinueSave));
-    g_clearHeaderInfo  = reinterpret_cast<AppFn2>(g.Get(GameFn::CSaveHeaderInfo_Clear));
-    g_continueSave     = g.As<game::GameString>(GameVar::g_ContinueSave);
-    g_blockMultiplayer = g.As<bool>(GameVar::g_bBlockMultiplayer);
-    g_lockOffset       = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
+    g_gameState                = g.As<void*>(GameVar::CCurrentGameState_pInstance);
+    g_nullCharacters[0].global = g.As<void*>(GameVar::CNullMonarch_pNullMonarch);
+    g_nullCharacters[1].global = g.As<void*>(GameVar::CNullHeir_pNullHeir);
+    g_nullCharacters[2].global = g.As<void*>(GameVar::CNullQueen_pNullQueen);
+    g_character                = {g.Offset(GameField::CMonarch_Religion),
+                                  g.Offset(GameField::CMonarch_Culture),
+                                  g.Offset(GameField::CMonarch_Dynasty),
+                                  g.Offset(GameField::CMonarch_RulerFlags)};
+    g_clearFlags               = reinterpret_cast<void (*)(void*)>(g.Get(GameFn::CIntegerFlags_Clear));
+    o                          = {g.Offset(GameField::CEU4Application_Session),
+                                  g.Offset(GameField::CSession_Server),
+                                  g.Offset(GameField::CSession_Pending),
+                                  g.Offset(GameField::CServer_vUpdate),
+                                  g.Offset(GameField::CServer_vCollect),
+                                  g.Offset(GameField::CServer_vAsyncCommands)};
+    g_achievements             = reinterpret_cast<AccessFn>(g.Get(GameFn::CAchievementsManager_AccessInstance));
+    g_achCompleted             = g.Offset(GameField::CAchievementsManager_Completed);
+    g_achLoaded                = g.Offset(GameField::CAchievementsManager_LastLoaded);
+    g_cloudSave                = g.Offset(GameField::CCurrentGameState_CloudSave);
+    g_achTag                   = g.Offset(GameField::CAchievementsManager_ExpectedTag);
+    g_continueInfo             = g.Offset(GameField::CEU4Application_ContinueInfo);
+    g_findContinue             = reinterpret_cast<AppFn2>(g.Get(GameFn::CEU4Application_FindContinueSave));
+    g_setContinue              = reinterpret_cast<SetContinueFn>(g.Get(GameFn::CEU4Application_SetNewContinueSave));
+    g_clearHeaderInfo          = reinterpret_cast<AppFn2>(g.Get(GameFn::CSaveHeaderInfo_Clear));
+    g_continueSave             = g.As<game::GameString>(GameVar::g_ContinueSave);
+    g_blockMultiplayer         = g.As<bool>(GameVar::g_bBlockMultiplayer);
+    g_lockOffset               = size_t(g.Offset(GameField::CGameState_MultiplayerLock));
     ctx.hooks.Add(g.Get(GameFn::CEU4Application_ResetGame), &ResetGameDetour, &g_resetGame, "CEU4Application::ResetGame");
     ctx.hooks.Add(g.Get(GameFn::PdxLocalizeAndReplace), &LocalizeDetour, &g_localize, "PdxLocalizeAndReplace");
     g_buttonSite = static_cast<const char*>(g.Get(GameFn::CFrontEndState_UpdateMultiplayerButton)) +

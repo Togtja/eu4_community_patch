@@ -256,3 +256,8 @@ EU4CP_WINDOWS_FIELD(CGuiObject_Gestures, 0x90)
 EU4CP_WINDOWS_FIELD(CGestureRecognizer_Fingers, 0x8)
 EU4CP_WINDOWS_FIELD(CGestureRecognizer_Observers, 0x28)
 EU4CP_WINDOWS_FIELD(CEU4Application_ResetGame_GameStateDeleteReturn, 0x31d)
+// CMonarch (eu4.pdb): _pReligion, _pCulture, _pDynasty, _RulerFlags
+EU4CP_WINDOWS_FIELD(CMonarch_Religion, 0x58)
+EU4CP_WINDOWS_FIELD(CMonarch_Culture, 0x60)
+EU4CP_WINDOWS_FIELD(CMonarch_Dynasty, 0x68)
+EU4CP_WINDOWS_FIELD(CMonarch_RulerFlags, 0xa0)

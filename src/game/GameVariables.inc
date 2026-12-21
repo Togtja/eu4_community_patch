@@ -76,3 +76,6 @@ EU4CP_GAME_VAR(CBattleResultChange_vtable, 8, "vtable for CBattleResultChange (W
 EU4CP_GAME_VAR(CMonarchChange_vtable, 8, "vtable for CMonarchChange (Windows)")
 EU4CP_GAME_VAR(CHeirChange_vtable, 8, "vtable for CHeirChange (Windows: its deleting destructor is shared)")
 EU4CP_GAME_VAR(CQueenChange_vtable, 8, "vtable for CQueenChange (Windows: its deleting destructor is shared)")
+EU4CP_GAME_VAR(CNullMonarch_pNullMonarch, 8, "CNullMonarch* CNullMonarch::_pNullMonarch (the ruler of a country without one)")
+EU4CP_GAME_VAR(CNullHeir_pNullHeir, 8, "CNullHeir* CNullHeir::_pNullHeir (the heir of a country without one)")
+EU4CP_GAME_VAR(CNullQueen_pNullQueen, 8, "CNullQueen* CNullQueen::_pNullQueen (the consort of a country without one)")

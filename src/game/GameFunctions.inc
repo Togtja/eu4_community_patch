@@ -318,3 +318,4 @@ EU4CP_GAME_FN(CustomCountryManager_Clear, "void CustomCountryManager::Clear() - 
 EU4CP_GAME_FN(
     CCurrentGameState_DeletingDestructor,
     "CCurrentGameState scalar deleting destructor (Windows: ResetGame's inlined RecreateInstance deletes the game state with it)")
+EU4CP_GAME_FN(CIntegerFlags_Clear, "void CIntegerFlags::Clear() - frees and empties a flag set's flags and dates")

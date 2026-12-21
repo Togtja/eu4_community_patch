@@ -264,3 +264,7 @@ EU4CP_GAME_FIELD(CSession_IsDummy, "bool CSession: single player's session, not 
 EU4CP_GAME_FIELD(CApplication_QuitFlags, "bool[2] CApplication: quit, then restart (CApplication::Restart sets both)")
 EU4CP_GAME_FIELD(CEU4Application_ResetGame_GameStateDeleteReturn,
                  "code offset in CEU4Application::ResetGame after its deletion of the old game state (Windows)")
+EU4CP_GAME_FIELD(CMonarch_Religion, "const CReligion* CMonarch::_pReligion")
+EU4CP_GAME_FIELD(CMonarch_Culture, "const CCulture* CMonarch::_pCulture")
+EU4CP_GAME_FIELD(CMonarch_Dynasty, "const CDynasty* CMonarch::_pDynasty")
+EU4CP_GAME_FIELD(CMonarch_RulerFlags, "CIntegerFlags CMonarch::_RulerFlags (its flags at +0x10, a CArray<short>)")

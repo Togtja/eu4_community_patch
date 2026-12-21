@@ -243,3 +243,8 @@ EU4CP_LINUX_FIELD_NONE(CEU4Application_Gui)
 EU4CP_LINUX_FIELD_NONE(CSession_IsDummy)
 EU4CP_LINUX_FIELD_NONE(CApplication_QuitFlags)
 EU4CP_LINUX_FIELD_NONE(CEU4Application_ResetGame_GameStateDeleteReturn)
+// CMonarch::CMonarch(CCountryTag) sets them (null religion, culture, dynasty); CMonarch::WriteMembers reads the flags
+EU4CP_LINUX_FIELD(CMonarch_Religion, 0x50)
+EU4CP_LINUX_FIELD(CMonarch_Culture, 0x58)
+EU4CP_LINUX_FIELD(CMonarch_Dynasty, 0x60)
+EU4CP_LINUX_FIELD(CMonarch_RulerFlags, 0x98)

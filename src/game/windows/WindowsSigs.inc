@@ -321,4 +321,9 @@ EU4CP_WINDOWS_VAR(CBattleResultChange_vtable, "8D 0D ?? ?? ?? ?? 48 89 08 48 8B 
 EU4CP_WINDOWS_VAR(CMonarchChange_vtable, "8D 05 ?? ?? ?? ?? 48 89 01 E8 EE", 2, 6)
 EU4CP_WINDOWS_VAR(CHeirChange_vtable, "8D 05 ?? ?? ?? ?? 48 89 01 E8 AE 97", 2, 6)
 EU4CP_WINDOWS_VAR(CQueenChange_vtable, "8D 05 ?? ?? ?? ?? 48 89 01 E8 BE", 2, 6)
+// --- menu_no_restart: the null ruler, heir and consort (eu4.pdb; the globals from a load, a store and a store)
+EU4CP_WINDOWS_FN(CIntegerFlags_Clear, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8D 59 10")
+EU4CP_WINDOWS_VAR(CNullMonarch_pNullMonarch, "8B 05 ?? ?? ?? ?? 48 85 C0 0F 85 8E", 2, 6)
+EU4CP_WINDOWS_VAR(CNullHeir_pNullHeir, "89 1D ?? ?? ?? ?? 41 B0", 2, 6)
+EU4CP_WINDOWS_VAR(CNullQueen_pNullQueen, "89 3D ?? ?? ?? ?? 41 B8", 2, 6)
 // clang-format on
