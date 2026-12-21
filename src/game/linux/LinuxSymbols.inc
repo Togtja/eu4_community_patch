@@ -297,3 +297,9 @@ EU4CP_LINUX_NONE(StrengthCache_ListSize)
 EU4CP_LINUX_NONE(CGameSetup_Back)
 EU4CP_LINUX_NONE(CustomCountryManager_Clear)
 EU4CP_LINUX_NONE(CApplication_pInstance) // the Linux build calls CApplication::AccessInstance
+// Windows only (fix_reset_leaks): the Linux build has RecreateInstance, and no shared deleting destructors.
+EU4CP_LINUX_NONE(CCurrentGameState_DeletingDestructor)
+EU4CP_LINUX_NONE(CBattleResultChange_vtable)
+EU4CP_LINUX_NONE(CMonarchChange_vtable)
+EU4CP_LINUX_NONE(CHeirChange_vtable)
+EU4CP_LINUX_NONE(CQueenChange_vtable)

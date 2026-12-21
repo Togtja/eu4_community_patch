@@ -315,3 +315,6 @@ EU4CP_GAME_FN(StrengthCache_ClearProvinces,
               "void std::unordered_map<const CProvince*, CFixedPoint>::clear() - its province and rebel faction maps")
 EU4CP_GAME_FN(CGameSetup_Back, "void CGameSetup::Back() - leaves the game setup screen (Windows: asks for a restart)")
 EU4CP_GAME_FN(CustomCountryManager_Clear, "void CustomCountryManager::Clear() - forgets the lobby's custom nations")
+EU4CP_GAME_FN(
+    CCurrentGameState_DeletingDestructor,
+    "CCurrentGameState scalar deleting destructor (Windows: ResetGame's inlined RecreateInstance deletes the game state with it)")

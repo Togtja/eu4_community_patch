@@ -72,3 +72,7 @@ EU4CP_GAME_VAR(StrengthCache_Mutex, 8, "the AI strength caches' mutex (a pointer
 EU4CP_GAME_VAR(StrengthCache_ListData, 8, "the AI strength caches' list: its data (an array of cache pointers)")
 EU4CP_GAME_VAR(StrengthCache_ListSize, 4, "the AI strength caches' list: its size")
 EU4CP_GAME_VAR(CApplication_pInstance, 8, "CApplication* - the application (Windows: what AccessInstance, inlined there, reads)")
+EU4CP_GAME_VAR(CBattleResultChange_vtable, 8, "vtable for CBattleResultChange (Windows: its deleting destructor is shared)")
+EU4CP_GAME_VAR(CMonarchChange_vtable, 8, "vtable for CMonarchChange (Windows)")
+EU4CP_GAME_VAR(CHeirChange_vtable, 8, "vtable for CHeirChange (Windows: its deleting destructor is shared)")
+EU4CP_GAME_VAR(CQueenChange_vtable, 8, "vtable for CQueenChange (Windows: its deleting destructor is shared)")

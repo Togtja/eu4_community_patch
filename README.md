@@ -5,8 +5,8 @@ bugs. No game files are changed, so the checksum, ironman and achievements are u
 when every player runs the patch with the same settings (in progress, see [PLAN.md](PLAN.md)).
 
 Status: **early development**. Native Linux works; the Windows build (`version.dll`, cross-built with MinGW-w64)
-loads in the GOG Windows game and runs the speed patches, `save_numbers`, `menu_intro`, `settings_menu`,
-`fix_support_independence_crash` and `fix_subject_modifier_leak` so far.
+runs every patch that is on by default in the GOG Windows game (`borderless_fullscreen` is Linux only), and
+`menu_no_restart`; the gameplay patches are not ported yet.
 
 Each patch lives in `src/patches/<name>/` with a short README on how it works.
 

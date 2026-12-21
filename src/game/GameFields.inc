@@ -262,3 +262,5 @@ EU4CP_GAME_FIELD(CGui_vOnKillAll, "CGui vtable offset: OnKillAll() (the end of C
 EU4CP_GAME_FIELD(CGuiObject_vKillObject, "CGuiObject vtable offset: KillObject() (CGui::KillAll calls it on each object)")
 EU4CP_GAME_FIELD(CSession_IsDummy, "bool CSession: single player's session, not a multiplayer one")
 EU4CP_GAME_FIELD(CApplication_QuitFlags, "bool[2] CApplication: quit, then restart (CApplication::Restart sets both)")
+EU4CP_GAME_FIELD(CEU4Application_ResetGame_GameStateDeleteReturn,
+                 "code offset in CEU4Application::ResetGame after its deletion of the old game state (Windows)")

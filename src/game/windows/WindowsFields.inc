@@ -217,3 +217,42 @@ EU4CP_WINDOWS_FIELD(UpdateMultiplayerButton_AvailabilityReturn, 0x50)
 // its Restart inlined).
 EU4CP_WINDOWS_FIELD(CSession_IsDummy, 0x55)
 EU4CP_WINDOWS_FIELD(CApplication_QuitFlags, 0x83)
+
+// --- fix_reset_leaks (eu4.pdb layouts): CCountry::_HasIdeaGroup, _Estates (CEstate 0xa8 bytes, its temporary influence
+// and loyalty modifiers at +0x58 and +0x70); the history entries' _pBattleResult and _pNew (+0x40); CLeader::_pUnit and
+// its _CountryTag's valid flag (+0x70 + 7); CRebelFaction's _Units, _RebelLeaders, _PossibleRevoltProvinces,
+// _OccupiedProvinces, _bInDelete; CReferenceObject::_ID (CID: type first, at +0x10; Destroy writes 0xFFFE there) and
+// _bIsCreated; CAIKing::_ArmyAgents, _KillList; CAIAgent::_pOwner, _AgentList; CTextureHandler::_TextureAlphas (a
+// CPdxArray of 32-byte vector<bool>: data +0x50, size +0x5c); UpdateCenterOfTradeGlobalModifier is 0x200 bytes (one
+// AddTemporaryModifier call); CInstantTextBox::_pPanGesture, its CGestureObserver base;
+// CGuiObject::_GestureRecognizers; CGestureRecognizer's _TrackedFingers and _Observers. ResetGame deletes the old game
+// state at +0x302, its return at +0x31d.
+EU4CP_WINDOWS_FIELD(CCountry_IdeaGroupTable, 0x10a0)
+EU4CP_WINDOWS_FIELD(CBattleResultChange_Battle, 0x40)
+EU4CP_WINDOWS_FIELD(CMonarchChange_Character, 0x40)
+EU4CP_WINDOWS_FIELD(CCountry_Estates, 0x21b0)
+EU4CP_WINDOWS_FIELD(CEstate_Size, 0xa8)
+EU4CP_WINDOWS_FIELD(CEstate_TemporaryValues1, 0x58)
+EU4CP_WINDOWS_FIELD(CEstate_TemporaryValues2, 0x70)
+EU4CP_WINDOWS_FIELD(CLeader_Unit, 0x58)
+EU4CP_WINDOWS_FIELD(CLeader_TagValid, 0x77)
+EU4CP_WINDOWS_FIELD(CRebelFaction_Units, 0xe8)
+EU4CP_WINDOWS_FIELD(CRebelFaction_Leaders, 0x150)
+EU4CP_WINDOWS_FIELD(CRebelFaction_RevoltProvinces, 0x168)
+EU4CP_WINDOWS_FIELD(CRebelFaction_Occupied, 0x118)
+EU4CP_WINDOWS_FIELD(CRebelFaction_InDelete, 0x188)
+EU4CP_WINDOWS_FIELD(CReferenceObject_IdType, 0x10)
+EU4CP_WINDOWS_FIELD(CReferenceObject_Registered, 0x18)
+EU4CP_WINDOWS_FIELD(CAIKing_ArmyAgents, 0xc50)
+EU4CP_WINDOWS_FIELD(CAIKing_KillList, 0xac8)
+EU4CP_WINDOWS_FIELD(CAIAgent_Owner, 0x38)
+EU4CP_WINDOWS_FIELD(CAIAgent_Children, 0x40)
+EU4CP_WINDOWS_FIELD(CTextureHandler_MaskData, 0x50)
+EU4CP_WINDOWS_FIELD(CTextureHandler_MaskCount, 0x5c)
+EU4CP_WINDOWS_FIELD(UpdateCenterOfTradeGlobalModifier_Size, 0x200)
+EU4CP_WINDOWS_FIELD(CInstantTextBox_PanGesture, 0x210)
+EU4CP_WINDOWS_FIELD(CInstantTextBox_GestureObserver, 0xc8)
+EU4CP_WINDOWS_FIELD(CGuiObject_Gestures, 0x90)
+EU4CP_WINDOWS_FIELD(CGestureRecognizer_Fingers, 0x8)
+EU4CP_WINDOWS_FIELD(CGestureRecognizer_Observers, 0x28)
+EU4CP_WINDOWS_FIELD(CEU4Application_ResetGame_GameStateDeleteReturn, 0x31d)

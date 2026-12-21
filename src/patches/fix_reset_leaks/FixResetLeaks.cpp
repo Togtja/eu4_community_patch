@@ -92,6 +92,14 @@
 // observer is deleted the way ~CGuiObject deletes listed ones (its deleting destructor). Anything else is left as the
 // game leaves it. Same idea as Hamweard's.
 //
+// Windows (MSVC): deleting destructors are slot 0 with a flags argument (1: free), and the linker merges identical
+// ones, so the war history entries' (24 classes) and the country history entries' (14, the heir's and the consort's
+// among them) are shared: there the detours first check the entry's own vtable. Objects point at the vftable itself.
+// CCurrentGameState::RecreateInstance and CEU3GraphicalMap::ReSetupPorts are inlined into CEU4Application::ResetGame:
+// the reset's window is the old game state's deletion there (its return address), and the old trade node definitions
+// are deleted at the next initialisation instead (they live one reset longer). What the game allocated is freed on its
+// heap (game::Deallocate; MSVC's vectors with their large-block alignment).
+//
 // Memory only: the game computes exactly what it did.
 
 #include <atomic>
@@ -103,17 +111,68 @@
 #include <vector>
 
 #include "core/Log.h"
+#include "game/GameTypes.h"
 #include "patches/Patches.h"
 
 namespace eu4cp::fix_reset_leaks {
 namespace {
+
+// A deleting destructor, as each ABI calls it: Itanium slot 1 (this); MSVC slot 0, the scalar deleting destructor
+// (this, flags 1).
+#ifdef _WIN32
+using DeletingFn                 = void* (*)(void* object, unsigned flags);
+constexpr size_t kVtablePoint    = 0;    // objects point at the vftable
+constexpr size_t kIsValidSlot    = 0x40; // CTradeNodeDefinition::IsValid
+constexpr size_t kMaskBytes      = 32;   // std::vector<bool>: a std::vector<unsigned> (first, last, end), its size
+constexpr size_t kMaskStorageEnd = 0x10;
+void CallDelete(DeletingFn fn, void* object) {
+    fn(object, 1);
+}
+void DeleteObject(void* object) {
+    (*static_cast<DeletingFn* const*>(object))[0](object, 1);
+}
+#else
+using DeletingFn                 = void (*)(void* object);
+constexpr size_t kVtablePoint    = 0x10; // past the offset to top and the type info
+constexpr size_t kIsValidSlot    = 0x48;
+constexpr size_t kMaskBytes      = 40; // std::vector<bool>: start {word*, offset}, finish {word*, offset}, end of storage
+constexpr size_t kMaskStorageEnd = 0x20;
+void CallDelete(DeletingFn fn, void* object) {
+    fn(object);
+}
+void DeleteObject(void* object) {
+    (*static_cast<DeletingFn* const*>(object))[1](object);
+}
+#endif
+
+// Frees a vector's storage the game allocated: [first, end of storage).
+void FreeStorage(void* first, void* endOfStorage) {
+    if (!first)
+        return;
+#ifdef _WIN32
+    size_t bytes = size_t(static_cast<char*>(endOfStorage) - static_cast<char*>(first));
+    void* block  = first;
+    if (bytes >= 0x1000) { // MSVC's _Allocate_manually_vector_aligned: the block's start just before the data
+        block = static_cast<void**>(first)[-1];
+        bytes += 0x27;
+    }
+    game::Deallocate(block, bytes);
+#else
+    (void)endOfStorage;
+    game::Deallocate(first, 0);
+#endif
+}
+
+const void* VtablePoint(const void* symbol) {
+    return symbol ? static_cast<const char*>(symbol) + kVtablePoint : nullptr;
+}
 
 using DestructorFn               = void (*)(void* object);
 DestructorFn g_countryDestructor = nullptr;
 int32_t g_ideaTableOffset        = 0;
 std::atomic<uint64_t> g_ideaTables{0};
 int32_t g_estatesOffset = 0, g_estateSize = 0, g_estateValueLists[2] = {};
-DestructorFn g_estateValueDelete = nullptr;
+DeletingFn g_estateValueDelete = nullptr;
 std::atomic<uint64_t> g_estateValues{0};
 
 void DeleteEstateValues(const char* country) {
@@ -126,7 +185,7 @@ void DeleteEstateValues(const char* country) {
             void**& last  = *reinterpret_cast<void***>(estate + list + 8);
             for (void** p = first; p && p != last; ++p)
                 if (*p) {
-                    g_estateValueDelete(*p);
+                    CallDelete(g_estateValueDelete, *p);
                     ++n;
                 }
             last = first;
@@ -155,7 +214,7 @@ struct ResetWindow {
 };
 
 // AI army agents.
-DestructorFn g_kingDelete  = nullptr;
+DeletingFn g_kingDelete    = nullptr;
 const void* g_aiArmyVtable = nullptr;
 int32_t g_kingArmyAgents = 0, g_kingKillList = 0, g_agentOwner = 0, g_agentChildren = 0;
 bool g_inRecreate      = false;
@@ -167,9 +226,23 @@ void ForEachInList(const char* list, F&& f) { // CList: head at +0; a node's ele
         f(*reinterpret_cast<void**>(node));
 }
 
+void DeleteKing(void* kingObject);
+#ifdef _WIN32
+void* KingDeleteDetour(void* kingObject, unsigned flags) {
+    if (!g_inRecreate || !(flags & 1))
+        return g_kingDelete(kingObject, flags);
+    DeleteKing(kingObject);
+    return kingObject;
+}
+#else
 void KingDeleteDetour(void* kingObject) {
     if (!g_inRecreate)
         return g_kingDelete(kingObject);
+    DeleteKing(kingObject);
+}
+#endif
+
+void DeleteKing(void* kingObject) {
     auto* king = static_cast<char*>(kingObject);
     std::unordered_set<void*> children, seen;
     ForEachInList(king + g_agentChildren, [&](void* a) { children.insert(a); });
@@ -186,10 +259,9 @@ void KingDeleteDetour(void* kingObject) {
     };
     ForEachInList(king + g_kingArmyAgents, take);
     ForEachInList(king + g_kingKillList, take);
-    g_kingDelete(kingObject);
-    using DeleteFn = void (*)(void*);
+    CallDelete(g_kingDelete, kingObject);
     for (void* agent : agents)
-        (*static_cast<DeleteFn* const*>(agent))[1](agent);
+        DeleteObject(agent);
     g_agentsFreed += agents.size();
 }
 
@@ -204,12 +276,12 @@ void UnloadTextureDetour(void* handler, int slot, void* iterator) {
     auto* h = static_cast<char*>(handler);
     if (slot < 0 || slot >= *reinterpret_cast<int32_t*>(h + g_maskSize))
         return;
-    char* mask   = *reinterpret_cast<char**>(h + g_maskData) + static_cast<size_t>(slot) * 40;
-    void*& words = *reinterpret_cast<void**>(mask); // std::vector<bool>: start {word*, offset}, finish {...}, end
+    char* mask   = *reinterpret_cast<char**>(h + g_maskData) + static_cast<size_t>(slot) * kMaskBytes;
+    void*& words = *reinterpret_cast<void**>(mask);
     if (!words)
         return;
-    ::operator delete(words);
-    std::memset(mask, 0, 40);
+    FreeStorage(words, *reinterpret_cast<void**>(mask + kMaskStorageEnd));
+    std::memset(mask, 0, kMaskBytes);
     g_masksFreed.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -226,14 +298,13 @@ uint64_t g_tradeNodesFreed = 0;
 
 void DeleteOldTradeNodes() {
     using IsValidFn = bool (*)(void*);
-    using DeleteFn  = void (*)(void*);
     for (void* definition : g_oldTradeNodes) {
         if (!definition)
             continue;
         auto* vtable = *static_cast<void* const* const*>(definition);
-        if (!reinterpret_cast<IsValidFn>(vtable[0x48 / 8])(definition))
+        if (!reinterpret_cast<IsValidFn>(vtable[kIsValidSlot / 8])(definition))
             continue;
-        reinterpret_cast<DeleteFn>(vtable[1])(definition);
+        DeleteObject(definition);
         ++g_tradeNodesFreed;
     }
     g_oldTradeNodes.clear();
@@ -263,7 +334,7 @@ void ReSetupPortsDetour(void* map) {
 using AddTemporaryModifierFn =
     void* (*)(void* country, const void* modifier, int days, bool b1, bool b2, const void* disaster, bool b3, bool b4);
 AddTemporaryModifierFn g_addTemporaryModifier = nullptr;
-DestructorFn g_graphicalModifierDelete        = nullptr;
+DeletingFn g_graphicalModifierDelete          = nullptr;
 uintptr_t g_cotBegin = 0, g_cotEnd = 0; // UpdateCenterOfTradeGlobalModifier
 std::mutex g_cotMutex;
 std::vector<std::pair<void*, uint32_t>> g_cotModifiers; // modifier, world
@@ -294,7 +365,7 @@ void DeleteOldCotModifiers() {
             keep.emplace_back(modifier, world);
             continue;
         }
-        g_graphicalModifierDelete(modifier);
+        CallDelete(g_graphicalModifierDelete, modifier);
         ++g_cotFreed;
     }
     g_cotModifiers.swap(keep);
@@ -326,8 +397,7 @@ void TextBoxDestructorDetour(void* box) {
         const bool onlyBox  = observersEnd - observers == 1 && observers[0] == static_cast<char*>(box) + g_boxObserver;
         if (!listed && !tracking && onlyBox) {
             At<void*>(box, g_boxGesture) = nullptr;
-            using DeleteFn               = void (*)(void*);
-            reinterpret_cast<DeleteFn>((*static_cast<void* const* const*>(gesture))[1])(gesture);
+            DeleteObject(gesture);
             g_gesturesFreed.fetch_add(1, std::memory_order_relaxed);
         }
         else if (!listed) {
@@ -343,12 +413,13 @@ void DeleteOldFactions();
 
 void NoteOldFactions();
 
-void RecreateGameStateDetour() {
+template<class F>
+void InRecreateWindow(F&& recreate) {
     NoteOldFactions();
     {
         ResetWindow window;
         g_inRecreate = true;
-        g_recreateGameState();
+        recreate();
         g_inRecreate = false;
     }
     {
@@ -357,6 +428,23 @@ void RecreateGameStateDetour() {
     }
     g_gameStateGone = true;
 }
+
+void RecreateGameStateDetour() {
+    InRecreateWindow([] { g_recreateGameState(); });
+}
+
+#ifdef _WIN32
+// ResetGame's inlined RecreateInstance: delete the old game state (here), then CreateInstance.
+DeletingFn g_gameStateDelete      = nullptr;
+const void* g_gameStateDeleteSite = nullptr;
+void* GameStateDeleteDetour(void* gameState, unsigned flags) {
+    if (__builtin_return_address(0) != g_gameStateDeleteSite)
+        return g_gameStateDelete(gameState, flags);
+    void* result = nullptr;
+    InRecreateWindow([&] { result = g_gameStateDelete(gameState, flags); });
+    return result;
+}
+#endif
 
 void DestroyHistoryDetour(void* database) {
     {
@@ -373,7 +461,9 @@ void DestroyHistoryDetour(void* database) {
 }
 
 // Characters of ruler, heir and consort entries.
-DestructorFn g_monarchChangeDelete = nullptr, g_heirChangeDelete = nullptr, g_queenChangeDelete = nullptr;
+DeletingFn g_monarchChangeDelete = nullptr, g_heirChangeDelete = nullptr, g_queenChangeDelete = nullptr;
+// Windows: the entries' own vtables (their deleting destructors are shared with other history entries).
+const void* g_entryVtables[3]     = {};      // monarch, heir, queen change
 DestructorFn g_monarchDestructor  = nullptr; // CMonarch::~CMonarch (base object): every character type ends here
 int32_t g_characterOffset         = 0;
 const void* g_characterVtables[4] = {};
@@ -383,6 +473,11 @@ uint64_t g_charactersFreed = 0;
 void NoteCharacter(void* entry) {
     if (g_resetDepth == 0)
         return;
+    if (g_entryVtables[0]) { // only ruler, heir and consort entries hold a character there
+        const void* vtable = *static_cast<const void* const*>(entry);
+        if (vtable != g_entryVtables[0] && vtable != g_entryVtables[1] && vtable != g_entryVtables[2])
+            return;
+    }
     void* character = *reinterpret_cast<void**>(static_cast<char*>(entry) + g_characterOffset);
     if (!character)
         return;
@@ -394,6 +489,20 @@ void NoteCharacter(void* entry) {
         }
 }
 
+#ifdef _WIN32
+void* MonarchChangeDeleteDetour(void* entry, unsigned flags) {
+    NoteCharacter(entry);
+    return g_monarchChangeDelete(entry, flags);
+}
+void* HeirChangeDeleteDetour(void* entry, unsigned flags) { // also the consort's (one function here)
+    NoteCharacter(entry);
+    return g_heirChangeDelete(entry, flags);
+}
+void* QueenChangeDeleteDetour(void* entry, unsigned flags) {
+    NoteCharacter(entry);
+    return g_queenChangeDelete(entry, flags);
+}
+#else
 void MonarchChangeDeleteDetour(void* entry) {
     NoteCharacter(entry);
     g_monarchChangeDelete(entry);
@@ -406,6 +515,7 @@ void QueenChangeDeleteDetour(void* entry) {
     NoteCharacter(entry);
     g_queenChangeDelete(entry);
 }
+#endif
 
 void MonarchDestructorDetour(void* character) {
     if (!g_characters.empty())
@@ -427,8 +537,7 @@ std::vector<void*> AllOfType(unsigned type) {
     } array;
     g_getAllOfType(type, &array);
     std::vector<void*> objects(array.begin, array.end);
-    if (array.begin)
-        ::operator delete(array.begin);
+    FreeStorage(array.begin, array.capacity);
     return objects;
 }
 
@@ -466,7 +575,7 @@ void DeleteOldFactions() {
             char* node = *reinterpret_cast<char**>(faction + list);
             while (node) {
                 char* next = *reinterpret_cast<char**>(node + 0x10);
-                ::operator delete(node);
+                game::Deallocate(node, 0x18); // a CList node: element, previous, next
                 node = next;
             }
             std::memset(faction + list, 0, 0x14);
@@ -474,8 +583,7 @@ void DeleteOldFactions() {
         std::memcpy(faction + g_factionOccupied + 8, faction + g_factionOccupied, 8);
         faction[g_factionInDelete] = 1;
         faction[g_idRegistered]    = 0;
-        using DeleteFn             = void (*)(void*);
-        (*reinterpret_cast<DeleteFn* const*>(faction))[1](faction);
+        DeleteObject(faction);
         ++g_factionsFreed;
     }
     g_factions.clear();
@@ -489,8 +597,7 @@ void DeleteOldLeaders() {
         }
         *reinterpret_cast<void**>(static_cast<char*>(leader) + g_leaderUnit)       = nullptr;
         *reinterpret_cast<uint8_t*>(static_cast<char*>(leader) + g_leaderTagValid) = 0;
-        using DeleteFn                                                             = void (*)(void*);
-        (*static_cast<DeleteFn* const*>(leader))[1](leader);
+        DeleteObject(leader);
         ++g_leadersFreed;
     }
 }
@@ -500,29 +607,42 @@ void DeleteNotedCharacters() {
     for (void* character : left) {
         if (!g_characters.contains(character))
             continue; // a destructor of an earlier one took it
-        using DeleteFn = void (*)(void*);
-        (*static_cast<DeleteFn* const*>(character))[1](character); // deleting destructor
+        DeleteObject(character);
         ++g_charactersFreed;
     }
     g_characters.clear();
 }
 
-DestructorFn g_battleChangeDelete = nullptr; // CBattleResultChange's deleting destructor
-DestructorFn g_battleDelete       = nullptr; // CBattleResult's deleting destructor
-int32_t g_battleOffset            = 0;
-uint64_t g_battles                = 0;
+DeletingFn g_battleChangeDelete  = nullptr; // CBattleResultChange's deleting destructor
+DeletingFn g_battleDelete        = nullptr; // CBattleResult's deleting destructor
+const void* g_battleChangeVtable = nullptr; // Windows: the entry's own (its deleting destructor is shared)
+int32_t g_battleOffset           = 0;
+uint64_t g_battles               = 0;
 
-void BattleChangeDeleteDetour(void* entry) {
-    if (g_resetDepth > 0) {
-        auto*& battle = *reinterpret_cast<void**>(static_cast<char*>(entry) + g_battleOffset);
-        if (battle && g_freedInWindow.insert(battle).second) {
-            g_battleDelete(battle);
-            ++g_battles;
-        }
-        battle = nullptr;
+void DeleteBattleOf(void* entry) {
+    if (g_resetDepth == 0)
+        return;
+    if (g_battleChangeVtable && *static_cast<const void* const*>(entry) != g_battleChangeVtable)
+        return;
+    auto*& battle = *reinterpret_cast<void**>(static_cast<char*>(entry) + g_battleOffset);
+    if (battle && g_freedInWindow.insert(battle).second) {
+        CallDelete(g_battleDelete, battle);
+        ++g_battles;
     }
+    battle = nullptr;
+}
+
+#ifdef _WIN32
+void* BattleChangeDeleteDetour(void* entry, unsigned flags) {
+    DeleteBattleOf(entry);
+    return g_battleChangeDelete(entry, flags);
+}
+#else
+void BattleChangeDeleteDetour(void* entry) {
+    DeleteBattleOf(entry);
     g_battleChangeDelete(entry);
 }
+#endif
 
 using CountryFn          = void (*)(void* country);
 CountryFn g_countryClear = nullptr;
@@ -536,7 +656,7 @@ void CountryDestructorDetour(void* country) {
     DeleteEstateValues(static_cast<char*>(country));
     auto*& table = *reinterpret_cast<bool**>(static_cast<char*>(country) + g_ideaTableOffset);
     if (table) {
-        delete[] table;
+        game::Deallocate(table, 0); // new bool[] (no cookie): the game's operator delete[]
         table = nullptr;
         g_ideaTables.fetch_add(1, std::memory_order_relaxed);
     }
@@ -546,31 +666,46 @@ void CountryDestructorDetour(void* country) {
 } // namespace
 
 bool Install(PatchContext& ctx) {
-    const auto& g         = ctx.game;
+    const auto& g = ctx.game;
+    if (!game::BindHeap(g))
+        return false;
     g_ideaTableOffset     = g.Offset(GameField::CCountry_IdeaGroupTable);
     g_estatesOffset       = g.Offset(GameField::CCountry_Estates);
     g_estateSize          = g.Offset(GameField::CEstate_Size);
     g_estateValueLists[0] = g.Offset(GameField::CEstate_TemporaryValues1);
     g_estateValueLists[1] = g.Offset(GameField::CEstate_TemporaryValues2);
-    g_estateValueDelete   = reinterpret_cast<DestructorFn>(g.Get(GameFn::CEstateValue_DeletingDestructor));
+    g_estateValueDelete   = reinterpret_cast<DeletingFn>(g.Get(GameFn::CEstateValue_DeletingDestructor));
     ctx.hooks.Add(g.Get(GameFn::CCountry_Clear), &CountryClearDetour, &g_countryClear, "CCountry::Clear");
     ctx.hooks.Add(g.Get(GameFn::CCountry_Destructor), &CountryDestructorDetour, &g_countryDestructor, "CCountry::~CCountry");
     g_battleOffset = g.Offset(GameField::CBattleResultChange_Battle);
-    g_battleDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CBattleResult_DeletingDestructor));
+    g_battleDelete = reinterpret_cast<DeletingFn>(g.Get(GameFn::CBattleResult_DeletingDestructor));
+#ifdef _WIN32
+    g_battleChangeVtable  = VtablePoint(g.Get(GameVar::CBattleResultChange_vtable));
+    g_entryVtables[0]     = VtablePoint(g.Get(GameVar::CMonarchChange_vtable));
+    g_entryVtables[1]     = VtablePoint(g.Get(GameVar::CHeirChange_vtable));
+    g_entryVtables[2]     = VtablePoint(g.Get(GameVar::CQueenChange_vtable));
+    g_gameStateDeleteSite = static_cast<const char*>(g.Get(GameFn::CEU4Application_ResetGame)) +
+                            g.Offset(GameField::CEU4Application_ResetGame_GameStateDeleteReturn);
+    ctx.hooks.Add(g.Get(GameFn::CCurrentGameState_DeletingDestructor),
+                  &GameStateDeleteDetour,
+                  &g_gameStateDelete,
+                  "CCurrentGameState::`scalar deleting dtor'");
+#else
     ctx.hooks.Add(g.Get(GameFn::CCurrentGameState_RecreateInstance),
                   &RecreateGameStateDetour,
                   &g_recreateGameState,
                   "CCurrentGameState::RecreateInstance");
+#endif
     ctx.hooks.Add(g.Get(GameFn::CHistoryDataBase_DestroyDatabase),
                   &DestroyHistoryDetour,
                   &g_destroyHistory,
                   "CHistoryDataBase::DestroyDatabase");
     g_characterOffset = g.Offset(GameField::CMonarchChange_Character);
-    g_leaderVtable    = static_cast<const char*>(g.Get(GameVar::CLeader_vtable)) + 0x10;
+    g_leaderVtable    = VtablePoint(g.Get(GameVar::CLeader_vtable));
     g_leaderUnit      = g.Offset(GameField::CLeader_Unit);
     g_leaderTagValid  = g.Offset(GameField::CLeader_TagValid);
     g_getAllOfType    = reinterpret_cast<GetAllOfTypeFn>(g.Get(GameFn::CReferenceObject_GetAllOfType));
-    g_factionVtable   = static_cast<const char*>(g.Get(GameVar::CRebelFaction_vtable)) + 0x10;
+    g_factionVtable   = VtablePoint(g.Get(GameVar::CRebelFaction_vtable));
     g_factionLists[0] = g.Offset(GameField::CRebelFaction_Units);
     g_factionLists[1] = g.Offset(GameField::CRebelFaction_Leaders);
     g_factionLists[2] = g.Offset(GameField::CRebelFaction_RevoltProvinces);
@@ -578,7 +713,7 @@ bool Install(PatchContext& ctx) {
     g_factionInDelete = g.Offset(GameField::CRebelFaction_InDelete);
     g_idType          = g.Offset(GameField::CReferenceObject_IdType);
     g_idRegistered    = g.Offset(GameField::CReferenceObject_Registered);
-    g_aiArmyVtable    = static_cast<const char*>(g.Get(GameVar::CAIArmy_vtable)) + 0x10;
+    g_aiArmyVtable    = VtablePoint(g.Get(GameVar::CAIArmy_vtable));
     g_kingArmyAgents  = g.Offset(GameField::CAIKing_ArmyAgents);
     g_kingKillList    = g.Offset(GameField::CAIKing_KillList);
     g_agentOwner      = g.Offset(GameField::CAIAgent_Owner);
@@ -598,13 +733,14 @@ bool Install(PatchContext& ctx) {
                   &LoadAfterResetDetour,
                   &g_loadAfterReset,
                   "CEU4Application::LoadDatabasesAfterReset");
-    ctx.hooks.Add(g.Get(GameFn::CEU3GraphicalMap_ReSetupPorts),
-                  &ReSetupPortsDetour,
-                  &g_reSetupPorts,
-                  "CEU3GraphicalMap::ReSetupPorts");
+    if (g.Has(GameFn::CEU3GraphicalMap_ReSetupPorts)) // inlined on Windows: there the next initialisation deletes them
+        ctx.hooks.Add(g.Get(GameFn::CEU3GraphicalMap_ReSetupPorts),
+                      &ReSetupPortsDetour,
+                      &g_reSetupPorts,
+                      "CEU3GraphicalMap::ReSetupPorts");
     g_cotBegin                = reinterpret_cast<uintptr_t>(g.Get(GameFn::UpdateCenterOfTradeGlobalModifier));
     g_cotEnd                  = g_cotBegin + static_cast<uintptr_t>(g.Offset(GameField::UpdateCenterOfTradeGlobalModifier_Size));
-    g_graphicalModifierDelete = reinterpret_cast<DestructorFn>(g.Get(GameFn::CGraphicalModifier_DeletingDestructor));
+    g_graphicalModifierDelete = reinterpret_cast<DeletingFn>(g.Get(GameFn::CGraphicalModifier_DeletingDestructor));
     ctx.hooks.Add(g.Get(GameFn::CCountry_AddTemporaryModifier),
                   &AddTemporaryModifierDetour,
                   &g_addTemporaryModifier,
@@ -623,10 +759,10 @@ bool Install(PatchContext& ctx) {
                   &FactionDestructorDetour,
                   &g_factionDestructor,
                   "CRebelFaction::~CRebelFaction");
-    g_characterVtables[0] = static_cast<const char*>(g.Get(GameVar::CMonarch_vtable)) + 0x10;
-    g_characterVtables[1] = static_cast<const char*>(g.Get(GameVar::CHeir_vtable)) + 0x10;
-    g_characterVtables[2] = static_cast<const char*>(g.Get(GameVar::CForeignHeir_vtable)) + 0x10;
-    g_characterVtables[3] = static_cast<const char*>(g.Get(GameVar::CQueen_vtable)) + 0x10;
+    g_characterVtables[0] = VtablePoint(g.Get(GameVar::CMonarch_vtable));
+    g_characterVtables[1] = VtablePoint(g.Get(GameVar::CHeir_vtable));
+    g_characterVtables[2] = VtablePoint(g.Get(GameVar::CForeignHeir_vtable));
+    g_characterVtables[3] = VtablePoint(g.Get(GameVar::CQueen_vtable));
     ctx.hooks.Add(g.Get(GameFn::CMonarchChange_DeletingDestructor),
                   &MonarchChangeDeleteDetour,
                   &g_monarchChangeDelete,
@@ -635,10 +771,11 @@ bool Install(PatchContext& ctx) {
                   &HeirChangeDeleteDetour,
                   &g_heirChangeDelete,
                   "CHeirChange::~CHeirChange");
-    ctx.hooks.Add(g.Get(GameFn::CQueenChange_DeletingDestructor),
-                  &QueenChangeDeleteDetour,
-                  &g_queenChangeDelete,
-                  "CQueenChange::~CQueenChange");
+    if (g.Get(GameFn::CQueenChange_DeletingDestructor) != g.Get(GameFn::CHeirChange_DeletingDestructor)) // one on Windows
+        ctx.hooks.Add(g.Get(GameFn::CQueenChange_DeletingDestructor),
+                      &QueenChangeDeleteDetour,
+                      &g_queenChangeDelete,
+                      "CQueenChange::~CQueenChange");
     ctx.hooks.Add(g.Get(GameFn::CMonarch_Destructor), &MonarchDestructorDetour, &g_monarchDestructor, "CMonarch::~CMonarch");
     ctx.hooks.Add(g.Get(GameFn::CBattleResultChange_DeletingDestructor),
                   &BattleChangeDeleteDetour,

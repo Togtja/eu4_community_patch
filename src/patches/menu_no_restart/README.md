@@ -11,4 +11,7 @@ changes behind lock multiplayer until a restart; the Multiplayer button says why
 command is handled.
 
 - Results: a continued game matches a fresh start (`tools/test/menu_roundtrip.sh`). Default off.
+- Windows: that build has no in-process path (compiled out), so the patch hooks `CApplication::Restart` at the exit and
+  runs the Linux path's steps itself (inlined ones written out), and `CGameSetup::Back` takes its restart flags back.
+  Multiplayer keeps the restart.
 - Findings from Hamweard and EU4 Menu Patch.
