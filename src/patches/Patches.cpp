@@ -116,13 +116,21 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
 constexpr GameFn kUpdateNoticeNeeds[] = {
     GameFn::CFrontEnd_Idle,
     GameFn::NDialog_ShowConfirm,
+    GameFn::CApplication_Restart,
+#ifndef _WIN32
+    GameFn::CApplication_AccessInstance,
+#endif
     GameFn::PdxLocalizeAndReplace,
 #ifdef _WIN32 // the game's strings are freed on the game's heap
     GameFn::Game_OperatorNewArray,
     GameFn::Game_OperatorDeleteSized,
 #endif
 };
-constexpr GameVar kUpdateNoticeVars[] = {GameVar::g_bContinue};
+constexpr GameVar kUpdateNoticeVars[] = {
+#ifdef _WIN32 // AccessInstance is inlined there
+    GameVar::CApplication_pInstance,
+#endif
+    GameVar::g_bContinue};
 constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::VFSInit,
     GameFn::PHYSFS_mount,
@@ -735,7 +743,8 @@ const PatchDef kPatches[] = {
         .key         = "update_notice",
         .topic       = "interface",
         .description = "Says in the main menu, once per version, that a newer version of the patch is out. It is known from "
-                       "the Community Patch mod, if that is enabled; the patch itself never goes online",
+                       "the Community Patch mod, if that is enabled, which can also bring the update; the patch itself never "
+                       "goes online",
         .cls         = PatchClass::Local,
         .defaultOn   = true,
         .needs       = kUpdateNoticeNeeds,

@@ -1,6 +1,7 @@
 #include "core/Runtime.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -9,12 +10,15 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/Hook.h"
 #include "core/Log.h"
+#include "core/Update.h"
 #include "core/Version.h"
 #include "game/GameBinding.h"
 #include "patches/Patches.h"
@@ -345,6 +349,9 @@ void Start() {
         if (!logOpen)
             log::Warn("eu4cp: cannot write {}; logging to stderr", (dir / "eu4cp.log").string());
         log::Info("eu4cp: library {}, data folder {}", platform::ModuleDirectory().string(), dir.string());
+        // After "restart now" the game that was updated is still closing, with the old library open on Windows.
+        for (int tries = 0; !update::RemoveOld(platform::ModuleDirectory()) && tries < 20; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         Config config;
         DeclareSettings(config);
@@ -366,6 +373,8 @@ void Start() {
         if (companion::Older(EU4CP_VERSION, mod.newest)) {
             log::Warn("eu4cp: this is version {}, and {} is out", EU4CP_VERSION, mod.newest);
             companion::SetNewerVersion(mod.newest);
+            if (auto package = update::Find(mod.folder, platform::Name(), mod.newest); package && update::Trusted(*package))
+                update::SetAvailable(std::move(package));
         }
 
         const auto exe         = platform::GameExecutable();

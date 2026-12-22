@@ -158,7 +158,7 @@ install_windows() { # game folder, Steam library
 remove_windows() {
   local file reg="$2/steamapps/compatdata/$APP/pfx/user.reg"
   if [ -f "$1/version.dll" ] && ! ours "$1/version.dll"; then return; fi
-  for file in "${WINDOWS_FILES[@]}"; do rm -rf "${1:?}/$file"; done
+  for file in "${WINDOWS_FILES[@]}" version.dll.eu4cp-old; do rm -rf "${1:?}/$file"; done # the last: replaced by an update
   if [ -n "$2" ] && [ -f "$reg" ]; then proton_override "$reg" off; fi
 }
 

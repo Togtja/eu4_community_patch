@@ -55,6 +55,7 @@ set(EU4CP_SHARED_SOURCES
   src/core/Runtime.cpp
   src/core/Session.cpp
   src/core/Sha256.cpp
+  src/core/Update.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp
   src/game/GameTypes.cpp
@@ -108,7 +109,12 @@ target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static Threads
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()
-target_compile_definitions(eu4cp_lib PUBLIC EU4CP_VERSION="${PROJECT_VERSION}")
+set(EU4CP_TEST_VERSION "" CACHE STRING "Build with this version number instead, to try out updating")
+if(EU4CP_TEST_VERSION)
+  target_compile_definitions(eu4cp_lib PUBLIC EU4CP_VERSION="${EU4CP_TEST_VERSION}")
+else()
+  target_compile_definitions(eu4cp_lib PUBLIC EU4CP_VERSION="${PROJECT_VERSION}")
+endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(eu4cp_lib PUBLIC -Wall -Wextra -fvisibility=hidden -fvisibility-inlines-hidden)
 endif()

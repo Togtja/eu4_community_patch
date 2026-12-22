@@ -16,6 +16,7 @@
 #include "core/Hook.h"
 #include "core/Session.h"
 #include "core/Sha256.h"
+#include "core/Update.h"
 #include "core/Version.h"
 #include "game/GameBinding.h"
 #include "patches/Patches.h"
@@ -376,6 +377,74 @@ static void TestCompanionMod() {
     CHECK(fs::exists(source / "interface/00_eu4cp_not_running.gui")); // the name WriteCover knows
 }
 
+// An update the companion mod carries: offered only complete and of the right version, installed all or nothing.
+static void TestUpdate() {
+    using namespace update;
+    const fs::path base = fs::temp_directory_path() / "eu4cp_test_update", mod = base / "mod", target = base / "game";
+    const fs::path from = mod / "eu4cp/linux";
+    fs::remove_all(base);
+    const auto list = [&](const std::vector<std::string>& names, const std::string& extra = {}) {
+        std::string text;
+        for (const auto& name : names)
+            text += Sha256File(from / name).value_or(std::string(64, '0')) + "  " + name + "\n";
+        WriteText(from / "SHA256SUMS", text + extra);
+    };
+    CHECK(!Find(mod, "linux", "0.2.0")); // the mod carries nothing
+    const std::vector<std::string> names = {"libeu4cp.so", "libpops_api.so", "eu4cp_version.txt", "eu4cp_localisation/a.yml"};
+    WriteText(from / names[0], "new library");
+    WriteText(from / names[1], "new loader");
+    WriteText(from / names[2], "0.2.0\n");
+    WriteText(from / names[3], "new text");
+    list(names);
+    CHECK(Find(mod, "linux", "0.2.0").value_or(Package{}).files.size() == 4);
+    CHECK(!Find(mod, "windows", "0.2.0"));
+    CHECK(!Find(mod, "linux", "0.3.0")); // release.txt is ahead of the files
+    WriteText(from / names[0], "half a libr");
+    CHECK(!Find(mod, "linux", "0.2.0")); // still being downloaded
+    WriteText(from / names[0], "new library");
+    for (const char* bad : {"../x", "/etc/x", "a/../x", ".x", "a//b", "C:x", "a/"}) {
+        list(names, std::string(64, '0') + "  " + bad + "\n");
+        CHECK(!Find(mod, "linux", "0.2.0"));
+    }
+    list(names);
+    const Package package = Find(mod, "linux", "0.2.0").value_or(Package{});
+
+    std::string error;
+    WriteText(target / names[0], "old library");
+    WriteText(target / names[1], "the game's own"); // no installed loader here: this name is the game's
+    WriteText(target / names[2], "0.1.0\n");
+    CHECK(Install(package, target, error) && error.empty());
+    CHECK(ReadText(target / names[0]) == "new library" && ReadText(target / names[2]) == "0.2.0\n");
+    CHECK(ReadText(target / names[3]) == "new text" && ReadText(target / names[1]) == "the game's own");
+    size_t files = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(target))
+        files += entry.is_regular_file() ? 1 : 0;
+    CHECK(files == 4); // nothing left beside them
+
+    fs::create_symlink("../../libpops_api.so", target / "libpops_api_game.so"); // as install.sh does
+    WriteText(target / names[0], "old library");
+    WriteText(target / names[1], "old loader");
+    CHECK(Install(package, target, error) && ReadText(target / names[1]) == "new loader");
+
+    // Something in the way of the last file, the library: everything is put back.
+    WriteText(target / names[2], "0.1.0\n");
+    WriteText(target / names[3], "old text");
+    fs::remove(target / names[0]);
+    WriteText(target / names[0] / "in the way", "x");
+    WriteText(target / (names[0] + ".eu4cp-old") / "in the way", "x");
+    CHECK(!Install(package, target, error) && !error.empty());
+    CHECK(ReadText(target / names[2]) == "0.1.0\n" && ReadText(target / names[3]) == "old text");
+    CHECK(ReadText(target / names[0] / "in the way") == "x");
+    fs::remove_all(base);
+
+    CHECK(!Trusted(package)); // unsigned
+#ifndef _WIN32
+    setenv("EU4CP_TEST_UPDATES", "1", 1);
+    CHECK(Trusted(package));
+    unsetenv("EU4CP_TEST_UPDATES");
+#endif
+}
+
 // A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.
 static void TestNeededPatches() {
     const auto all = AllPatches();
@@ -395,6 +464,7 @@ static void TestNeededPatches() {
 int main() {
     TestNeededPatches();
     TestCompanionMod();
+    TestUpdate();
     TestSha256();
     TestConfig();
     TestSessionGates();

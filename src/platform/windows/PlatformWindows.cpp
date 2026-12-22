@@ -83,8 +83,10 @@ std::vector<std::string> CommandLine() {
 // next to the executable ("%USER_DOCUMENTS%/Paradox Interactive/Europa Universalis IV"), else that folder.
 std::filesystem::path GameUserDirectory() {
     for (const std::string& arg : CommandLine())
-        if (arg.starts_with("-userdir=") && arg.size() > 9)
-            return {std::u8string(arg.begin() + 9, arg.end())}; // UTF-8
+        if (arg.starts_with("-userdir=") && arg.size() > 9) { // UTF-8; as on Linux without spaces at the end
+            const std::string dir = arg.substr(9, arg.find_last_not_of(' ') - 8);
+            return {std::u8string(dir.begin(), dir.end())};
+        }
     const auto documents = Documents();
     if (std::ifstream settings(GameExecutable().parent_path() / "launcher-settings.json"); settings) {
         const std::string text((std::istreambuf_iterator<char>(settings)), std::istreambuf_iterator<char>());

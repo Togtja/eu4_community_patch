@@ -67,8 +67,8 @@ std::vector<std::string> CommandLine() {
 // next to the executable (Steam: ".../Europa Universalis IV", GOG: ".../Europa Universalis IV GOG"), else the Steam one.
 std::filesystem::path GameUserDirectory() {
     for (const std::string& arg : CommandLine())
-        if (arg.starts_with("-userdir=") && arg.size() > 9)
-            return arg.substr(9);
+        if (arg.starts_with("-userdir=") && arg.size() > 9) // the game adds a space to it when it restarts itself
+            return arg.substr(9, arg.find_last_not_of(' ') - 8);
     const auto home = LinuxDataHome();
     std::error_code ec;
     const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);

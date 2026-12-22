@@ -169,6 +169,8 @@ function Invoke-Eu4cpInstaller {
                         Write-Warning 'This version of the game is not one the patch knows, so the patch will switch itself off in it.'
                     }
                 }
+                # What an update from inside the game replaced; the next start of the game would delete it.
+                Remove-Item -LiteralPath (Join-Path $dir 'version.dll.eu4cp-old') -Force -ErrorAction SilentlyContinue
                 foreach ($name in $files) {
                     $target = Join-Path $dir $name
                     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }

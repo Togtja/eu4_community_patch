@@ -13,6 +13,8 @@ top.
 | `menu_roundtrip.sh` | Is a game continued after "exit to menu" the same as a fresh one? |
 | `leak_per_exit.sh` | Memory that each exit to the menu keeps |
 | `mod_test.sh` | The companion mod in the game: the popup about a new version, the off switch, ironman |
+| `update_test.sh` | The companion mod bringing an update: install it, restart into it, and when it must not be installed |
+| `try_mod.sh` | To try the companion mod by hand, in a sandbox with a copy of the game: without the patch, and with an outdated one |
 | `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
 | `headless.sh` | Put before any of these to run it in an invisible desktop |
 
@@ -34,4 +36,5 @@ scripts share; `lib/game.sh` has the game folders and the setup for Wine.
 |---|---|
 | `package.sh` | Builds `dist/`: the Linux and Windows packages and their checksums |
 | `package_in_docker.sh` | The Linux package as releases have it, built on an old system so it runs on older ones; `.github/workflows/release.yml` uses it |
+| `package_mod.sh` | Puts the companion mod together with the packages in `dist/`, which it then carries |
 | `test_install.sh` | Tests `install.sh` against made-up home folders, with the packages in `dist/` (a few seconds) |
