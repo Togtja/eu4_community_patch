@@ -24,3 +24,4 @@ scripts share; `lib/game.sh` has the game folders and the setup for Wine.
 |---|---|
 | `winpdb.py` | Looks up functions, addresses and class layouts in GOG's `eu4.pdb` |
 | `winsig.py` | Makes and checks the byte patterns of `src/game/windows/WindowsSigs.inc` |
+| `wincompare.py` | Compares two Windows builds function by function for those rows (field offsets and code offsets included) |
