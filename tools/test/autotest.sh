@@ -5,8 +5,9 @@
 #                     <save file in "save games"> [days] [timeout seconds]
 #
 # WRAP="heaptrack -o /path/out" (environment): run the game under a wrapper such as heaptrack.
-# --copy steam|gog|win: which copy of the game to start (default steam, or COPY in the environment); win is the GOG
-# Windows game under Wine. Their folders and the setup for Wine: lib/game.sh.
+# --copy steam|gog|win|steamwin: which copy of the game to start (default steam, or COPY in the environment); win is
+# the GOG Windows game under Wine, steamwin Steam's (it needs a Steam client: see lib/game.sh). Their folders and the
+# setup for Wine: lib/game.sh.
 # --userdir DIR: use DIR as the game's user folder (saves, settings, eu4cp/), passed on as -userdir=DIR.
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
@@ -92,7 +93,7 @@ U="$GAME_USER"
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
 D="$U/eu4cp"
 [ -n "$NEW_GAME$ROLE${MENU:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
-if [ "$COPY" = win ]; then
+if [ -n "$GAME_WINE" ]; then
   pgrep -x eu4.exe >/dev/null && { echo "the Windows EU4 is already running" >&2; exit 2; }
 elif [ -z "${ALLOW_RUNNING:-}" ] && pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 mkdir -p "$D"
@@ -109,7 +110,7 @@ cp "$D/eu4cp.ini" "$INI_BACKUP"
 mute_start
 restore() {
   mute_stop
-  [ "$COPY" = win ] && wine_screen_stop
+  [ -n "$GAME_WINE" ] && wine_screen_stop
   if [ -n "$BACKUP" ]; then cp "$BACKUP" "$U/continue_game.json"; rm -f "$BACKUP"; fi
   # Without a file before the run, remove the one made for it: the next start writes the defaults again.
   if [ -n "$INI_EXISTED" ]; then cp "$INI_BACKUP" "$D/eu4cp.ini"; else rm -f "$D/eu4cp.ini"; fi
@@ -161,7 +162,7 @@ if [ -n "${SEARCH_CONTINUE:-}" ]; then
   touch "$U/save games/$SAVE"
   printf 'search_continue = 1\n' >> "$D/autotest.ini"
 fi  # a multiplayer run starts from the menu; others continue the save (ui steps too)
-if [ "$COPY" = win ]; then
+if [ -n "$GAME_WINE" ]; then
   wine_install_dll "$GAME_LIB"
   wine_screen_start
   (cd "$GAME_DIR" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
@@ -172,7 +173,7 @@ fi
 GAME_PID=$!
 STARTED="$(mktemp)"  # crash reports newer than this are this run's
 END=$((SECONDS + TIMEOUT + 120))
-stop_game() { if [ "$COPY" = win ]; then wineserver -k 2>/dev/null || true; else kill "$GAME_PID"; fi; }
+stop_game() { if [ -n "$GAME_WINE" ]; then wineserver -k 2>/dev/null || true; else kill "$GAME_PID"; fi; }
 while kill -0 "$GAME_PID" 2>/dev/null; do
   [ $SECONDS -lt $END ] || { echo "EU4 still running after the timeout; stopping it" >&2; stop_game; break; }
   # The game crashed: its crash reporter waits for a click, so stop it (the report's stack trace goes in the output).

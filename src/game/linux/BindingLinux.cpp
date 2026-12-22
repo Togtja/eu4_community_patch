@@ -90,7 +90,7 @@ uintptr_t MainLoadBias() {
 
 } // namespace
 
-size_t ResolveBinding(GameBinding& binding) {
+size_t ResolveBinding(GameBinding& binding, std::string_view /*store*/) {
     std::vector<std::string_view> wanted;
     for (const auto& f : kFunctions)
         wanted.emplace_back(f.symbol);

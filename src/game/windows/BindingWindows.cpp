@@ -1,5 +1,7 @@
 // Windows GameBinding: eu4.exe has no symbols, so every function is found by a byte pattern in its code
 // (WindowsSigs.inc), and every field offset is listed (WindowsFields.inc). A pattern must match exactly once.
+// The Steam build lays some classes out differently from GOG's (Steam-only members) and some code differs: its rows in
+// WindowsSteam.inc replace the shared row of the same id there.
 
 #include <windows.h>
 
@@ -26,30 +28,62 @@ struct WindowsRow {
     const char* pattern;
     int disp;
     int end;
+    bool steam; // from WindowsSteam.inc
 };
 constexpr WindowsRow kRows[] = {
-#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, GameVar::Count, pattern, -1, 0},
-#define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, GameVar::Count, pattern, disp, end},
-#define EU4CP_WINDOWS_VAR(id, pattern, disp, end) {GameFn::Count, GameVar::id, pattern, disp, end},
-#define EU4CP_WINDOWS_RVA(id, pattern, disp) {GameFn::Count, GameVar::id, pattern, disp, -1},
+#define EU4CP_WINDOWS_FN(id, pattern) {GameFn::id, GameVar::Count, pattern, -1, 0, false},
+#define EU4CP_WINDOWS_CALL(id, pattern, disp, end) {GameFn::id, GameVar::Count, pattern, disp, end, false},
+#define EU4CP_WINDOWS_VAR(id, pattern, disp, end) {GameFn::Count, GameVar::id, pattern, disp, end, false},
+#define EU4CP_WINDOWS_RVA(id, pattern, disp) {GameFn::Count, GameVar::id, pattern, disp, -1, false},
 #include "game/windows/WindowsSigs.inc"
 #undef EU4CP_WINDOWS_RVA
 #undef EU4CP_WINDOWS_VAR
 #undef EU4CP_WINDOWS_CALL
 #undef EU4CP_WINDOWS_FN
-    {GameFn::Count, GameVar::Count, nullptr, -1, 0}, // end; keeps the table non-empty
+#define EU4CP_STEAM_FN(id, pattern) {GameFn::id, GameVar::Count, pattern, -1, 0, true},
+#define EU4CP_STEAM_CALL(id, pattern, disp, end) {GameFn::id, GameVar::Count, pattern, disp, end, true},
+#define EU4CP_STEAM_VAR(id, pattern, disp, end) {GameFn::Count, GameVar::id, pattern, disp, end, true},
+#define EU4CP_STEAM_RVA(id, pattern, disp) {GameFn::Count, GameVar::id, pattern, disp, -1, true},
+#define EU4CP_STEAM_FIELD(id, offset)
+#include "game/windows/WindowsSteam.inc"
+#undef EU4CP_STEAM_RVA
+#undef EU4CP_STEAM_VAR
+#undef EU4CP_STEAM_CALL
+#undef EU4CP_STEAM_FN
+#undef EU4CP_STEAM_FIELD
+    {GameFn::Count, GameVar::Count, nullptr, -1, 0, false}, // end; keeps the table non-empty
 };
 
 struct WindowsField {
     GameField field;
     int32_t offset;
+    bool steam;
 };
 constexpr WindowsField kFields[] = {
-#define EU4CP_WINDOWS_FIELD(id, offset) {GameField::id, offset},
+#define EU4CP_WINDOWS_FIELD(id, offset) {GameField::id, offset, false},
 #include "game/windows/WindowsFields.inc"
 #undef EU4CP_WINDOWS_FIELD
-    {GameField::Count, -1}, // end
+#define EU4CP_STEAM_FN(id, pattern)
+#define EU4CP_STEAM_CALL(id, pattern, disp, end)
+#define EU4CP_STEAM_VAR(id, pattern, disp, end)
+#define EU4CP_STEAM_RVA(id, pattern, disp)
+#define EU4CP_STEAM_FIELD(id, offset) {GameField::id, offset, true},
+#include "game/windows/WindowsSteam.inc"
+#undef EU4CP_STEAM_FIELD
+#undef EU4CP_STEAM_RVA
+#undef EU4CP_STEAM_VAR
+#undef EU4CP_STEAM_CALL
+#undef EU4CP_STEAM_FN
+    {GameField::Count, -1, false}, // end
 };
+
+// Whether the Steam build has its own row for this one (then the shared row is not used there).
+bool SteamRow(const WindowsRow& row) {
+    for (const auto& r : kRows)
+        if (r.steam && r.pattern && r.fn == row.fn && r.var == row.var)
+            return true;
+    return false;
+}
 
 // "48 8B ?? 05": bytes and which of them must match.
 struct Pattern {
@@ -129,11 +163,12 @@ std::vector<const uint8_t*> Find(const Pattern& p, const std::vector<std::span<c
 
 } // namespace
 
-size_t ResolveBinding(GameBinding& binding) {
-    const auto code = CodeSections();
-    size_t resolved = 0;
+size_t ResolveBinding(GameBinding& binding, std::string_view store) {
+    const bool steam = store == "steam";
+    const auto code  = CodeSections();
+    size_t resolved  = 0;
     for (const auto& f : kRows) {
-        if (!f.pattern)
+        if (!f.pattern || (f.steam && !steam) || (!f.steam && steam && SteamRow(f)))
             continue;
         const bool isFn    = f.fn != GameFn::Count;
         const auto name    = isFn ? GameFnId(f.fn) : GameVarId(f.var);
@@ -167,8 +202,8 @@ size_t ResolveBinding(GameBinding& binding) {
             binding.variables[size_t(f.var)] = const_cast<uint8_t*>(at);
         ++resolved;
     }
-    for (const auto& f : kFields)
-        if (f.field != GameField::Count)
+    for (const auto& f : kFields) // the Steam rows come last, so they win there
+        if (f.field != GameField::Count && (!f.steam || steam))
             binding.fields[size_t(f.field)] = f.offset;
     size_t noPattern = 0, noVarPattern = 0, noOffset = 0;
     for (size_t i = 0; i < size_t(GameFn::Count); ++i) {

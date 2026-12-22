@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace eu4cp {
 
@@ -59,6 +60,7 @@ struct GameBinding {
 
 // Implemented by the platform layer. Fills what it can and logs each id it cannot resolve; returns the number of
 // resolved functions and variables.
-size_t ResolveBinding(GameBinding& binding);
+// store: the known build's (KnownBuilds.inc); the Windows binding takes the Steam build's own rows for "steam".
+size_t ResolveBinding(GameBinding& binding, std::string_view store);
 
 } // namespace eu4cp

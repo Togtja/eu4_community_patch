@@ -9,6 +9,12 @@ every other number (struct offsets, vtable slots, sizes, constants) must be equa
 function reads and writes the same fields in both builds, and code offsets into it (return addresses) are the same.
 A function without unwind entry is read up to its int3 padding.
 Variable rows (VAR, RVA) are only reported as found. --show NAME prints both normalized listings of one row.
+
+  tools/reverse/wincompare.py KNOWN.exe OTHER.exe --locate 0x1408A2F10
+
+finds the function at that address of KNOWN in OTHER, for a row whose pattern does not match there: a pattern from
+its first instructions with addresses, memory displacements and immediates as "??" (those may differ between builds),
+made longer until it matches once in OTHER.
 """
 import argparse
 import re
@@ -69,7 +75,40 @@ def leaf(exe, rva):
     return out
 
 
+def loose(raw, text):
+    """Pattern tokens of one instruction for --locate: winsig's masking, plus displacements and immediates."""
+    toks = winsig.masked(raw, text)
+    if re.search(r"0x[0-9a-f]+\(%r(?!ip)", text) or "$" in text:
+        i = 0
+        while i < len(raw) and (0x40 <= raw[i] <= 0x4F or raw[i] in (0x66, 0xF2, 0xF3)):
+            i += 1
+        i += 2 if i < len(raw) and raw[i] == 0x0F else 1
+        keep = i + (1 if re.search(r"\(%r", text) else 0)  # the ModRM byte
+        toks[keep:] = ["??"] * (len(raw) - keep)
+    return toks
+
+
+def locate(known, other, va):
+    odata = open(other, "rb").read()
+    osecs = winsig.sections(odata)
+    toks = []
+    for raw, text in winsig.instructions(known, va, 120):
+        toks += loose(raw, text)
+        if len(toks) < 16 or toks[-1] == "??":
+            continue
+        hits = winsig.find(odata, osecs, " ".join(toks))
+        if len(hits) == 1:
+            print(f"{winsig.BASE + hits[0]:#x}")
+            return
+        if not hits:
+            sys.exit(f"no match in {other} after {len(toks)} bytes")
+    sys.exit("still more than one match after 120 instructions")
+
+
 def main():
+    if "--locate" in sys.argv:
+        known, other, _, va = sys.argv[1:5]
+        return locate(known, other, int(va, 16))
     ap = argparse.ArgumentParser()
     ap.add_argument("known")
     ap.add_argument("other")

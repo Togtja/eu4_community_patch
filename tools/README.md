@@ -15,7 +15,8 @@ top.
 | `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
 | `headless.sh` | Put before any of these to run it in an invisible desktop |
 
-`selftest.sh` and `autotest.sh` take `--copy steam|gog|win`; the GOG Windows game runs under Wine. `lib/` holds what the
+`selftest.sh` and `autotest.sh` take `--copy steam|gog|win|steamwin`; the Windows games (GOG's, Steam's) run under
+Wine. `lib/` holds what the
 scripts share; `lib/game.sh` has the game folders and the setup for Wine.
 
 ## `reverse/`: finding things in the Windows game

@@ -59,7 +59,7 @@ HOST_COPY="${HOST_COPY:-gog}"
 game_copy "$HOST_COPY" || exit 2
 HOST_LOG="$GAME_USER/eu4cp/eu4cp.log"
 S=$(mktemp -d)
-HS="$S"; [ "$HOST_COPY" != win ] || HS="Z:$S"  # the folder as the host sees it (Wine: Z: is /)
+HS="$S"; [ -z "$GAME_WINE" ] || HS="Z:$S"  # the folder as the host sees it (Wine: Z: is /)
 
 if pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 

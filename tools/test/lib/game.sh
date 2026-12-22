@@ -1,19 +1,26 @@
 # Sourced by the test scripts: where each copy of the game is, no sound from test games, and Wine for the Windows one.
 
 # --- Copies of the game ---
-# game_copy steam|gog|win sets
-#   GAME_DIR    the game folder; EU4_DIR, EU4_GOG_DIR and EU4CP_WIN_GAME override the defaults below
+# game_copy steam|gog|win|steamwin sets
+#   GAME_DIR    the game folder; EU4_DIR, EU4_GOG_DIR, EU4CP_WIN_GAME and EU4CP_STEAM_WIN_GAME override the defaults below
 #   GAME_USER   its user folder (saves, settings, eu4cp/); the GOG builds have their own, the
 #               Windows one in the Wine prefix
 #   GAME_LIB    this repository's build for it; EU4CP_LIB overrides it, to test another build
 #   GAME_ENV    environment variables it needs
+#   GAME_WINE   1 for a Windows copy (run under Wine), else empty
+# win is GOG's Windows game; steamwin is Steam's (depot 236852, a build of its own), in a folder of symlinks to the
+# Linux Steam install's game files with the Windows depot's files and GOG's two DirectX DLLs (see below) beside them.
+# Under plain Wine Steam's build finds no Steam client (SteamAPI_IsSteamRunning) and waits at a "Steam is not
+# running" message box after the self-tests; a full game needs Steam there.
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 WIN_GAME=${EU4CP_WIN_GAME:-$HOME/personal/games/EU4_GOG/windows}
+STEAM_WIN_GAME=${EU4CP_STEAM_WIN_GAME:-$HOME/personal/games/EU4_SteamWin}
 # shellcheck disable=SC2034  # used by the scripts that source this file
 game_copy() {
     local users="${XDG_DATA_HOME:-$HOME/.local/share}/Paradox Interactive"
     GAME_LIB="${EU4CP_LIB:-$REPO/build/libeu4cp.so}"
     GAME_ENV=()
+    GAME_WINE=""
     case "$1" in
       steam) GAME_DIR="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
              GAME_USER="$users/Europa Universalis IV"
@@ -22,8 +29,13 @@ game_copy() {
              GAME_USER="$users/Europa Universalis IV GOG" ;;
       win)   GAME_DIR="$WIN_GAME"
              GAME_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV GOG"
-             GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}" ;;
-      *) echo "the copy of the game must be steam, gog or win, not \"$1\"" >&2; return 2 ;;
+             GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}"
+             GAME_WINE=1 ;;
+      steamwin) GAME_DIR="$STEAM_WIN_GAME"
+             GAME_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV"
+             GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}"
+             GAME_WINE=1 ;;
+      *) echo "the copy of the game must be steam, gog, win or steamwin, not \"$1\"" >&2; return 2 ;;
     esac
     [ -f "$GAME_LIB" ] || { echo "no $GAME_LIB: build first" >&2; return 2; }
 }
@@ -61,13 +73,13 @@ mute_stop() {
 export WINEPREFIX=${WINEPREFIX:-$HOME/personal/games/EU4_GOG/wineprefix}
 export WINEDLLOVERRIDES="version=n,b;d3dx9_43=n,b;d3dcompiler_43=n,b"
 
-# Copies the DLL ($1) into the game folder as version.dll, with the translations the build puts next to it
+# Copies the DLL ($1) into the Windows copy's game folder (GAME_DIR) as version.dll, with the translations the build puts next to it
 # (settings_menu reads them from eu4cp_localisation beside the DLL).
 wine_install_dll() {
     [ -f "$1" ] || { echo "no $1: build with cmake/mingw-w64.cmake first" >&2; return 2; }
-    cp "$1" "$WIN_GAME/version.dll"
+    cp "$1" "$GAME_DIR/version.dll"
     local translations; translations="$(dirname "$1")/eu4cp_localisation"
-    [ ! -d "$translations" ] || { rm -rf "${WIN_GAME:?}/eu4cp_localisation" && cp -r "$translations" "$WIN_GAME/"; }
+    [ ! -d "$translations" ] || { rm -rf "${GAME_DIR:?}/eu4cp_localisation" && cp -r "$translations" "$GAME_DIR/"; }
 }
 
 wine_screen_start() {

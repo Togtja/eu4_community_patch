@@ -10,10 +10,13 @@
                                                           (start, end); a chained entry is followed to its primary
   tools/reverse/winsig.py EXE --parts 0x1408E9650         every unwind entry (piece) of the function starting there
   tools/reverse/winsig.py EXE --read 0x141C06648          the 8-byte pointer stored at that address (a vtable slot)
+  tools/reverse/winsig.py EXE --make-var 0x1402A126D       a VAR row for the rip-relative instruction at that address:
+                                                          the pattern from it on, "disp, end" of its operand
   tools/reverse/winsig.py EXE --callers 0x1403570A0       every direct call (E8) or jump (E9) to that address, with the
                                                           function each is in (from the unwind table)
-  tools/reverse/winsig.py EXE --check src/game/windows/WindowsSigs.inc
+  tools/reverse/winsig.py EXE --check src/game/windows/WindowsSigs.inc [src/game/windows/WindowsSteam.inc]
                                                           each row of the table: must match once; prints the address
+                                                          (a later file's rows replace those of the same id)
 Patterns are as in WindowsSigs.inc: hex bytes, "??" for any byte. Only executable sections are searched.
 """
 import argparse
@@ -141,7 +144,7 @@ def containing(data, secs, rva, table=None):
     return primary(data, secs, begin, unwind), end
 
 
-ROW = re.compile(r'^EU4CP_WINDOWS_(FN|CALL|VAR|RVA)\((\w+),\s*"([^"]*)"(?:,\s*(\d+)(?:,\s*(\d+))?)?\)')
+ROW = re.compile(r'^EU4CP_(?:WINDOWS|STEAM)_(FN|CALL|VAR|RVA)\((\w+),\s*"([^"]*)"(?:,\s*(\d+)(?:,\s*(\d+))?)?\)')
 
 
 def main():
@@ -149,15 +152,35 @@ def main():
     ap.add_argument("exe")
     ap.add_argument("pattern", nargs="?")
     ap.add_argument("--call", nargs=2, type=int, metavar=("DISP", "END"))
-    ap.add_argument("--check", metavar="INC")
+    ap.add_argument("--check", metavar="INC", nargs="+", help="later files' rows replace earlier ones of the same id")
     ap.add_argument("--make", metavar="ADDRESS")
     ap.add_argument("--read", metavar="ADDRESS")
     ap.add_argument("--func", metavar="ADDRESS")
     ap.add_argument("--parts", metavar="ADDRESS")
     ap.add_argument("--callers", metavar="ADDRESS")
+    ap.add_argument("--make-var", metavar="ADDRESS")
     a = ap.parse_args()
     data = open(a.exe, "rb").read()
     secs = sections(data)
+    if a.make_var:
+        va = int(a.make_var, 16)
+        rows = instructions(a.exe, va, 40)
+        raw, text = rows[0]
+        if "(%rip)" not in text:
+            sys.exit(f"no rip-relative operand at {va:#x}: {text}")
+        toks = masked(raw, text)
+        end = len(raw) - sum(1 for t in reversed(toks) if t != "??" and toks.index("??") < len(toks))  # past the operand
+        disp = toks.index("??")
+        end = disp + 4
+        target = rel32(data, secs, va - BASE, disp, end)
+        for raw2, text2 in rows[1:]:
+            if len(toks) >= 8 and toks[-1] != "??":
+                hits = find(data, secs, " ".join(toks))
+                if hits == [va - BASE]:
+                    print(f'"{" ".join(toks)}", {disp}, {end}   # {BASE + target:#x}')
+                    return
+            toks += masked(raw2, text2)
+        sys.exit("no unique pattern within 40 instructions")
     if a.callers:
         target = int(a.callers, 16) - BASE
         table = pdata(data, secs)
@@ -209,11 +232,13 @@ def main():
         sys.exit(1)
     if a.check:
         bad = 0
-        for line in open(a.check):
-            m = ROW.match(line.strip())
-            if not m:
-                continue
-            kind, name, pattern, disp, end = m.groups()
+        rows = {}
+        for path in a.check:
+            for line in open(path):
+                m = ROW.match(line.strip())
+                if m:
+                    rows[m.group(2)] = m.groups()
+        for kind, name, pattern, disp, end in rows.values():
             hits = find(data, secs, pattern)
             if len(hits) != 1:
                 print(f"BAD  {name}: {len(hits)} matches")

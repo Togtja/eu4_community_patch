@@ -12,6 +12,7 @@ namespace eu4cp {
 struct KnownBuild {
     std::string_view platform;
     std::string_view sha256;
+    std::string_view store; // "steam" or "gog": on Windows the Steam build lays some classes out differently
     std::string_view label;
 };
 

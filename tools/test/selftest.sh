@@ -2,7 +2,7 @@
 # Runs the patches' self-tests in the real game, before its own code starts: each compares a patch with the game's own
 # code. Fails if one reports a difference or does not report at all. All of them in one start of the game.
 #
-#   tools/test/selftest.sh [--copy steam|gog|win] [modifiers|numbers|save|triggers|zip]...    (default: all five)
+#   tools/test/selftest.sh [--copy steam|gog|win|steamwin] [modifiers|numbers|save|triggers|zip]...    (default: all five)
 #   tools/test/selftest.sh [--copy ...] --load [gdb command]...    no tests: load the patch and print its log
 #
 # The Linux copies run under gdb and stop at main(): no window, no Steam. --load then also runs the gdb commands, e.g.
@@ -31,7 +31,7 @@ if [ -z "$LOAD" ]; then
   for t in "${TESTS[@]}"; do
     [ -n "${PATCH[$t]:-}" ] || { echo "no self-test \"$t\"; there are: ${!PATCH[*]}" >&2; exit 2; }
   done
-elif [ "$COPY" = win ] && [ $# -gt 0 ]; then
+elif [ -n "$GAME_WINE" ] && [ $# -gt 0 ]; then
   echo "gdb commands work with the Linux copies only" >&2; exit 2
 fi
 export EU4CP_SELFTEST="${TESTS[*]}"
@@ -74,12 +74,12 @@ run_windows() {
 }
 
 if [ -n "$LOAD" ]; then
-  if [ "$COPY" = win ]; then run_windows; else run_linux "$@"; fi
+  if [ -n "$GAME_WINE" ]; then run_windows; else run_linux "$@"; fi
   echo "--- eu4cp.log (this run)"
   run_log
   exit 0
 fi
-if [ "$COPY" = win ]; then run_windows; else run_linux >/dev/null; fi
+if [ -n "$GAME_WINE" ]; then run_windows; else run_linux >/dev/null; fi
 OUT=$(run_log)
 FAILED=0
 for t in "${TESTS[@]}"; do

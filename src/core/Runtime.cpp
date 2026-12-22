@@ -329,7 +329,7 @@ void Start() {
         log::Info("eu4cp: game build: {}", build.known->label);
 
         GameBinding game;
-        const size_t resolved = ResolveBinding(game);
+        const size_t resolved = ResolveBinding(game, build.known->store);
         log::Info("eu4cp: {} of {} game symbols resolved", resolved, size_t(GameFn::Count) + size_t(GameVar::Count));
 
         InstallSessionTracking(game);

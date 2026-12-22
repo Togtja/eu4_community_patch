@@ -9,7 +9,7 @@ namespace eu4cp {
 namespace {
 
 constexpr KnownBuild kKnownBuilds[] = {
-#define EU4CP_KNOWN_BUILD(platform, sha256, label) {platform, sha256, label},
+#define EU4CP_KNOWN_BUILD(platform, sha256, store, label) {platform, sha256, store, label},
 #include "game/KnownBuilds.inc"
 #undef EU4CP_KNOWN_BUILD
 };
