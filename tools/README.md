@@ -26,3 +26,10 @@ scripts share; `lib/game.sh` has the game folders and the setup for Wine.
 | `winpdb.py` | Looks up functions, addresses and class layouts in GOG's `eu4.pdb` |
 | `winsig.py` | Makes and checks the byte patterns of `src/game/windows/WindowsSigs.inc` |
 | `wincompare.py` | Compares two Windows builds function by function for those rows (field offsets and code offsets included) |
+
+## `release/`: the files players download
+
+| Script | What it does |
+|---|---|
+| `package.sh` | Builds `dist/`: the Linux and Windows packages and their checksums |
+| `package_in_docker.sh` | The Linux package as releases have it, built on an old system so it runs on older ones; `.github/workflows/release.yml` uses it |

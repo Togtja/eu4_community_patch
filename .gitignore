@@ -5,3 +5,4 @@ build-check/
 build-dev/
 build-*/
 __pycache__/
+dist/

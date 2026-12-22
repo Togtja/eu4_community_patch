@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 project(eu4cp VERSION 0.1.0 LANGUAGES C CXX)
 
 # EU4 Community Patch: runtime patch library loaded into the game process.
-#   Linux:   libeu4cp.so, loaded with LD_PRELOAD.
+#   Linux:   libeu4cp.so, loaded by loader/libpops_api.so (installed in the game's folder) or with LD_PRELOAD.
 #   Windows: version.dll next to eu4.exe (a proxy of System32\version.dll); cross-compiled with
 #            cmake/mingw-w64.cmake.
 
@@ -101,7 +101,8 @@ endif()
 # Everything but the entry point, so the tests link the same code the game loads.
 add_library(eu4cp_lib STATIC ${EU4CP_SHARED_SOURCES} ${EU4CP_PLATFORM_SOURCES})
 target_include_directories(eu4cp_lib PUBLIC src)
-target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static ${CMAKE_DL_LIBS})
+find_package(Threads REQUIRED) # its own library before glibc 2.34
+target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()
@@ -120,6 +121,22 @@ elseif(WIN32)
   set_target_properties(eu4cp PROPERTIES OUTPUT_NAME version PREFIX "")
   target_link_libraries(eu4cp PRIVATE shell32 ole32)
   target_link_options(eu4cp PRIVATE -static -static-libstdc++ -static-libgcc)
+endif()
+
+# --- the Linux loader -----------------------------------------------------------------------------------------
+# loader/libpops_api.so: loads the patch from the game's folder without a launch option (src/loader/linux/loader.c).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_library(eu4cp_game_library SHARED src/loader/linux/game_library.c)
+  set_target_properties(eu4cp_game_library PROPERTIES OUTPUT_NAME pops_api_game
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/loader/link)
+  add_library(eu4cp_loader SHARED src/loader/linux/loader.c)
+  set_target_properties(eu4cp_loader PROPERTIES OUTPUT_NAME pops_api LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/loader
+    BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+  target_compile_options(eu4cp_loader PRIVATE -Wall -Wextra -fvisibility=hidden)
+  target_link_libraries(eu4cp_loader PRIVATE ${CMAKE_DL_LIBS})
+  target_link_options(eu4cp_loader PRIVATE -static-libgcc
+    "LINKER:--no-as-needed,$<TARGET_FILE:eu4cp_game_library>,--as-needed")
+  add_dependencies(eu4cp_loader eu4cp_game_library)
 endif()
 
 # --- tests ----------------------------------------------------------------------------------------------------

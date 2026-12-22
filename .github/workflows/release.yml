@@ -1,0 +1,43 @@
+# A tag v1.2.3 builds the release files and makes a draft release with them; publishing the draft by hand makes it the
+# one install.sh and install.ps1 download. Run by hand (no tag), it only builds, as a check.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/release/package_in_docker.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/eu4cp-linux-x86_64.tar.gz, if-no-files-found: error }
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix ninja-build
+          tools/release/package.sh windows
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/eu4cp-windows-x86_64.zip, if-no-files-found: error }
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -q "^project(eu4cp VERSION ${TAG#v} " CMakeLists.txt || { echo "the tag and CMakeLists.txt differ"; exit 1; }
+          cd dist && sha256sum -- eu4cp-* > SHA256SUMS
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes eu4cp-* SHA256SUMS
