@@ -62,7 +62,7 @@ run_windows() {
   wine_install_dll "$GAME_LIB"
   wine_screen_start
   mute_start
-  (cd "$GAME_DIR" && WINEDEBUG=-all exec wine eu4.exe -skiplauncher) >/dev/null 2>&1 &
+  wine_game -skiplauncher >/dev/null 2>&1 &
   local game=$! end=$((SECONDS + LIMIT))
   until finished; do
     kill -0 "$game" 2>/dev/null || { echo "the game ended by itself" >&2; break; }
@@ -70,7 +70,7 @@ run_windows() {
     sleep 0.5
   done
   sleep 1  # the rest of what it is logging
-  wineserver -k 2>/dev/null || true
+  wine_kill
 }
 
 if [ -n "$LOAD" ]; then

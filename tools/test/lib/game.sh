@@ -7,14 +7,17 @@
 #               Windows one in the Wine prefix
 #   GAME_LIB    this repository's build for it; EU4CP_LIB overrides it, to test another build
 #   GAME_ENV    environment variables it needs
-#   GAME_WINE   1 for a Windows copy (run under Wine), else empty
+#   GAME_WINE   "wine" or "proton" for a Windows copy, else empty (start and stop it with wine_game, wine_kill)
 # win is GOG's Windows game; steamwin is Steam's (depot 236852, a build of its own), in a folder of symlinks to the
 # Linux Steam install's game files with the Windows depot's files and GOG's two DirectX DLLs (see below) beside them.
-# Under plain Wine Steam's build finds no Steam client (SteamAPI_IsSteamRunning) and waits at a "Steam is not
-# running" message box after the self-tests; a full game needs Steam there.
+# Steam's build needs a Steam client (else it waits at a "Steam is not running" message box), so it runs with Proton
+# (EU4CP_PROTON, default Proton Experimental), which connects it to the running Linux Steam client, in a prefix of its
+# own (EU4CP_STEAM_WIN_COMPAT). Steam must be running and logged in.
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 WIN_GAME=${EU4CP_WIN_GAME:-$HOME/personal/games/EU4_GOG/windows}
 STEAM_WIN_GAME=${EU4CP_STEAM_WIN_GAME:-$HOME/personal/games/EU4_SteamWin}
+PROTON=${EU4CP_PROTON:-$HOME/.local/share/Steam/steamapps/common/Proton - Experimental}
+STEAM_WIN_COMPAT=${EU4CP_STEAM_WIN_COMPAT:-$HOME/personal/games/EU4_SteamWin_compat}
 # shellcheck disable=SC2034  # used by the scripts that source this file
 game_copy() {
     local users="${XDG_DATA_HOME:-$HOME/.local/share}/Paradox Interactive"
@@ -30,11 +33,11 @@ game_copy() {
       win)   GAME_DIR="$WIN_GAME"
              GAME_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV GOG"
              GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}"
-             GAME_WINE=1 ;;
+             GAME_WINE=wine ;;
       steamwin) GAME_DIR="$STEAM_WIN_GAME"
-             GAME_USER="$WINEPREFIX/drive_c/users/$USER/Documents/Paradox Interactive/Europa Universalis IV"
+             GAME_USER="$STEAM_WIN_COMPAT/pfx/drive_c/users/steamuser/Documents/Paradox Interactive/Europa Universalis IV"
              GAME_LIB="${EU4CP_LIB:-$REPO/build-win/version.dll}"
-             GAME_WINE=1 ;;
+             GAME_WINE=proton ;;
       *) echo "the copy of the game must be steam, gog, win or steamwin, not \"$1\"" >&2; return 2 ;;
     esac
     [ -f "$GAME_LIB" ] || { echo "no $GAME_LIB: build first" >&2; return 2; }
@@ -82,6 +85,27 @@ wine_install_dll() {
     [ ! -d "$translations" ] || { rm -rf "${GAME_DIR:?}/eu4cp_localisation" && cp -r "$translations" "$GAME_DIR/"; }
 }
 
+# Runs the Windows copy's eu4.exe with the arguments, in the foreground (the caller puts it in the background).
+wine_game() {
+    if [ "$GAME_WINE" = proton ]; then
+        mkdir -p "$STEAM_WIN_COMPAT"
+        (cd "$GAME_DIR" && exec env STEAM_COMPAT_DATA_PATH="$STEAM_WIN_COMPAT" \
+            STEAM_COMPAT_CLIENT_INSTALL_PATH="$HOME/.local/share/Steam" SteamAppId=236850 SteamGameId=236850 \
+            WINEDEBUG="${EU4CP_WINEDEBUG:--all}" python3 "$PROTON/proton" run "$GAME_DIR/eu4.exe" "$@")
+    else
+        (cd "$GAME_DIR" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "$@")
+    fi
+}
+
+# Stops the Windows copy's Wine (all of its prefix's programs).
+wine_kill() {
+    if [ "$GAME_WINE" = proton ]; then
+        WINEPREFIX="$STEAM_WIN_COMPAT/pfx" "$PROTON/files/bin/wineserver" -k 2>/dev/null || true
+    else
+        wineserver -k 2>/dev/null || true
+    fi
+}
+
 wine_screen_start() {
     KWIN_SCRIPT=""
     W="" H=""
@@ -120,7 +144,10 @@ JS
         fi
     fi
     # The prefix's virtual desktop (HKCU\Software\Wine\Explorer "Desktop" = "Default"), the size of the screen.
-    if [ -n "${W:-}" ]; then
+    # (Proton's prefix: none; Proton opens the game's own window.)
+    if [ "${GAME_WINE:-}" = proton ]; then
+        :
+    elif [ -n "${W:-}" ]; then
         WINEDEBUG=-all wine reg add 'HKCU\Software\Wine\Explorer\Desktops' /v Default /d "${W}x${H}" /f >/dev/null 2>&1
         WINEDEBUG=-all wine reg add 'HKCU\Software\Wine\Explorer' /v Desktop /d Default /f >/dev/null 2>&1
     else
@@ -131,6 +158,6 @@ JS
 wine_screen_stop() {
     [ -n "${KWIN_SCRIPT:-}" ] && qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$KWIN_SCRIPT" >/dev/null
     [ -n "${JS:-}" ] && rm -f "$JS"
-    wineserver -k 2>/dev/null || true
+    wine_kill
     return 0
 }

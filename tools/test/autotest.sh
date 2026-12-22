@@ -165,7 +165,7 @@ fi  # a multiplayer run starts from the menu; others continue the save (ui steps
 if [ -n "$GAME_WINE" ]; then
   wine_install_dll "$GAME_LIB"
   wine_screen_start
-  (cd "$GAME_DIR" && WINEDEBUG="${EU4CP_WINEDEBUG:--all}" exec wine eu4.exe "${START[@]}" "${GAME_ARGS[@]}") >/dev/null 2>&1 &
+  wine_game "${START[@]}" "${GAME_ARGS[@]}" >/dev/null 2>&1 &
 else
   (cd "$GAME_DIR" && exec env "${GAME_ENV[@]}" LD_PRELOAD="$GAME_LIB" ${WRAP:-} ./eu4 "${START[@]}" "${GAME_ARGS[@]}") \
     >/dev/null 2>&1 &
@@ -173,7 +173,7 @@ fi
 GAME_PID=$!
 STARTED="$(mktemp)"  # crash reports newer than this are this run's
 END=$((SECONDS + TIMEOUT + 120))
-stop_game() { if [ -n "$GAME_WINE" ]; then wineserver -k 2>/dev/null || true; else kill "$GAME_PID"; fi; }
+stop_game() { if [ -n "$GAME_WINE" ]; then wine_kill; else kill "$GAME_PID"; fi; }
 while kill -0 "$GAME_PID" 2>/dev/null; do
   [ $SECONDS -lt $END ] || { echo "EU4 still running after the timeout; stopping it" >&2; stop_game; break; }
   # The game crashed: its crash reporter waits for a click, so stop it (the report's stack trace goes in the output).
