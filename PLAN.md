@@ -120,9 +120,12 @@ rely on Phase 1 startup gains.
   classes laid out differently: its rows are in `src/game/windows/WindowsSteam.inc`. Tested with
   Proton, also as the guest of a Linux host with every gameplay patch on (in sync).
 
-**4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand. Look into
-it once the patches and the Windows port are ready: e.g. a small installer or script that puts the library next to
-the game and sets it up (Steam launch option on Linux, the `version.dll` proxy on Windows), works for Steam and GOG,
-and can uninstall again.
+**4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand.
+- Done (2026-12-22): one command in a terminal ([install.sh](install.sh), [install.ps1](install.ps1)) that installs,
+  updates and uninstalls, for Steam, GOG and Proton, and changes no game file; releases built by a workflow. Not yet:
+  a first release, a run on a real Windows computer.
+- Next: a companion mod (keeps the checksum). It carries the newest version's number, so the patch can say it is
+  outdated; once it has been enabled, disabling it switches the whole patch off; later it also carries the patch itself,
+  signed, installed only after the player says yes in a dialog.
 
 **5 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.

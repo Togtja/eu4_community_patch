@@ -29,6 +29,36 @@ Each patch lives in `src/patches/<name>/` with a short README on how it works.
 | `settings_menu` | on | A "Community Patch" button in the game's settings, with every switch, tooltips and translations (`localisation/`); the game's checksum is unchanged |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
+## Install
+
+Close the game first. The command finds the Steam and GOG game by itself, shows what is installed and asks whether to
+install, update or uninstall. It only adds files to the game's folder and changes none of the game's own, and no launch
+option is needed.
+
+**Linux** (also for the Windows game under Proton), in a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.sh | bash
+```
+
+**Windows**, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.ps1 | iex
+```
+
+**Without questions** (`--install`, `--update`, `--uninstall`, `--status`; on Windows `-Install` and so on):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.sh | bash -s -- --update
+```
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.ps1))) -Update
+```
+
+Uninstalling keeps your settings in the game's user folder (`eu4cp/`). `--help` on Linux, and the first lines of
+[install.ps1](install.ps1), list the other options, such as the game's folder.
+
 ## Linux (native build)
 
 Build (needs GCC or Clang, CMake ≥ 3.25, Ninja):
@@ -57,24 +87,18 @@ reports any player that went out of sync. It needs a GOG copy logged in once to 
 `--guest-copy win` or `--host-copy win --guest-copy gog` puts the GOG Windows game on that side (Linux and Windows in
 one game); log that copy in once too, with another account.
 
-Then in Steam: EU4 → Properties → General → Launch options:
+To install a build of your own: `tools/release/package.sh linux && ./install.sh --from dist`. How the game loads it is in
+[src/loader/linux/loader.c](src/loader/linux/loader.c). For a single start, `LD_PRELOAD=/path/to/libeu4cp.so ./eu4` works
+too (no spaces in the path).
 
-```
-LD_PRELOAD="$LD_PRELOAD:/absolute/path/to/libeu4cp.so" %command%
-```
-
-The path must not contain spaces (`LD_PRELOAD` splits on them), so keep the library outside the game folder.
 `eu4cp.ini`, `eu4cp.log` and `eu4cp_measure.csv` are created in
 `~/.local/share/Paradox Interactive/Europa Universalis IV/eu4cp/` (the game's user folder: Steam's runtime container
-can mount the library's own folder read-only). The library is also loaded into the Paradox launcher
-and Steam helpers; it does nothing there.
+can mount the library's own folder read-only).
 
 **Settings:** `eu4cp.ini` has one section per topic (`[performance]`, `[startup]`, `[diagnostics]`). Each patch has
 an on/off line (`music_parallel = 1`), followed by its own options (`music_parallel.verify = 0`). The patch rewrites
 the file in this layout when the game starts: your values are kept (also from the older layout), comments you add are
 not. Settings this version does not know are kept as comments at the end.
-
-**Uninstall:** clear the launch option.
 
 If the game binary is not the exact build the patch was made for, nothing is installed and the log says so.
 
