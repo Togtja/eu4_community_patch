@@ -14,9 +14,10 @@ long-standing bug fixes, ironman/achievement compatible, multiplayer capable whe
 
 ## Assumptions
 
-- **Ironman:** the game's ironman/achievement gate is the checksum over `checksum_manifest.txt` files plus "no
-  mods". We never touch files on disk and ship no launcher mod; all changes are in-memory hooks, so the checksum
-  stays `491d`.
+- **Ironman:** the game's ironman/achievement gate is the checksum over `checksum_manifest.txt` files
+  (`CEU4Application::UpdateChecksumIfNeeded` compares it and calls `CAchievementsManager::SetValidated`; which mods are
+  enabled does not matter). We never change files of the game, and the companion mod has none the checksum covers; all
+  other changes are in-memory hooks, so the checksum stays `491d`.
 - **Version-locked:** only 1.37.5. At start the patch verifies the binary (hash); unknown binary → install nothing,
   game runs vanilla, log says why.
 - **No game code is redistributed** — only our hooks.
@@ -124,8 +125,9 @@ rely on Phase 1 startup gains.
 - Done (2026-12-22): one command in a terminal ([install.sh](install.sh), [install.ps1](install.ps1)) that installs,
   updates and uninstalls, for Steam, GOG and Proton, and changes no game file; releases built by a workflow. Not yet:
   a first release, a run on a real Windows computer.
-- Next: a companion mod (keeps the checksum). It carries the newest version's number, so the patch can say it is
-  outdated; once it has been enabled, disabling it switches the whole patch off; later it also carries the patch itself,
-  signed, installed only after the player says yes in a dialog.
+- Done (2026-12-22): the companion mod ([mod/](mod/README.md)). It keeps the checksum; once it has been enabled,
+  disabling it switches the whole patch off; it names the newest version, so the patch can say it is outdated. Not yet:
+  uploading it to the Workshop.
+- Next: the mod also carries the patch itself, signed, installed only after the player says yes in a dialog.
 
 **5 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.

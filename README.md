@@ -26,6 +26,7 @@ Each patch lives in `src/patches/<name>/` with a short README on how it works.
 | `fix_subject_modifier_leak` | on | Frees the per-subject modifiers the game allocates at each overlord modifier recalculation and never frees (found by Hamweard); memory only |
 | `fix_support_independence_crash` | on in single player | Fixes a use-after-free crash when an overlord is annexed while its subject has independence supporters |
 | `diplomacy_change_monthly`, `monthly_skip_dead_tags`, `estates_monthly_validity`, `tradition_refresh` | off | Gameplay-changing speedups (from EU4Perf), each with its drawback described in `eu4cp.ini` and the in-game menu |
+| `update_notice` | on | Says once in the main menu that a newer version is out, if the companion mod is used (see [Install](#install)); the patch never goes online |
 | `settings_menu` | on | A "Community Patch" button in the game's settings, with every switch, tooltips and translations (`localisation/`); the game's checksum is unchanged |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
@@ -46,6 +47,10 @@ curl -fsSL https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/ins
 ```powershell
 irm https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.ps1 | iex
 ```
+
+**The companion mod** ([mod/](mod/README.md), optional) is a launcher mod that keeps the game's checksum. With it the
+patch follows the launcher: once the mod has been enabled, the patch runs only while it is enabled in the playset you
+start with. It also lets the patch tell you when a newer version is out. `follow_mod = 0` in `eu4cp.ini` ignores it.
 
 **Without questions** (`--install`, `--update`, `--uninstall`, `--status`; on Windows `-Install` and so on):
 

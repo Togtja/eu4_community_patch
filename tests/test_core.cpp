@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/Hook.h"
 #include "core/Session.h"
@@ -309,6 +310,67 @@ static void TestTranslations() {
     }
 }
 
+static void WriteText(const fs::path& file, const std::string& text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+}
+
+// The companion mod: which launcher states switch the patch off, and the version it names.
+static void TestCompanionMod() {
+    using namespace companion;
+    CHECK(Older("0.1.0", "0.1.1") && Older("0.9.9", "0.10.0") && Older("1", "1.0.1"));
+    CHECK(!Older("0.1.0", "0.1.0") && !Older("0.2.0", "0.1.9") && !Older("1.0", "1.0.0"));
+    CHECK(!Older("0.1.0", "") && !Older("0.1.0", "new") && !Older("0.1.0", "1.2.3.4") && !Older("0.1.0", "1.2.") &&
+          !Older("0.1.0", "-1"));
+    CHECK((EnabledMods(R"({"disabled_dlcs":["a"],"enabled_mods":["mod/ugc_1.mod","mod\/b \"c\".mod"]})") ==
+           std::vector<std::string>{"mod/ugc_1.mod", "mod/b \"c\".mod"}));
+    CHECK(EnabledMods(R"({"enabled_mods":[],"disabled_dlcs":["dlc/a.dlc"]})").empty());
+    CHECK(EnabledMods("").empty() && EnabledMods(R"({"enabled_mods":["cut off)").size() == 1);
+
+    const fs::path user = fs::temp_directory_path() / "eu4cp_test_mod \xC3\xA6", data = user / "eu4cp";
+    fs::remove_all(user);
+    fs::create_directories(data);
+    const auto look = [&](const std::vector<std::string>& args = {}) {
+        return Look(user, args, data);
+    };
+    const auto enable = [&](const std::string& list) {
+        WriteText(user / "dlc_load.json", "{\"enabled_mods\":[" + list + "]}");
+    };
+    const fs::path mod = user / "workshop" / "42";
+    WriteText(mod / "eu4cp/release.txt", "# newest\r\nversion = 1.2.3\r\n");
+    WriteText(user / "mod/ugc_42.mod", "name=\"EU4 Community Patch\"\npath=\"" + mod.generic_string() + "\"\n");
+    WriteText(user / "mod/other.mod", "name=\"other\"\npath=\"mod/other\"\n");
+    fs::create_directories(user / "mod/other");
+
+    CHECK(!SwitchedOff(look())); // no launcher file at all, never seen
+    enable("\"mod/other.mod\"");
+    CHECK(!look().seen); // other mods do not count
+    enable("\"mod/other.mod\",\"mod/ugc_42.mod\"");
+    CHECK(look().enabled && look().newest == "1.2.3" && !SwitchedOff(look()));
+    enable("\"mod/other.mod\"");
+    CHECK(SwitchedOff(look())); // seen before, now disabled
+    CHECK(look({"-mod=mod/ugc_42.mod"}).enabled);
+    RememberTold(data, "1.2.3");
+    CHECK(ToldVersion(data) == "1.2.3" && SwitchedOff(look())); // both are remembered in one file
+    enable("\"mod/ugc_42.mod\"");
+    fs::remove_all(mod); // Steam is updating it: still enabled, no version known
+    CHECK(look().enabled && look().newest.empty());
+    fs::remove(user / "dlc_load.json");
+    CHECK(SwitchedOff(look()));
+    fs::remove(data / "companion_mod.txt"); // forgotten
+    CHECK(!SwitchedOff(look()));
+    WriteText(user / "mod/eu4cp/eu4cp/release.txt", "version = 2.0\n"); // installed by hand, path relative to the user folder
+    WriteText(user / "mod/eu4cp.mod", "path=\"mod/eu4cp\"\n");
+    enable("\"mod/eu4cp.mod\"");
+    CHECK(look().enabled && look().newest == "2.0");
+    fs::remove_all(user);
+
+    // The mod in the source names this version.
+    const fs::path source = fs::path(EU4CP_SOURCE_DIR) / "mod";
+    CHECK(ReadText(source / "eu4cp/release.txt") == std::string("version = ") + EU4CP_VERSION + "\n");
+    CHECK(DescriptorValue(ReadText(source / "descriptor.mod"), "version") == EU4CP_VERSION);
+}
+
 // A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.
 static void TestNeededPatches() {
     const auto all = AllPatches();
@@ -327,6 +389,7 @@ static void TestNeededPatches() {
 
 int main() {
     TestNeededPatches();
+    TestCompanionMod();
     TestSha256();
     TestConfig();
     TestSessionGates();

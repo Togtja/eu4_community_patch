@@ -113,6 +113,16 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::TriggerProfileNode_Key,
                                         GameField::TriggerProfileNode_Rank};
 
+constexpr GameFn kUpdateNoticeNeeds[] = {
+    GameFn::CFrontEnd_Idle,
+    GameFn::NDialog_ShowConfirm,
+    GameFn::PdxLocalizeAndReplace,
+#ifdef _WIN32 // the game's strings are freed on the game's heap
+    GameFn::Game_OperatorNewArray,
+    GameFn::Game_OperatorDeleteSized,
+#endif
+};
+constexpr GameVar kUpdateNoticeVars[] = {GameVar::g_bContinue};
 constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::VFSInit,
     GameFn::PHYSFS_mount,
@@ -720,6 +730,17 @@ const PatchDef kPatches[] = {
         .needsFields = kMenuNoRestartFields,
         .needsPatch  = "fix_reset_leaks", // each exit would otherwise keep about 18 MB of the old campaign
         .install     = menu_no_restart::Install,
+    },
+    {
+        .key         = "update_notice",
+        .topic       = "interface",
+        .description = "Says in the main menu, once per version, that a newer version of the patch is out. It is known from "
+                       "the Community Patch mod, if that is enabled; the patch itself never goes online",
+        .cls         = PatchClass::Local,
+        .defaultOn   = true,
+        .needs       = kUpdateNoticeNeeds,
+        .needsVars   = kUpdateNoticeVars,
+        .install     = update_notice::Install,
     },
     {
         .key         = "settings_menu",

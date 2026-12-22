@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <shellapi.h>
 #include <shlobj.h>
 // after windows.h
 #include <psapi.h>
@@ -64,20 +65,26 @@ std::filesystem::path Documents() {
     return result;
 }
 
-// The game's user folder: -userdir=<folder> on its command line, else "gameDataPath" in the launcher-settings.json
-// next to the executable ("%USER_DOCUMENTS%/Paradox Interactive/Europa Universalis IV"), else that folder.
-std::filesystem::path GameUserDirectory() {
+} // namespace
+
+std::vector<std::string> CommandLine() {
+    std::vector<std::string> arguments;
     int argc     = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     for (int i = 1; argv && i < argc; ++i) {
-        const std::wstring arg = argv[i];
-        if (arg.starts_with(L"-userdir=") && arg.size() > 9) {
-            std::filesystem::path dir = arg.substr(9);
-            LocalFree(argv);
-            return dir;
-        }
+        const std::u8string arg = std::filesystem::path(argv[i]).u8string();
+        arguments.emplace_back(arg.begin(), arg.end());
     }
     LocalFree(argv);
+    return arguments;
+}
+
+// The game's user folder: -userdir=<folder> on its command line, else "gameDataPath" in the launcher-settings.json
+// next to the executable ("%USER_DOCUMENTS%/Paradox Interactive/Europa Universalis IV"), else that folder.
+std::filesystem::path GameUserDirectory() {
+    for (const std::string& arg : CommandLine())
+        if (arg.starts_with("-userdir=") && arg.size() > 9)
+            return {std::u8string(arg.begin() + 9, arg.end())}; // UTF-8
     const auto documents = Documents();
     if (std::ifstream settings(GameExecutable().parent_path() / "launcher-settings.json"); settings) {
         const std::string text((std::istreambuf_iterator<char>(settings)), std::istreambuf_iterator<char>());
@@ -97,8 +104,6 @@ std::filesystem::path GameUserDirectory() {
         return {};
     return documents / "Paradox Interactive" / "Europa Universalis IV";
 }
-
-} // namespace
 
 std::filesystem::path DataDirectory() {
     static const std::filesystem::path cached = [] {
@@ -136,6 +141,14 @@ bool PatchCode(void* address, const void* bytes, size_t size) {
     FlushInstructionCache(GetCurrentProcess(), address, size);
     DWORD ignored = 0;
     return VirtualProtect(address, size, old, &ignored) != 0;
+}
+
+bool OpenWebPage(const std::string& url) {
+    if (!url.starts_with("https://"))
+        return false;
+    const std::wstring wide(url.begin(), url.end()); // an address is plain ASCII
+    // ShellExecute's result is an error code up to 32, not a handle.
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
 } // namespace eu4cp::platform

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/Hook.h"
 #include "core/Log.h"
@@ -69,6 +70,11 @@ void DeclareSettings(Config& config) {
     config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
 
     config.Declare("general", "enabled", "1", "0 = load nothing; the game runs as vanilla");
+    config.Declare("general",
+                   "follow_mod",
+                   "1",
+                   "1 = once the Community Patch mod has been enabled in the launcher, the patch runs only while it is "
+                   "enabled (in the playset you start with); without the mod it always runs. 0 = ignore the mod");
     config.Declare("multiplayer",
                    "enabled",
                    "0",
@@ -316,6 +322,20 @@ void Start() {
         if (!config.GetBool("general", "enabled")) {
             log::Info("eu4cp: disabled in eu4cp.ini; game runs vanilla");
             return;
+        }
+
+        const auto mod = companion::Look(platform::GameUserDirectory(), platform::CommandLine(), dir);
+        if (companion::SwitchedOff(mod) && config.GetBool("general", "follow_mod")) {
+            log::Info("eu4cp: the Community Patch mod is not enabled, so the patch is off; game runs vanilla (enable the mod "
+                      "in the launcher, or set follow_mod = 0 in eu4cp.ini)");
+            return;
+        }
+        if (mod.enabled)
+            log::Info("eu4cp: the Community Patch mod is enabled; newest version {}",
+                      mod.newest.empty() ? "unknown" : mod.newest);
+        if (companion::Older(EU4CP_VERSION, mod.newest)) {
+            log::Warn("eu4cp: this is version {}, and {} is out", EU4CP_VERSION, mod.newest);
+            companion::SetNewerVersion(mod.newest);
         }
 
         const auto exe         = platform::GameExecutable();

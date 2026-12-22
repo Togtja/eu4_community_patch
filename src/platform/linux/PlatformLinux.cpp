@@ -1,5 +1,7 @@
 #include <dlfcn.h>
+#include <spawn.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <cstdint>
@@ -9,6 +11,7 @@
 #include <regex>
 #include <string>
 #include <system_error>
+#include <thread>
 
 #include "platform/Platform.h"
 
@@ -47,15 +50,25 @@ std::filesystem::path LinuxDataHome() {
     return {};
 }
 
+} // namespace
+
+std::vector<std::string> CommandLine() {
+    std::vector<std::string> arguments;
+    if (std::ifstream cmdline("/proc/self/cmdline", std::ios::binary); cmdline) {
+        std::string arg;
+        for (bool program = true; std::getline(cmdline, arg, '\0'); program = false)
+            if (!program)
+                arguments.push_back(arg);
+    }
+    return arguments;
+}
+
 // The game's user folder: -userdir=<folder> on its command line, else "gameDataPath" in the launcher-settings.json
 // next to the executable (Steam: ".../Europa Universalis IV", GOG: ".../Europa Universalis IV GOG"), else the Steam one.
 std::filesystem::path GameUserDirectory() {
-    if (std::ifstream cmdline("/proc/self/cmdline", std::ios::binary); cmdline) {
-        std::string arg;
-        while (std::getline(cmdline, arg, '\0'))
-            if (arg.starts_with("-userdir=") && arg.size() > 9)
-                return arg.substr(9);
-    }
+    for (const std::string& arg : CommandLine())
+        if (arg.starts_with("-userdir=") && arg.size() > 9)
+            return arg.substr(9);
     const auto home = LinuxDataHome();
     std::error_code ec;
     const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
@@ -79,8 +92,6 @@ std::filesystem::path GameUserDirectory() {
         return {};
     return home / "Paradox Interactive" / "Europa Universalis IV";
 }
-
-} // namespace
 
 std::filesystem::path DataDirectory() {
     // <the game's user folder>/eu4cp, so two games with their own folders (Steam and GOG, or -userdir) keep their own
@@ -123,6 +134,18 @@ bool PatchCode(void* address, const void* bytes, size_t size) {
     std::memcpy(address, bytes, size);
     __builtin___clear_cache(static_cast<char*>(address), static_cast<char*>(address) + size);
     return mprotect(first, end - begin, PROT_READ | PROT_EXEC) == 0;
+}
+
+bool OpenWebPage(const std::string& url) {
+    if (!url.starts_with("https://"))
+        return false;
+    std::string program = "xdg-open", address = url;
+    char* arguments[] = {program.data(), address.data(), nullptr};
+    pid_t child       = 0;
+    if (posix_spawnp(&child, "xdg-open", nullptr, nullptr, arguments, environ) != 0)
+        return false;
+    std::thread([child] { waitpid(child, nullptr, 0); }).detach(); // it can stay for as long as the browser runs
+    return true;
 }
 
 } // namespace eu4cp::platform

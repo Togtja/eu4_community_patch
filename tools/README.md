@@ -12,6 +12,7 @@ top.
 | `autotest_compare.sh` | Speed of two settings, in alternating runs |
 | `menu_roundtrip.sh` | Is a game continued after "exit to menu" the same as a fresh one? |
 | `leak_per_exit.sh` | Memory that each exit to the menu keeps |
+| `mod_test.sh` | The companion mod in the game: the popup about a new version, the off switch, ironman |
 | `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
 | `headless.sh` | Put before any of these to run it in an invisible desktop |
 

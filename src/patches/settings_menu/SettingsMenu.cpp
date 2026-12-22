@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/Log.h"
 #include "core/Runtime.h"
@@ -245,7 +246,12 @@ std::string MakeGui() {
                 Checkbox(g, CheckboxName(r, true), kRightMultiBox, y);
         }
     }
-    Text(g, "eu4cp_note", 60, height - 92, kWidth - 120, "EU4CP_SETTINGS_NOTE");
+    Text(g,
+         "eu4cp_note",
+         60,
+         height - 92,
+         kWidth - 120,
+         companion::NewerVersion().empty() ? "EU4CP_SETTINGS_NOTE" : "EU4CP_SETTINGS_NOTE_OUTDATED");
     const int buttonY = height - 60;
     g += "\t\tguiButtonType = {\n\t\t\tname = \"AgreeButton\"\n\t\t\tposition = { x = " + std::to_string(kWidth / 2 - 170) +
          " y = " + std::to_string(buttonY) +

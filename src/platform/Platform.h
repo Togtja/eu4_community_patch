@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace eu4cp::platform {
 
@@ -20,6 +22,12 @@ std::filesystem::path GameExecutable();
 
 // Folder holding this library.
 std::filesystem::path ModuleDirectory();
+
+// The game's command line, without the program name.
+std::vector<std::string> CommandLine();
+
+// The game's user data folder (saves, settings, dlc_load.json); empty if unknown.
+std::filesystem::path GameUserDirectory();
 
 // Writable folder for eu4cp.ini, eu4cp.log and caches: "eu4cp" inside the game's user data folder (where saves
 // go), which the game can always write to - unlike the library's folder, which Steam's runtime container may mount
@@ -40,5 +48,8 @@ struct MemoryUse {
     uint64_t resident = 0, committed = 0;
 };
 MemoryUse CurrentMemory();
+
+// Opens an https:// address in the player's web browser. False if that could not be started.
+bool OpenWebPage(const std::string& url);
 
 } // namespace eu4cp::platform

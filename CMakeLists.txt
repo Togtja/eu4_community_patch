@@ -48,6 +48,7 @@ FetchContent_MakeAvailable(libdeflate)
 # --- sources --------------------------------------------------------------------------------------------------
 # Shared code (core, game binding, patches): nothing in it may include src/platform/<os>/.
 set(EU4CP_SHARED_SOURCES
+  src/core/CompanionMod.cpp
   src/core/Config.cpp
   src/core/Hook.cpp
   src/core/Log.cpp
@@ -70,6 +71,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/fix_reset_leaks/FixResetLeaks.cpp
   src/patches/fix_subject_modifier_leak/FixSubjectModifierLeak.cpp
   src/patches/settings_menu/SettingsMenu.cpp
+  src/patches/update_notice/UpdateNotice.cpp
   src/patches/save_compress/SaveCompress.cpp
   src/patches/save_numbers/SaveNumbers.cpp
   src/patches/diplomacy_change_monthly/DiplomacyChange.cpp
