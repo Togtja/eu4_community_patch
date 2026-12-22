@@ -145,16 +145,17 @@ void RunConsole() {
         text->Free();
     }
 }
-std::string* g_save    = nullptr; // save = (file name in "save games")
-bool g_menuOnly        = false;   // menu_only = 1: only the ui steps, in the main menu
-bool g_searchContinue  = false;   // search_continue = 1: started without -continuelastsave (see tools/test/autotest.sh)
-std::string* g_saveAs  = nullptr; // save_as =
-long g_menuAfter       = 0;       // menu_after =
-long g_desyncAfter     = 0;       // desync_after =
-bool g_desynced        = false;
-long g_menuCycles      = 1; // menu_cycles =
-long g_menuDone        = 0;
-const void* g_oldIdler = nullptr; // the game's idler before the exit to menu (it runs Idle once more)
+std::string* g_save     = nullptr; // save = (file name in "save games")
+bool g_menuOnly         = false;   // menu_only = 1: only the ui steps, in the main menu
+bool g_searchContinue   = false;   // search_continue = 1: started without -continuelastsave (see tools/test/autotest.sh)
+std::string* g_saveAs   = nullptr; // save_as =
+long g_menuAfter        = 0;       // menu_after =
+long g_desyncAfter      = 0;       // desync_after =
+bool g_desynced         = false;
+long g_menuCycles       = 1; // menu_cycles =
+long g_menuDone         = 0;
+const void* g_oldIdler  = nullptr; // the game's idler before the exit to menu (it runs Idle once more, until the menu)
+const void* g_lastIdler = nullptr; // the same, kept: the next game's idler can be allocated at its address
 
 using EndGameFn = void (*)(void* idler);
 // The CString argument is passed by value: on both ABIs that is the address of a copy. Linux's CString is this
@@ -351,7 +352,10 @@ void IdleDetour(void* idler, bool arg) {
         if (!g_seenIdle) {
             g_seenIdle  = true;
             g_firstIdle = Clock::now();
-            log::Info("autotest: game shown after {:.1f} s; starting in {} s", Since(g_processStart), g_settle);
+            log::Info("autotest: game shown after {:.1f} s; starting in {} s{}",
+                      Since(g_processStart),
+                      g_settle,
+                      idler == g_lastIdler ? " (its idler is at the last game's address)" : "");
         }
         if (Since(g_firstIdle) < double(g_settle))
             return;
@@ -420,10 +424,10 @@ void IdleDetour(void* idler, bool arg) {
         }
         log::Info("autotest: {} days done; exit to menu, then continue {}", done, g_save ? *g_save : "the last save");
         g_endGame(idler);
-        g_oldIdler  = idler;
-        *g_continue = true;
-        g_phase     = Phase::Waiting;
-        g_seenIdle  = false;
+        g_oldIdler = g_lastIdler = idler;
+        *g_continue              = true;
+        g_phase                  = Phase::Waiting;
+        g_seenIdle               = false;
         return;
     }
     if (done >= g_days && g_saveAs) {
@@ -515,6 +519,7 @@ void AnswerMenuDialog() {
 
 void FrontIdleDetour(void* frontEnd, bool arg) {
     g_frontIdle(frontEnd, arg);
+    g_oldIdler = nullptr; // the menu runs, so the old game's idler is gone; the next one may get its address
     if (g_phase == Phase::Done)
         return QuitWhenAllowed();
     if (g_agreeButton)
