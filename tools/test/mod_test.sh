@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests the companion mod (mod/) in the game: the popup about a newer version, that disabling the mod switches the patch
-# off, and that an ironman game goes on with the mod enabled (with a save eu4cp_test_iron_nodlc.eu4: autotest.sh). Every case has a user folder of its own, so no real one is touched; about a minute.
+# off, and that an ironman game goes on with the mod enabled (with a save eu4cp_test_iron_nodlc.eu4: autotest.sh). Every case has a user folder of its own, so no real one is touched; about two minutes.
 #
 #   tools/test/headless.sh tools/test/mod_test.sh [gog|steam]    (default: gog)
 set -uo pipefail
@@ -38,8 +38,9 @@ prepare told enabled yes 9.9.9    # the same, already told
 prepare off disabled yes ""       # enabled once, now disabled
 prepare ignored disabled yes ""   # the same with follow_mod = 0
 
-play new "wait 3; click DefaultConfirm/AgreeButton; wait 2" & play told "wait 4" & wait
-play ignored "wait 1" --set follow_mod=0 &
+play new "wait 3; click DefaultConfirm/AgreeButton; wait 2" # one game at a time: three need more memory than a laptop has
+play told "wait 4"
+play ignored "wait 1" --set follow_mod=0
 mute_start # the patch is off in this one, and the autotest with it: start it directly
 (cd "$GAME_DIR" && exec env "${GAME_ENV[@]}" LD_PRELOAD="$GAME_LIB" ./eu4 -skiplauncher "-userdir=$W/off") > /dev/null 2>&1 &
 GAME=$!

@@ -42,7 +42,7 @@ run_log() { [ ! -f "$LOG" ] || tail -n +"$((START + 1))" "$LOG" | tr -d '\r'; } 
 
 run_linux() {
   local args=(-ex 'set confirm off' -ex 'set debuginfod enabled off' -ex "set environment LD_PRELOAD=$GAME_LIB"
-              -ex 'break main' -ex run) cmd
+              -ex "set args ${GAME_USERDIR:+'-userdir=$GAME_USERDIR'}" -ex 'break main' -ex run) cmd
   for cmd in "$@"; do args+=(-ex "$cmd"); done
   (cd "$GAME_DIR" && LD_LIBRARY_PATH="$GAME_DIR" timeout "$LIMIT" gdb -q -batch "${args[@]}" -ex kill ./eu4 2>&1) |
     grep -vE '^\[|Thread |libthread|debuginfod|^$' || true

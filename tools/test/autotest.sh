@@ -9,8 +9,10 @@
 # the GOG Windows game under Wine, steamwin Steam's (it needs a Steam client: see lib/game.sh). Their folders and the
 # setup for Wine: lib/game.sh.
 # --userdir DIR: use DIR as the game's user folder (saves, settings, eu4cp/), passed on as -userdir=DIR.
+# Steam's Linux copy has a test profile by default (lib/game.sh, GAME_USERDIR).
 # --menu-after D: run D days, exit to the main menu and let the menu continue the same save, then run [days].
 # --menu-cycles N: do that N times in the same process (the memory in use is logged at each exit).
+# --menu-stay: after the last of those exits stay in the main menu and run the --ui steps there (no days after it).
 # --save-as NAME: at the end, save as "save games/NAME.eu4" and quit once it is written.
 # --args "...": extra arguments for the game, e.g. "-seed=12345" (the game's own fixed random seed, used whenever a
 # game starts; with it two runs of the same save give the same game).
@@ -47,6 +49,7 @@ SCENARIO=""
 CONSOLE=""
 MENU_AFTER=""
 MENU_CYCLES=""
+MENU_STAY=""
 SAVE_AS=""
 UI=""
 ROLE=""
@@ -62,6 +65,7 @@ while true; do
     --console) CONSOLE="$2"; shift 2 ;;
     --menu-after) MENU_AFTER="$2"; shift 2 ;;
     --menu-cycles) MENU_CYCLES="$2"; shift 2 ;;
+    --menu-stay) MENU_STAY=1; shift ;;
     --save-as) SAVE_AS="$2"; shift 2 ;;
     --ui) UI="$2"; shift 2 ;;
     --role) ROLE="$2"; shift 2 ;;
@@ -89,7 +93,7 @@ TIMEOUT="${3:-900}"
 COPY="${COPY:-steam}"
 . "$(dirname "$0")/lib/game.sh"
 game_copy "$COPY"
-U="$GAME_USER"
+U="$GAME_USER" USERDIR="${USERDIR:-$GAME_USERDIR}"
 if [ -n "${USERDIR:-}" ]; then U="$USERDIR"; GAME_ARGS+=("-userdir=$USERDIR"); fi
 D="$U/eu4cp"
 [ -n "$NEW_GAME$ROLE${MENU:-}" ] || [ -f "$U/save games/$SAVE" ] || { echo "no save \"$U/save games/$SAVE\"" >&2; exit 2; }
@@ -150,6 +154,7 @@ printf 'save = %s\n' "$SAVE" >> "$D/autotest.ini"
 [ -n "$UI" ] && printf 'ui = %s\n' "$UI" >> "$D/autotest.ini"
 [ -n "$ROLE" ] && printf 'role = %s\n' "$ROLE" >> "$D/autotest.ini"
 [ -n "$QUIT_WHEN" ] && printf 'quit_when = %s\n' "$QUIT_WHEN" >> "$D/autotest.ini"
+[ -n "$MENU_STAY" ] && printf 'menu_stay = 1\n' >> "$D/autotest.ini"
 [ -n "${MENU:-}" ] && printf 'menu_only = 1\n' >> "$D/autotest.ini"
 rm -f "$D/autotest_result.txt"
 LOGLINE=$(wc -l < "$D/eu4cp.log" 2>/dev/null || echo 0)

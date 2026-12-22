@@ -22,6 +22,7 @@
 //   save_as = <name>  at the end, pause and save the game as "save games/<name>.eu4", then quit once it is written
 //   ui = ...          steps through the game's menus before the game starts (UiDriver.cpp), e.g. to host or join a
 //                     multiplayer game; the timeout also covers the menus then
+//   menu_stay = 1     with menu_after: stay in the menu after the exit, run the ui steps there, then "ok"
 //   menu_only = 1     no game: the ui steps run in the main menu, and the run is "ok" once they are done
 //   role = guest      multiplayer guest: never sets the speed or unpauses (the host does), only counts the days
 // In multiplayer (role = host or guest) the run also counts the "is now in sync" reports (a player joined or a game started) and
@@ -154,6 +155,7 @@ long g_desyncAfter      = 0;       // desync_after =
 bool g_desynced         = false;
 long g_menuCycles       = 1; // menu_cycles =
 long g_menuDone         = 0;
+bool g_menuStay         = false;   // menu_stay = 1
 const void* g_oldIdler  = nullptr; // the game's idler before the exit to menu (it runs Idle once more, until the menu)
 const void* g_lastIdler = nullptr; // the same, kept: the next game's idler can be allocated at its address
 
@@ -335,7 +337,7 @@ void IdleDetour(void* idler, bool arg) {
         KeepRunningForGuest(idler);
         return QuitWhenAllowed();
     }
-    if (ui::Configured()) {
+    if (ui::Configured() && !g_menuStay) {
         ui::Tick();
         if (!ui::Failure().empty())
             return Finish("error", ui::Failure());
@@ -422,10 +424,13 @@ void IdleDetour(void* idler, bool arg) {
             std::error_code ec;
             std::filesystem::last_write_time(dir / "save games" / *g_save, std::filesystem::file_time_type::clock::now(), ec);
         }
-        log::Info("autotest: {} days done; exit to menu, then continue {}", done, g_save ? *g_save : "the last save");
+        const bool stay = g_menuStay && g_menuDone >= g_menuCycles;
+        log::Info("autotest: {} days done; exit to menu, then {}",
+                  done,
+                  stay ? std::string("the ui steps there") : "continue " + (g_save ? *g_save : "the last save"));
         g_endGame(idler);
         g_oldIdler = g_lastIdler = idler;
-        *g_continue              = true;
+        *g_continue              = !stay;
         g_phase                  = Phase::Waiting;
         g_seenIdle               = false;
         return;
@@ -524,11 +529,12 @@ void FrontIdleDetour(void* frontEnd, bool arg) {
         return QuitWhenAllowed();
     if (g_agreeButton)
         AnswerMenuDialog();
-    if (ui::Configured())
+    const bool stayed = g_menuStay && g_menuDone >= g_menuCycles;
+    if (ui::Configured() && (stayed || !g_menuStay))
         ui::Tick();
     if (!ui::Failure().empty())
         return Finish("error", ui::Failure());
-    if (g_menuOnly && ui::Done())
+    if ((g_menuOnly || stayed) && ui::Done())
         return Finish("ok", "ui steps done in the main menu");
     if (Since(g_processStart) > double(g_timeout))
         return Finish("timeout", "still in the menu");
@@ -741,6 +747,8 @@ bool ReadRequest(const std::filesystem::path& file) {
             g_menuCycles = value;
         if (key == "search_continue")
             g_searchContinue = value > 0;
+        if (key == "menu_stay")
+            g_menuStay = value > 0;
         if (key == "menu_only")
             g_menuOnly = value > 0;
         if (key == "save" || key == "save_as") {

@@ -5,6 +5,8 @@
 #   GAME_DIR    the game folder; EU4_DIR, EU4_GOG_DIR, EU4CP_WIN_GAME and EU4CP_STEAM_WIN_GAME override the defaults below
 #   GAME_USER   its user folder (saves, settings, eu4cp/); the GOG builds have their own, the
 #               Windows one in the Wine prefix
+#   GAME_USERDIR  the same if the game must be told (-userdir=...), else empty: Steam's Linux game plays tests in a
+#               profile of its own, EU4CP_STEAM_USERDIR, if that folder exists, as the usual one has real saves in it
 #   GAME_LIB    this repository's build for it; EU4CP_LIB overrides it, to test another build
 #   GAME_ENV    environment variables it needs
 #   GAME_WINE   "wine" or "proton" for a Windows copy, else empty (start and stop it with wine_game, wine_kill)
@@ -18,15 +20,18 @@ WIN_GAME=${EU4CP_WIN_GAME:-$HOME/personal/games/EU4_GOG/windows}
 STEAM_WIN_GAME=${EU4CP_STEAM_WIN_GAME:-$HOME/personal/games/EU4_SteamWin}
 PROTON=${EU4CP_PROTON:-$HOME/.local/share/Steam/steamapps/common/Proton - Experimental}
 STEAM_WIN_COMPAT=${EU4CP_STEAM_WIN_COMPAT:-$HOME/personal/games/EU4_SteamWin_compat}
+STEAM_USERDIR=${EU4CP_STEAM_USERDIR:-$HOME/personal/games/eu4cp_steam_test_profile}
 # shellcheck disable=SC2034  # used by the scripts that source this file
 game_copy() {
     local users="${XDG_DATA_HOME:-$HOME/.local/share}/Paradox Interactive"
     GAME_LIB="${EU4CP_LIB:-$REPO/build/libeu4cp.so}"
     GAME_ENV=()
     GAME_WINE=""
+    GAME_USERDIR=""
     case "$1" in
       steam) GAME_DIR="${EU4_DIR:-$HOME/.local/share/Steam/steamapps/common/Europa Universalis IV}"
              GAME_USER="$users/Europa Universalis IV"
+             if [ -d "$STEAM_USERDIR" ]; then GAME_USERDIR="$STEAM_USERDIR" GAME_USER="$STEAM_USERDIR"; fi
              GAME_ENV=(SteamAppId=236850 SteamGameId=236850) ;;
       gog)   GAME_DIR="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG/linux/data/noarch/game}"
              GAME_USER="$users/Europa Universalis IV GOG" ;;

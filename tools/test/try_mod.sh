@@ -18,7 +18,9 @@ SANDBOX="${EU4CP_TRY_DIR:-$HOME/personal/games/eu4cp_try}"
 MARK="$SANDBOX/eu4cp-sandbox" # only a folder with this file is ever emptied
 OLD=0.1.0 NEW=0.2.0
 game_copy "${EU4CP_TRY_COPY:-steam}"
+# Your own settings (the volume, the language) are only read.
 REAL="$GAME_DIR" REAL_USER="$GAME_USER"
+[ "$GAME_USERDIR" = "" ] || REAL_USER="${XDG_DATA_HOME:-$HOME/.local/share}/Paradox Interactive/Europa Universalis IV"
 
 remove() {
   [ -e "$SANDBOX" ] || return 0
@@ -42,7 +44,7 @@ packages() { # builds both versions if there are none newer than the sources
   local newest version
   for version in "$OLD" "$NEW"; do
     newest="$SANDBOX.build/$version/eu4cp-linux-x86_64.tar.gz"
-    if [ ! -f "$newest" ] || [ -n "$(find src localisation mod CMakeLists.txt -newer "$newest" -print -quit)" ]; then
+    if [ ! -f "$newest" ] || [ -n "$(find src localisation gfx mod CMakeLists.txt -newer "$newest" -print -quit)" ]; then
       echo "Building version $version..."
       DIST="$SANDBOX.build/$version" EU4CP_TEST_VERSION="$version" tools/release/package.sh linux > /dev/null
     fi
