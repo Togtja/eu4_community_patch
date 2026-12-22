@@ -1,5 +1,5 @@
 #pragma once
-// The companion mod (mod/ in the source): a launcher mod with nothing but a version file, so it keeps the game's
+// The companion mod (mod/ in the source): a launcher mod with a version file and a message, so it keeps the game's
 // checksum. Through it the launcher switches the patch: once the mod has been enabled, the patch runs only while it is.
 // Steam keeps the mod up to date, so its version file says which version of the patch is the newest.
 //
@@ -16,13 +16,19 @@
 namespace eu4cp::companion {
 
 struct Mod {
-    bool enabled = false; // now
-    bool seen    = false; // now or at an earlier start
-    std::string newest;   // the newest version of the patch, as the enabled mod says it; empty if it says none
+    bool enabled = false;         // now
+    bool seen    = false;         // now or at an earlier start
+    std::string newest;           // the newest version of the patch, as the enabled mod says it; empty if it says none
+    std::filesystem::path folder; // the enabled mod's files; empty if they cannot be read
 };
 
 // Looks for the mod among the enabled ones and remembers it.
 Mod Look(const std::filesystem::path& userDir, const std::vector<std::string>& commandLine, const std::filesystem::path& dataDir);
+
+// The mod says in the main menu that the patch is not running (interface/00_eu4cp_not_running.gui). A running patch hides
+// that: this writes an empty file of that name into `cover`, a folder to be put in front of the mod's in the game's file
+// system. False if the mod has no such file or it cannot be written.
+bool WriteCover(const Mod& mod, const std::filesystem::path& cover);
 
 // Whether the patch must stay off: the mod was enabled once and is not now.
 inline bool SwitchedOff(const Mod& mod) {

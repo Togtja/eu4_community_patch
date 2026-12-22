@@ -158,6 +158,10 @@ EU4CP_GAME_FN(CCountry_UpdateCasusBellis, "void CCountry::UpdateCasusBellis(bool
 // What CCountry::UpdateCasusBellis forwards to, on CCountry_CasusBellis (Windows inlines the forwarder).
 EU4CP_GAME_FN(CCountryCasusBellis_UpdateCasusBellis, "void CCountryCasusBellis::UpdateCasusBellis(bool, const char*)")
 EU4CP_GAME_FN(CCountryCachedData_CalcDiploRelations, "void CCountryCachedData::CalcDiploRelations()")
+// companion mod (core/Runtime.cpp)
+EU4CP_GAME_FN(MountGameVFS,
+              "void MountGameVFS(CDLCManager&, const CString&, bool) - mounts the DLCs and mods; interface files and texts are "
+              "read after it")
 // settings_menu
 EU4CP_GAME_FN(VFSInit,
               "bool VFSInit(const char*, const char*, bool) - sets the file system up; mounting the game's own "

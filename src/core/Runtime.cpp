@@ -279,6 +279,36 @@ void InstallHandshake(const GameBinding& game, const Config& config) {
               *g_fingerprint);
 }
 
+// The companion mod says in the main menu that the patch is not running. The patch runs, so it hides that: once the game
+// has mounted all mods, and before it reads any interface file, a folder with an empty file of the same name goes in front.
+using MountGameVfsFn          = void (*)(void* dlcManager, const void* path, bool);
+using MountFolderFn           = int (*)(const char* dir, const char* mountPoint, int append);
+MountGameVfsFn g_mountGameVfs = nullptr;
+MountFolderFn g_mountFolder   = nullptr;
+std::string* g_cover          = nullptr; // heap: no dynamic initialisers in this library
+void MountGameVfsDetour(void* dlcManager, const void* path, bool arg) {
+    g_mountGameVfs(dlcManager, path, arg);
+    if (g_mountFolder(g_cover->c_str(), nullptr, 0) == 0) // 0: in front
+        log::Warn("companion mod: its \"not running\" message could not be hidden");
+    else
+        log::Info("companion mod: its \"not running\" message is hidden");
+}
+
+void QuietTheMod(const GameBinding& game, const companion::Mod& mod, const std::filesystem::path& dataDir) {
+    const auto cover = dataDir / "mod_cover";
+    if (!mod.enabled || g_installed.empty() || !companion::WriteCover(mod, cover))
+        return; // nothing runs, or there is nothing to cover
+    if (!game.Has(GameFn::MountGameVFS) || !game.Has(GameFn::PHYSFS_mount))
+        return log::Warn("companion mod: MountGameVFS not found; the main menu will say the patch is not running");
+    g_cover       = new std::string(cover.string());
+    g_mountFolder = reinterpret_cast<MountFolderFn>(game.Get(GameFn::PHYSFS_mount));
+    auto hooks    = std::make_unique<HookSet>();
+    hooks->Add(game.Get(GameFn::MountGameVFS), &MountGameVfsDetour, &g_mountGameVfs, "MountGameVFS");
+    if (!hooks->Ok() || !hooks->Install())
+        return log::Warn("companion mod: the main menu will say the patch is not running");
+    (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
+}
+
 } // namespace
 
 void ReportInstalledPatches() {
@@ -355,6 +385,7 @@ void Start() {
         InstallSessionTracking(game);
         InstallPatches(game, config, dir, exe.parent_path());
         InstallHandshake(game, config); // after the gates: the fingerprint is made from them
+        QuietTheMod(game, mod, dir);
         autotest::InstallIfRequested(game, dir);
     }
     catch (const std::exception& e) {

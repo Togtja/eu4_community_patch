@@ -180,6 +180,7 @@ EU4CP_WINDOWS_VAR(CStaticModifier_vtable, "48 89 5C 24 10 48 89 4C 24 08 57 48 8
 // --- settings_menu (names from eu4.pdb). VFSInit: PHYSFS_init, then (inlined VFSMountBaseDir) PHYSFS_getBaseDir,
 // MountDirAsHighestPrio, RefreshMountedList, as its last step. CCheckBox::SetCheckedWithoutNotify and IsDown are
 // inlined here: the patch writes the state (CCheckBox_State) and calls ActivateCurrentState itself.
+EU4CP_WINDOWS_FN(MountGameVFS, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 20 44 88 44 24 18 55 48 8D AC 24 40 FE FF FF")
 EU4CP_WINDOWS_FN(VFSInit, "48 89 5C 24 08 48 89 74 24 10 44 88 44 24 18 55 57 41 56 48 8D 6C 24 C0")
 EU4CP_WINDOWS_FN(CAchievementsManager_SetValidated, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 0F B6 FA")
 EU4CP_WINDOWS_FN(PdxLocalizeAndReplace, "44 89 4C 24 20 4C 89 44 24 18 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30")

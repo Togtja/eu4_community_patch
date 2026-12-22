@@ -1,0 +1,39 @@
+# The band in the main menu that says the patch is not running. A running patch puts an empty file in front of this one.
+#
+# frontend_link_item is the one window of the main menu that is defined on its own: each of the five link buttons at the
+# bottom right is a copy of it. The first definition of a window wins and files are read by name, so this one does, and
+# frontend.gui, which many interface mods replace, is left alone. Every copy draws the band 37 pixels further right, the
+# leftmost last: with no borders at the ends they look like one, and the text of the last covers the others. It sits above
+# the "Continue Game" panel, which is there when the player has a save.
+guiTypes = {
+	windowType = {
+		name = "frontend_link_item"
+		size = { x = 36 y = 36 }
+		guiButtonType = {
+			name = "button"
+			quadTextureSprite = "homepage"
+		}
+		iconType = {
+			name = "frame"
+			spriteType = "icon_link_frame"
+			alwaystransparent = yes
+		}
+		iconType = {
+			name = "eu4cp_not_running_band"
+			spriteType = "GFX_eu4cp_not_running"
+			position = { x = -845 y = -270 }
+			alwaystransparent = yes
+		}
+		instantTextBoxType = {
+			name = "eu4cp_not_running_text"
+			position = { x = -691 y = -258 }
+			font = "vic_22"
+			borderSize = { x = 0 y = 0 }
+			text = "EU4CP_NOT_RUNNING"
+			maxWidth = 600
+			maxHeight = 60
+			format = centre
+			alwaystransparent = yes
+		}
+	}
+}

@@ -134,8 +134,10 @@ Mod Look(const fs::path& userDir, const std::vector<std::string>& commandLine, c
         if (!release && entry != memory.mod)
             continue;
         mod.enabled = true;
-        if (release)
+        if (release) {
             mod.newest = LineValue(*release, "version");
+            mod.folder = userDir / folder;
+        }
         if (memory.mod != entry) {
             memory.mod = entry;
             Remember(dataDir, memory);
@@ -144,6 +146,17 @@ Mod Look(const fs::path& userDir, const std::vector<std::string>& commandLine, c
     }
     mod.seen = !memory.mod.empty();
     return mod;
+}
+
+bool WriteCover(const Mod& mod, const fs::path& cover) {
+    const fs::path notice = fs::path("interface") / "00_eu4cp_not_running.gui";
+    std::error_code ec;
+    if (mod.folder.empty() || !fs::exists(mod.folder / notice, ec))
+        return false;
+    fs::create_directories((cover / notice).parent_path(), ec);
+    std::ofstream out(cover / notice, std::ios::binary | std::ios::trunc);
+    out << "guiTypes = {\n}\n";
+    return bool(out.flush());
 }
 
 const std::string& NewerVersion() {

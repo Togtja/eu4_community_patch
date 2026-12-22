@@ -141,6 +141,7 @@ EU4CP_LINUX_FN(CCountry_UpdateCasusBellis, "_ZN8CCountry17UpdateCasusBellisEbPKc
 // CCountry::UpdateCasusBellis is out of line here: the patch calls it.
 EU4CP_LINUX_NONE(CCountryCasusBellis_UpdateCasusBellis)
 EU4CP_LINUX_FN(CCountryCachedData_CalcDiploRelations, "_ZN18CCountryCachedData18CalcDiploRelationsEv")
+EU4CP_LINUX_FN(MountGameVFS, "_Z12MountGameVFSR11CDLCManagerRK7CStringb")
 EU4CP_LINUX_FN(VFSInit, "_Z7VFSInitPKcS0_b")
 EU4CP_LINUX_FN(CAchievementsManager_SetValidated, "_ZN20CAchievementsManager12SetValidatedEb")
 EU4CP_LINUX_FN(PdxLocalizeAndReplace, "_Z21PdxLocalizeAndReplacePKcPK24CPdxLocalizeKeyValuePairi")

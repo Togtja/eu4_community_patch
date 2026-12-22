@@ -363,12 +363,17 @@ static void TestCompanionMod() {
     WriteText(user / "mod/eu4cp.mod", "path=\"mod/eu4cp\"\n");
     enable("\"mod/eu4cp.mod\"");
     CHECK(look().enabled && look().newest == "2.0");
+    CHECK(!WriteCover(look(), data / "cover") && !WriteCover(Mod{}, data / "cover")); // no notice to hide
+    WriteText(user / "mod/eu4cp/interface/00_eu4cp_not_running.gui", "notice");
+    CHECK(WriteCover(look(), data / "cover"));
+    CHECK(ReadText(data / "cover/interface/00_eu4cp_not_running.gui") == "guiTypes = {\n}\n");
     fs::remove_all(user);
 
     // The mod in the source names this version.
     const fs::path source = fs::path(EU4CP_SOURCE_DIR) / "mod";
     CHECK(ReadText(source / "eu4cp/release.txt") == std::string("version = ") + EU4CP_VERSION + "\n");
     CHECK(DescriptorValue(ReadText(source / "descriptor.mod"), "version") == EU4CP_VERSION);
+    CHECK(fs::exists(source / "interface/00_eu4cp_not_running.gui")); // the name WriteCover knows
 }
 
 // A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.

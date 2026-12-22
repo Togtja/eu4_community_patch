@@ -1,0 +1,7 @@
+spriteTypes = {
+	spriteType = {
+		name = "GFX_eu4cp_not_running"
+		texturefile = "gfx//interface//eu4cp_not_running.tga"
+		noOfFrames = 1
+	}
+}

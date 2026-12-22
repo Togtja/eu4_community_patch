@@ -58,6 +58,7 @@ else echo "skip ironman: no $IRON"; fi
 
 ok "a newer version is told in the menu" 1 "$(lines new 'told about version 9.9.9')"
 ok "Yes opens the install page" "https://github.com/Togtja/eu4_community_patch#install" "$(cat "$W/opened" 2>/dev/null)"
+ok "the mod's \"not running\" message is hidden" 1 "$(lines new 'not running" message is hidden')"
 ok "with the mod the checksum matches" 1 "$(lines new 'game checksum matches')"
 ok "told once only" 0 "$(lines told 'told about version')"
 ok "and the patch runs" 1 "$(lines told 'enabled patch\(es\) installed')"
