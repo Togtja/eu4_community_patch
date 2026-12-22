@@ -6,7 +6,7 @@ when every player runs the patch with the same settings (in progress, see [PLAN.
 
 Status: **early development**. Native Linux works; the Windows build (`version.dll`, cross-built with MinGW-w64)
 runs every patch in the GOG and Steam Windows games (`borderless_fullscreen` is Linux only), and a Linux and a Windows
-player can play together, also with the gameplay patches on (`multiplayer = 1`; tested with the GOG Windows game).
+player can play together, also with the gameplay patches on (`multiplayer = 1`).
 
 Each patch lives in `src/patches/<name>/` with a short README on how it works.
 

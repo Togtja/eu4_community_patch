@@ -3,7 +3,7 @@
 # Windows game under Wine on either side), both play the same days of a new game and each says whether anyone went out
 # of sync.
 #
-#   tools/test/mp_test.sh [--host-copy gog|win] [--guest-copy steam|gog|win] [--set key=value]... [days] [timeout]
+#   tools/test/mp_test.sh [--host-copy gog|win] [--guest-copy steam|gog|win|steamwin] [--set key=value]... [days] [timeout]
 #   e.g. Windows host, Linux guest: tools/test/mp_test.sh --host-copy win --guest-copy gog 40
 #
 # Both games run with -nakamamp (Paradox's multiplayer service), the host also with -hardoos (the full out-of-sync
@@ -22,6 +22,7 @@
 # run must then end with "oos", which shows the check works.
 # --guest-copy win or --host-copy win: the GOG Windows game plays that side. It logs in with the Paradox account kept in
 # its own profile (log in once by hand in its multiplayer menu, with another account than the other side's).
+# --guest-copy steamwin: Steam's Windows game, logged in through the running Steam client.
 # --guest-userdir DIR gives the Steam copy a user folder of its own: needed when the usual one has mods switched on (the
 # GOG copy has none, so the versions differ), and the test then stays away from the saves there. A settings.txt with
 # language="l_english" in it avoids the question at the first start.
@@ -37,7 +38,7 @@ while :; do
     --set) SETS+=(--set "$2"); shift 2 ;;
     --desync) GUEST_EXTRA+=(--desync-after 10); shift ;; # the guest leaves the host's game state after 10 days
     --guest-userdir) GUEST_USERDIR="$2"; shift 2 ;;        # the Steam guest's user folder (default: its usual one)
-    --guest-copy) GUEST_COPY="$2"; shift 2 ;;              # steam (default), gog or win
+    --guest-copy) GUEST_COPY="$2"; shift 2 ;;              # steam (default), gog, win or steamwin
     --host-copy) HOST_COPY="$2"; shift 2 ;;                # gog (default) or win
     --host-set) HOST_EXTRA+=(--set "$2"); shift 2 ;;   # a setting for one side only, e.g. to test the handshake
     --guest-set) GUEST_EXTRA+=(--set "$2"); shift 2 ;;

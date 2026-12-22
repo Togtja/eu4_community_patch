@@ -117,7 +117,8 @@ rely on Phase 1 startup gains.
   handshake; `tools/test/mp_test.sh` plays Linux against Windows (either side hosting), in sync with every gameplay
   patch on.
 - Done (2026-12-22): Steam's Windows build (depot 236852). It has no DRM wrapper, but is a build of its own with some
-  classes laid out differently: its rows are in `src/game/windows/WindowsSteam.inc`. Tested with Proton.
+  classes laid out differently: its rows are in `src/game/windows/WindowsSteam.inc`. Tested with
+  Proton, also as the guest of a Linux host with every gameplay patch on (in sync).
 
 **4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand. Look into
 it once the patches and the Windows port are ready: e.g. a small installer or script that puts the library next to
