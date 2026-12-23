@@ -156,7 +156,7 @@ function Invoke-Eu4cpInstaller {
         $changed = $false
         foreach ($dir in $games) {
             $what = if ($Uninstall) { 'Uninstall from' } else { 'Install into' }
-            if ($games.Count -gt 1 -and -not $Yes -and (Read-Host "$what $dir? [Y/n]") -match '^[nN]') { continue }
+            if ($games.Count -gt 1 -and -not $Yes -and (Read-Host "$what ${dir}? [Y/n]") -match '^[nN]') { continue }
             $dll = Join-Path $dir 'version.dll'
             if ((Test-Path -LiteralPath $dll) -and -not (Test-Ours $dll)) {
                 Write-Warning "$dir has another mod's version.dll; it was left alone and nothing was changed there."
