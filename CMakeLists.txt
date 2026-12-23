@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(eu4cp VERSION 0.1.0 LANGUAGES C CXX)
+project(eu4cp VERSION 0.1.1 LANGUAGES C CXX)
 
 # EU4 Community Patch: runtime patch library loaded into the game process.
 #   Linux:   libeu4cp.so, loaded by loader/libpops_api.so (installed in the game's folder) or with LD_PRELOAD.
