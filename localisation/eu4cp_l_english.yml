@@ -16,7 +16,7 @@
  EU4CP_COLUMN_SINGLE:0 "Single"
  EU4CP_COLUMN_SINGLE_TIP:0 "On in single-player games."
  EU4CP_COLUMN_MULTI:0 "Multi"
- EU4CP_COLUMN_MULTI_TIP:0 "On in multiplayer games, when §Yuse the multiplayer switches§! is ticked. Every player then needs the patch with the same switches.\nA change applies from the next multiplayer game you host or join."
+ EU4CP_COLUMN_MULTI_TIP:0 "On in multiplayer games, when §Yuse the multiplayer options§! is ticked. Every player then needs the patch with the same options.\nA change applies from the next multiplayer game you host or join."
 
  # Section headings
  EU4CP_HEAD_performance:0 "Performance"
@@ -30,8 +30,8 @@
  EU4CP_HEAD_gameplay:0 "Gameplay (changes the game)"
 
  # Multiplayer mode ([multiplayer] enabled)
- EU4CP_NAME_multiplayer_enabled:0 "Use the multiplayer switches"
- EU4CP_TIP_multiplayer_enabled:0 "Off: multiplayer games run every gameplay patch and bug fix like the unpatched game, so you can play with people who do not have the patch.\nOn: the §YMulti§! column applies, and every player needs the patch with the same version and the same Multi switches (others are refused when they join).\nA change applies from the next multiplayer game you host or join."
+ EU4CP_NAME_multiplayer_enabled:0 "Use the multiplayer options"
+ EU4CP_TIP_multiplayer_enabled:0 "Off: multiplayer games run every gameplay patch and bug fix like the unpatched game, so you can play with people who do not have the patch.\nOn: the §YMulti§! column applies, and every player needs the patch with the same version and the same Multi options (others are refused when they join).\nA change applies from the next multiplayer game you host or join."
 
  # One name and one tooltip per patch: EU4CP_NAME_<patch> and EU4CP_TIP_<patch>
  EU4CP_NAME_measure:0 "Measure speed"
@@ -90,13 +90,13 @@
 
  # Sharing settings as a code (settings window), and the message when a multiplayer game cannot be joined
  EU4CP_CODE_MULTI:0 "Multiplayer code"
- EU4CP_CODE_MULTI_TIP:0 "The multiplayer switches as a code: the §YMulti§! column and whether it is used. Players with the same code (and the same version of the patch) can play together.\nCopy it with §YCtrl+C§!, or enter another player's code here: the ticks above follow it. §YSave§! keeps them."
+ EU4CP_CODE_MULTI_TIP:0 "The multiplayer options as a code: the §YMulti§! column and whether it is used. Players with the same code (and the same version of the patch) can play together.\nCopy it with §YCtrl+C§!, or enter another player's code here: the ticks above follow it. §YSave§! keeps them."
  EU4CP_CODE_SETTINGS:0 "Settings code"
  EU4CP_CODE_SETTINGS_TIP:0 "Every tick in this window as a code; the part after the - is the multiplayer code.\nCopy it with §YCtrl+C§!, or enter another one here: the ticks above follow it. §YSave§! keeps them."
  EU4CP_NAME_join_settings:0 "Explain a refused join"
- EU4CP_TIP_join_settings:0 "If you cannot join a multiplayer game because the host has other multiplayer switches of this patch, shows the host's code and offers to use the same settings."
+ EU4CP_TIP_join_settings:0 "If you cannot join a multiplayer game because the host has other multiplayer options of this patch, shows the host's code and offers to use the same settings."
  EU4CP_JOIN_TITLE:0 "Not the same settings"
  EU4CP_JOIN_SETTINGS_TEXT:0 "The host plays with other multiplayer settings of the Community Patch.\n\nHost: §Y{HOST}§!    You: §Y{OWN}§!\n\nUse the host's settings? You can then join again."
  EU4CP_JOIN_OFF:0 "off"
- EU4CP_JOIN_WITHOUT_TEXT:0 "The host plays without the Community Patch's multiplayer switches; you have them on (§Y{OWN}§!).\n\nTurn them off? You can then join again."
+ EU4CP_JOIN_WITHOUT_TEXT:0 "The host plays without the Community Patch's multiplayer options; you have them on (§Y{OWN}§!).\n\nTurn them off? You can then join again."
  EU4CP_JOIN_VERSION_TEXT:0 "The host has version §Y{HOST}§! of the Community Patch, you have §Y{OWN}§!. Both need the same one.\n\nOpen the page that shows how to install it?"

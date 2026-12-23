@@ -28,7 +28,7 @@ Each patch lives in `src/patches/<name>/` with a short README on how it works.
 | `diplomacy_change_monthly`, `monthly_skip_dead_tags`, `estates_monthly_validity`, `tradition_refresh` | off | Gameplay-changing speedups (from EU4Perf), each with its drawback described in `eu4cp.ini` and the in-game menu |
 | `update_notice` | on | Changes the patch's icon in the main menu when a newer version is out; a click on it offers the update, if the companion mod is used (see [Install](#install)); the patch never goes online |
 | `join_settings` | on | Says why a multiplayer game could not be joined when the patch's settings are the reason, shows the host's settings code and takes it over if you want |
-| `settings_menu` | on | A "Community Patch" button in the main menu and in the menu of a running game, with every switch, tooltips, codes to share your settings and translations (`localisation/`); the game's checksum is unchanged |
+| `settings_menu` | on | A "Community Patch" button in the main menu and in the menu of a running game, with every option, tooltips, codes to share your settings and translations (`localisation/`); the game's checksum is unchanged |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
 ## Install

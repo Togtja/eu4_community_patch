@@ -75,11 +75,11 @@ void DeclareSettings(Config& config) {
                            "[multiplayer] multiplayer = 1 (every player then runs the same patch and settings).");
     config.DescribeSection("gameplay",
                            "Faster, but the game plays out differently from the unpatched game (see each patch). "
-                           "All off by default. These switches are for single player; multiplayer has its own below.");
+                           "All off by default. These options are for single player; multiplayer has its own below.");
     config.DescribeSection("multiplayer",
                            "multiplayer = 0: a multiplayer game runs every [gameplay] patch as the unpatched game, so "
                            "you can play with people who do not have the patch (the other sections stay on: they do not "
-                           "change the game). multiplayer = 1: the multiplayer.* switches below apply instead, and every "
+                           "change the game). multiplayer = 1: the multiplayer.* options below apply instead, and every "
                            "player needs the patch with the same version and the same multiplayer.* settings.");
     config.DescribeSection("diagnostics", "For measuring and checking the patch; not needed to play.");
 
@@ -92,7 +92,7 @@ void DeclareSettings(Config& config) {
     config.Declare("multiplayer",
                    "enabled",
                    "0",
-                   "1 = use the multiplayer.* switches in multiplayer (every player needs the same patch and settings)");
+                   "1 = use the multiplayer.* options in multiplayer (every player needs the same patch and settings)");
     config.Place("multiplayer", "enabled", "multiplayer", "multiplayer");
     for (const PatchDef& p : AllPatches()) {
         const char* topic = p.bugFix ? "fixes" : ChangesGame(p) ? "gameplay" : p.topic;
