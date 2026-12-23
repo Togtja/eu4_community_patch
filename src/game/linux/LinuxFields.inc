@@ -255,6 +255,8 @@ EU4CP_LINUX_FIELD(CMonarch_Culture, 0x58)
 EU4CP_LINUX_FIELD(CMonarch_Dynasty, 0x60)
 EU4CP_LINUX_FIELD(CMonarch_RulerFlags, 0x98)
 // CBitmapFont::InitPostRead reads all but the factor, which GetHeight multiplies the line height with
+EU4CP_LINUX_FIELD(CGraphicsSettings_Resolution, 0xe0)
+EU4CP_LINUX_FIELD(CGraphicsSettings_GuiScale, 0xf8)
 EU4CP_LINUX_FIELD(CBitmapFont_Graphics, 0x40)
 EU4CP_LINUX_FIELD(CBitmapFont_AssetPath, 0xc0)
 EU4CP_LINUX_FIELD(CBitmapFont_ScaledAssetPath, 0xe0)

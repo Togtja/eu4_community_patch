@@ -146,6 +146,9 @@ namespace sharp_text {
 bool Install(PatchContext& ctx);
 void Report();
 } // namespace sharp_text
+namespace ui_scale {
+bool Install(PatchContext& ctx);
+} // namespace ui_scale
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice

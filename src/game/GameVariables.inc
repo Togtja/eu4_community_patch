@@ -79,3 +79,9 @@ EU4CP_GAME_VAR(CQueenChange_vtable, 8, "vtable for CQueenChange (Windows: its de
 EU4CP_GAME_VAR(CNullMonarch_pNullMonarch, 8, "CNullMonarch* CNullMonarch::_pNullMonarch (the ruler of a country without one)")
 EU4CP_GAME_VAR(CNullHeir_pNullHeir, 8, "CNullHeir* CNullHeir::_pNullHeir (the heir of a country without one)")
 EU4CP_GAME_VAR(CNullQueen_pNullQueen, 8, "CNullQueen* CNullQueen::_pNullQueen (the consort of a country without one)")
+EU4CP_GAME_VAR(CTooltipViewController_Offset,
+               8,
+               "CVector2<int> ToolTipOffset: how far tooltips are from the mouse pointer (0, 0 until the first one shows)")
+EU4CP_GAME_VAR(CTooltipViewController_BigOffsetAbove,
+               4,
+               "int nResChangeThreshold: the screen height above which that is tooltip_offset_big (0 until the first one)")

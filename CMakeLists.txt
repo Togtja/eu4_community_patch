@@ -112,6 +112,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/settings_menu/SettingsMenu.cpp
   src/patches/join_settings/JoinSettings.cpp
   src/patches/sharp_text/SharpText.cpp
+  src/patches/ui_scale/UiScale.cpp
   src/patches/update_notice/UpdateNotice.cpp
   src/patches/save_compress/SaveCompress.cpp
   src/patches/save_numbers/SaveNumbers.cpp

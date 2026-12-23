@@ -74,6 +74,21 @@ void Remember(const fs::path& dataDir, const std::string& mod) {
         log::Warn("companion mod: cannot write {}", MemoryFile(dataDir).string());
 }
 
+// The enabled mods' descriptors, as dlc_load.json and the command line name them.
+std::vector<std::string> Enabled(const fs::path& userDir, const std::vector<std::string>& commandLine) {
+    std::vector<std::string> enabled = EnabledMods(Read(userDir / "dlc_load.json").value_or(""));
+    for (const std::string& argument : commandLine)
+        if (argument.starts_with("-mod="))
+            enabled.push_back(argument.substr(5));
+    return enabled;
+}
+// A mod's folder; empty if its descriptor cannot be read or names none.
+fs::path Folder(const fs::path& userDir, const std::string& entry) {
+    const auto descriptor = Read(userDir / FromUtf8(entry));
+    const fs::path folder = descriptor ? FromUtf8(DescriptorValue(*descriptor, "path")) : fs::path{};
+    return folder.empty() ? folder : userDir / folder;
+}
+
 std::string& Newer() { // made on first use: no dynamic initialisers in this library
     static std::string version;
     return version;
@@ -113,25 +128,27 @@ bool Older(std::string_view a, std::string_view b) {
     return left && right && *left < *right;
 }
 
-Mod Look(const fs::path& userDir, const std::vector<std::string>& commandLine, const fs::path& dataDir) {
-    std::vector<std::string> enabled = EnabledMods(Read(userDir / "dlc_load.json").value_or(""));
-    for (const std::string& argument : commandLine)
-        if (argument.starts_with("-mod="))
-            enabled.push_back(argument.substr(5));
+std::vector<fs::path> EnabledFolders(const fs::path& userDir, const std::vector<std::string>& commandLine) {
+    std::vector<fs::path> folders;
+    for (const std::string& entry : Enabled(userDir, commandLine))
+        if (fs::path folder = Folder(userDir, entry); !folder.empty())
+            folders.push_back(std::move(folder));
+    return folders;
+}
 
+Mod Look(const fs::path& userDir, const std::vector<std::string>& commandLine, const fs::path& dataDir) {
     std::string known = Recall(dataDir);
     Mod mod;
-    for (const std::string& entry : enabled) {
-        const auto descriptor = Read(userDir / FromUtf8(entry));
-        const fs::path folder = descriptor ? FromUtf8(DescriptorValue(*descriptor, "path")) : fs::path{};
-        const auto release    = folder.empty() ? std::nullopt : Read(userDir / folder / "eu4cp" / "release.txt");
+    for (const std::string& entry : Enabled(userDir, commandLine)) {
+        const fs::path folder = Folder(userDir, entry);
+        const auto release    = folder.empty() ? std::nullopt : Read(folder / "eu4cp" / "release.txt");
         // The mod seen before counts as enabled even if its files cannot be read now (Steam is updating it).
         if (!release && entry != known)
             continue;
         mod.enabled = true;
         if (release) {
             mod.newest = LineValue(*release, "version");
-            mod.folder = userDir / folder;
+            mod.folder = folder;
         }
         if (known != entry) {
             known = entry;

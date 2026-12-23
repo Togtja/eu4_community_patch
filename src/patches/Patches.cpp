@@ -113,7 +113,12 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::TriggerProfileNode_Key,
                                         GameField::TriggerProfileNode_Rank};
 
-constexpr GameFn kSharpTextNeeds[] = {
+constexpr GameFn kUiScaleNeeds[]     = {GameFn::CGraphicsSettings_InitPostRead,
+                                        GameFn::CApplication_CreateApplicationWindow,
+                                        GameFn::CTooltipViewController_GetAdjustedTooltipPosition};
+constexpr GameVar kUiScaleVars[]     = {GameVar::CTooltipViewController_Offset, GameVar::CTooltipViewController_BigOffsetAbove};
+constexpr GameField kUiScaleFields[] = {GameField::CGraphicsSettings_Resolution, GameField::CGraphicsSettings_GuiScale};
+constexpr GameFn kSharpTextNeeds[]   = {
     GameFn::CBitmapFont_InitPostRead,
     GameFn::CBitmapFont_RenderToTexture,
     GameFn::GfxCreateRenderTargetTexture,
@@ -773,6 +778,19 @@ const PatchDef kPatches[] = {
         .needsPatch  = "fix_reset_leaks", // each exit would otherwise keep about 18 MB of the old campaign
         .install     = menu_no_restart::Install,
         .switched    = menu_no_restart::Switched,
+    },
+    {
+        .key   = "ui_scale",
+        .topic = "interface",
+        .description =
+            "The interface larger on a 2K or 4K screen: the game's own GUI scale (video settings) set to suit the resolution, "
+            "unless another than 1.0 was chosen there",
+        .cls         = PatchClass::Local,
+        .defaultOn   = true,
+        .needs       = kUiScaleNeeds,
+        .needsVars   = kUiScaleVars,
+        .needsFields = kUiScaleFields,
+        .install     = ui_scale::Install,
     },
     {
         .key   = "sharp_text",

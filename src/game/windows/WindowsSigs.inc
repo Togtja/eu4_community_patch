@@ -348,6 +348,12 @@ EU4CP_WINDOWS_FN(CCountry_CalculateModifier, "48 89 5C 24 10 55 56 57 41 54 41 5
 // --- the multiplayer handshake (CSession::SetVersion is inlined; see InstallHandshake in core/Runtime.cpp)
 EU4CP_WINDOWS_FN(CVersion_Assign, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 42 08 48 8B F2 89 41 08 48 8B F9 8B 42 10 89 41 10 0F 10 42 14")
 EU4CP_WINDOWS_FN(CString_AppendCStr, "40 53 48 83 EC 20 48 8B D9 49 C7 C0 FF FF FF FF")
+// --- ui_scale (names from eu4.pdb)
+EU4CP_WINDOWS_FN(CApplication_CreateApplicationWindow, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC E8 00 00 00 48 8B FA")
+EU4CP_WINDOWS_FN(CGraphicsSettings_InitPostRead, "40 53 48 83 EC 40 48 8B D9 8B 89 18 01 00 00")
+EU4CP_WINDOWS_FN(CTooltipViewController_GetAdjustedTooltipPosition, "40 55 53 56 57 41 54 41 56 41 57 48 8B EC 48 83 EC 40 48 8B F2")
+EU4CP_WINDOWS_VAR(CTooltipViewController_Offset, "44 39 25 ?? ?? ?? ?? 0F 85 A9 04 00 00", 3, 7)
+EU4CP_WINDOWS_VAR(CTooltipViewController_BigOffsetAbove, "44 39 25 ?? ?? ?? ?? 0F 85 9E 01 00 00 49 8B 46 20", 3, 7)
 // --- sharp_text (names from eu4.pdb). The Gfx functions are called through variables that hold OpenGL's or DirectX's.
 EU4CP_WINDOWS_FN(CBitmapFont_InitPostRead, "48 89 5C 24 08 57 48 81 EC 80 00 00 00 48 8B F9 33 DB")
 EU4CP_WINDOWS_FN(CBitmapFont_RenderToTexture, "48 89 5C 24 10 4C 89 4C 24 20 4C 89 44 24 18 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A0 DE FF FF")

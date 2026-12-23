@@ -276,6 +276,8 @@ EU4CP_GAME_FIELD(CMonarch_Culture, "const CCulture* CMonarch::_pCulture")
 EU4CP_GAME_FIELD(CMonarch_Dynasty, "const CDynasty* CMonarch::_pDynasty")
 EU4CP_GAME_FIELD(CMonarch_RulerFlags, "CIntegerFlags CMonarch::_RulerFlags (its flags at +0x10, a CArray<short>)")
 // sharp_text
+EU4CP_GAME_FIELD(CGraphicsSettings_Resolution, "CPoint<int> CGraphicsSettings::_Resolution")
+EU4CP_GAME_FIELD(CGraphicsSettings_GuiScale, "CFixedPoint CGraphicsSettings::_vGuiScale")
 EU4CP_GAME_FIELD(CBitmapFont_Graphics, "CGraphics& CBitmapFont::_Graphics")
 EU4CP_GAME_FIELD(CBitmapFont_AssetPath, "CString CBitmapFont::_AssetPath (gfx/fonts/<name>, no extension)")
 EU4CP_GAME_FIELD(CBitmapFont_ScaledAssetPath, "CString CBitmapFont::_ScaledAssetPath: used from GUI scale 1.1 if not empty")

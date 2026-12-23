@@ -335,6 +335,14 @@ EU4CP_GAME_FN(
     CCurrentGameState_DeletingDestructor,
     "CCurrentGameState scalar deleting destructor (Windows: ResetGame's inlined RecreateInstance deletes the game state with it)")
 EU4CP_GAME_FN(CIntegerFlags_Clear, "void CIntegerFlags::Clear() - frees and empties a flag set's flags and dates")
+// ui_scale
+EU4CP_GAME_FN(
+    CApplication_CreateApplicationWindow,
+    "CWindowId CApplication::CreateApplicationWindow(const CString&) - a borderless one sets the resolution to the desktop's")
+EU4CP_GAME_FN(CGraphicsSettings_InitPostRead, "void CGraphicsSettings::InitPostRead() - limits what settings.txt had")
+EU4CP_GAME_FN(
+    CTooltipViewController_GetAdjustedTooltipPosition,
+    "CVector2<int> CTooltipViewController::GetAdjustedTooltipPosition(const CVector2<int>&) const - from the mouse pointer's")
 // sharp_text
 EU4CP_GAME_FN(CBitmapFont_InitPostRead, "void CBitmapFont::InitPostRead() - loads the font's .fnt file and picture")
 EU4CP_GAME_FN(

@@ -316,6 +316,14 @@ EU4CP_LINUX_FN(CIntegerFlags_Clear, "_ZN13CIntegerFlags5ClearEv")
 EU4CP_LINUX_VAR(CNullMonarch_pNullMonarch, "_ZN12CNullMonarch13_pNullMonarchE")
 EU4CP_LINUX_VAR(CNullHeir_pNullHeir, "_ZN9CNullHeir10_pNullHeirE")
 EU4CP_LINUX_VAR(CNullQueen_pNullQueen, "_ZN10CNullQueen11_pNullQueenE")
+EU4CP_LINUX_FN(CApplication_CreateApplicationWindow, "_ZN12CApplication23CreateApplicationWindowERK7CString")
+EU4CP_LINUX_FN(CGraphicsSettings_InitPostRead, "_ZN17CGraphicsSettings12InitPostReadEv")
+EU4CP_LINUX_FN(CTooltipViewController_GetAdjustedTooltipPosition,
+               "_ZNK22CTooltipViewController26GetAdjustedTooltipPositionERK8CVector2IiE")
+EU4CP_LINUX_VAR(CTooltipViewController_Offset,
+                "_ZZNK22CTooltipViewController26GetAdjustedTooltipPositionERK8CVector2IiEE13ToolTipOffset")
+EU4CP_LINUX_VAR(CTooltipViewController_BigOffsetAbove,
+                "_ZZNK22CTooltipViewController26GetAdjustedTooltipPositionERK8CVector2IiEE19nResChangeThreshold")
 EU4CP_LINUX_FN(CBitmapFont_InitPostRead, "_ZN11CBitmapFont12InitPostReadEv")
 EU4CP_LINUX_FN(CBitmapFont_RenderToTexture,
                "_ZN11CBitmapFont15RenderToTextureEP21GfxDeferredContextGFXP10TextureGFXR8CVector2IiES6_RK7CStringS3_jjRKS4_"

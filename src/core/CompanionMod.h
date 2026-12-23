@@ -22,6 +22,10 @@ struct Mod {
     std::filesystem::path folder; // the enabled mod's files; empty if they cannot be read
 };
 
+// The folders of all enabled mods whose descriptor can be read.
+std::vector<std::filesystem::path> EnabledFolders(const std::filesystem::path& userDir,
+                                                  const std::vector<std::string>& commandLine);
+
 // Looks for the mod among the enabled ones and remembers it.
 Mod Look(const std::filesystem::path& userDir, const std::vector<std::string>& commandLine, const std::filesystem::path& dataDir);
 

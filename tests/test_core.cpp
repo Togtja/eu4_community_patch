@@ -21,6 +21,7 @@
 #include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/FontSheet.h"
+#include "core/GuiScale.h"
 #include "core/Hook.h"
 #include "core/Session.h"
 #include "core/SettingsCode.h"
@@ -549,6 +550,22 @@ static void TestIcons() {
     CHECK(SvgToTga("not a picture", 36).empty() && SvgToTga("", 36).empty() && SvgToTga("<svg></svg>", 36).empty());
 }
 // A font of 8 x 8 pixels with two letters: a solid 4 x 4 square at (1, 1) and a space.
+static void TestGuiScale() {
+    CHECK(SuggestedGuiScale(1920, 1080) == 1000 && SuggestedGuiScale(1366, 768) == 1000);
+    CHECK(SuggestedGuiScale(2560, 1440) == 1300 && SuggestedGuiScale(3840, 2160) == 2000);
+    CHECK(SuggestedGuiScale(3440, 1440) == 1300 && SuggestedGuiScale(3200, 1800) == 1600);
+    CHECK(SuggestedGuiScale(2560, 1080) == 1000 && SuggestedGuiScale(1440, 2560) == 1000);
+    // With a mod whose buttons are 179 x 37 instead of 149 x 31.
+    const auto dds = [](char width, char height) {
+        return std::string("DDS \x7c\0\0\0\7\x10\0\0", 12) + height + std::string(3, '\0') + width + std::string(3, '\0');
+    };
+    CHECK(ButtonEnlargement(dds('\xb3', '\x25')) == 1200 && ButtonEnlargement(dds('\x95', '\x1f')) == 1000);
+    CHECK(ButtonEnlargement(dds('\xb3', '\x1f')) == 1000 && ButtonEnlargement(dds('\x50', '\x10')) == 1000);
+    CHECK(ButtonEnlargement("") == 1000 && ButtonEnlargement("DDS ") == 1000);
+    CHECK(SuggestedGuiScale(2560, 1440, 1200) == 1000 && SuggestedGuiScale(3200, 1800, 1200) == 1300);
+    CHECK(SuggestedGuiScale(3840, 2160, 1200) == 1600 && SuggestedGuiScale(1920, 1080, 1200) == 1000);
+}
+
 static void TestFontSheet() {
     const std::string fnt = "info face=\"Test\" size=6\r\n"
                             "common lineHeight=6 base=5 scaleW=8 scaleH=8 pages=1\r\n"
@@ -661,7 +678,7 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "zzzz1-1z");
+    CHECK(code::Everything(everything) == "1zzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
@@ -669,7 +686,7 @@ static void TestSettingsCode() {
     };
     CHECK(code::Everything([&](const std::string& s, const std::string& k) {
               return code::OnlyElsewhere(k) || byDefault(s, k);
-          }) == "gfzz1-2");
+          }) == "1gfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -706,6 +723,7 @@ static void TestSettingsCode() {
 int main() {
     TestNeededPatches();
     TestIcons();
+    TestGuiScale();
     TestFontSheet();
     TestSettingsCode();
     TestCompanionMod();
