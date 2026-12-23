@@ -3,7 +3,7 @@
 #
 #   tools/release/upload_mod.sh FOLDER STEAM_LOGIN_NAME ["change note"]
 #
-# steamcmd asks for the password and a Steam Guard code the first time and then remembers the login. The first upload
+# steamcmd asks for the password and Steam Guard the first time and then remembers the login. The first upload
 # makes a new item that only its author sees, and writes its number into mod/descriptor.mod, to be committed; later ones
 # update that item. The page's text is workshop.txt; who can see the item is changed on the page.
 set -euo pipefail
@@ -23,7 +23,11 @@ trap 'rm -rf "${WORK:?}"' EXIT
   printf '"title" "%s"\n"description" "%s"\n' "$(field name mod/descriptor.mod)" "$(cat tools/release/workshop.txt)"
   printf '"changenote" "%s"\n}\n' "${3:-Version $version}"
 } > "$WORK/item.vdf"
-steamcmd +login "$LOGIN" +workshop_build_item "$WORK/item.vdf" +quit | tee "$WORK/log"
+echo "Logging in to Steam as $LOGIN. Have the Steam app on your phone open: if this stops at \"Logging in user\", confirm the"
+echo "login there within a minute. steamcmd says so only afterwards."
+steamcmd +login "$LOGIN" +quit || { echo "the login failed; nothing was uploaded" >&2; exit 1; }
+# In a terminal of its own that keeps a log: steamcmd does not show its questions when its output goes to a program.
+script -qec "$(printf '%q ' steamcmd +login "$LOGIN" +workshop_build_item "$WORK/item.vdf" +quit)" "$WORK/log"
 grep -q "Success\." "$WORK/log" || { echo "the upload failed" >&2; exit 1; }
 [ -z "$item" ] || exit 0
 item=$(sed -n 's/^[[:space:]]*"publishedfileid"[[:space:]]*"\([1-9][0-9]*\)".*/\1/p' "$WORK/item.vdf")
