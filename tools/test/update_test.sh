@@ -21,36 +21,38 @@ FAILED=0
 ok() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; FAILED=1; fi; }
 version() { cat "$LIB/eu4cp_version.txt"; }
 starts() { grep -c "Community Patch $1 (linux) starting" "$LOG" 2> /dev/null || true; }
-play() { # signed or test, ui steps
-  local allow=0; [ "$1" = test ] && allow=1
-  EU4_DIR="$S/game" EU4CP_LIB="$LIB/libeu4cp.so" EU4CP_TEST_UPDATES=$allow PATH="$BIN:$PATH" \
-    tools/test/autotest.sh --copy steam --userdir "$S/user" --menu --ui "$2" 90 > "$S/run.out" 2>&1
+play() { # ui steps
+  EU4_DIR="$S/game" EU4CP_LIB="$LIB/libeu4cp.so" PATH="$BIN:$PATH" \
+    tools/test/autotest.sh --copy steam --userdir "$S/user" --menu --ui "$1" 90 > "$S/run.out" 2>&1
 }
 ICON="wait 2; click mainmenu_panel_bottom/eu4cp_update_icon; wait 1" YES="click DefaultConfirm/AgreeButton" NO="click DefaultConfirm/DeclineButton"
 
+CARRIED="$S/user/mod/eu4cp/eu4cp" # what the mod carries
+
 tools/test/try_mod.sh outdated > /dev/null || exit
-play signed "$ICON; $YES; wait 1"
-ok "without a signature Yes opens the install page" 1 "$(grep -c '#install' "$BIN/opened" 2> /dev/null)"
+openssl genpkey -algorithm ed25519 | openssl pkeyutl -sign -inkey /dev/stdin -rawin -in "$CARRIED/SHA256SUMS" -out "$CARRIED/SHA256SUMS.sig"
+play "$ICON; $YES; wait 1"
+ok "signed by somebody else: Yes opens the install page" 1 "$(grep -c '#install' "$BIN/opened" 2> /dev/null)"
 ok "and nothing is installed" 0.1.0 "$(version)"
 
 tools/test/try_mod.sh outdated > /dev/null
-printf half > "$S/user/mod/eu4cp/eu4cp/linux/libeu4cp.so"
-play test "$ICON; $YES; wait 1"
+printf half > "$CARRIED/linux/libeu4cp.so"
+play "$ICON; $YES; wait 1"
 ok "a half-downloaded update is not installed" 0.1.0 "$(version)"
 
 tools/test/try_mod.sh outdated > /dev/null
-play test "$ICON; $YES; wait 2; $NO; wait 1"
+play "$ICON; $YES; wait 2; $NO; wait 1"
 ok "Yes installs the update" 0.2.0 "$(version)"
-ok "the library is the mod's" "$(sha256sum < "$S/user/mod/eu4cp/eu4cp/linux/libeu4cp.so")" "$(sha256sum < "$LIB/libeu4cp.so")"
+ok "the library is the mod's" "$(sha256sum < "$CARRIED/linux/libeu4cp.so")" "$(sha256sum < "$LIB/libeu4cp.so")"
 ok "nothing is left beside it" 0 "$(find "$LIB" -name '*.eu4cp-*' | wc -l)"
 ok "and no other file" 0 "$(find "$LIB" -name "LICENSE" -o -name "THIRD_PARTY*" | wc -l)"
 ok "the game would load it" 1 "$(bash install.sh --status --game "$S/game" | grep -c 'version 0.2.0, installed')"
-play test "wait 5"
+play "wait 5"
 ok "the next start runs the new version" 1 "$(starts 0.2.0)"
 ok "and has nothing more to tell" 1 "$(grep -c 'icon says version' "$LOG")"
 
 tools/test/try_mod.sh outdated > /dev/null
-play test "$ICON; $YES; wait 2; $YES; wait 30" &
+play "$ICON; $YES; wait 2; $YES; wait 30" &
 for _ in $(seq 1 120); do [ "$(starts 0.2.0)" = 1 ] && break; sleep 0.5; done
 ok "Restart now starts the new version, in the same user folder" 1 "$(starts 0.2.0)"
 ok "and no stray one" 0 "$(find "$S" -maxdepth 1 -name "user?*" | wc -l)"

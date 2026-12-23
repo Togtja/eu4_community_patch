@@ -1,6 +1,8 @@
 // Offline tests: no game process needed. Tests that read the game executable run when EU4CP_GAME_DIR is set
 // at configure time (-DEU4CP_GAME_DIR=...), and are skipped otherwise.
 
+#include <monocypher-ed25519.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -434,31 +436,68 @@ static void TestUpdate() {
     const fs::path base = fs::temp_directory_path() / "eu4cp_test_update", mod = base / "mod", target = base / "game";
     const fs::path from = mod / "eu4cp/linux";
     fs::remove_all(base);
+    // RFC 8032's first test key: as openssl signs, so does Monocypher.
+    uint8_t secret[64],
+        seed[32] = {0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c, 0xc4,
+                    0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae, 0x7f, 0x60};
+    std::vector<Key> keys(2); // the first one never signs anything
+    keys[0].fill(9);
+    crypto_ed25519_key_pair(secret, keys[1].data(), seed);
+    CHECK(keys[1][0] == 0xd7 && keys[1][31] == 0x1a);
+    const auto sign = [&] {
+        const std::string text = ReadText(mod / "eu4cp/SHA256SUMS");
+        std::string signature(64, '\0');
+        crypto_ed25519_sign(reinterpret_cast<uint8_t*>(signature.data()),
+                            secret,
+                            reinterpret_cast<const uint8_t*>(text.data()),
+                            text.size());
+        WriteText(mod / "eu4cp/SHA256SUMS.sig", signature);
+    };
     const auto list = [&](const std::vector<std::string>& names, const std::string& extra = {}) {
         std::string text;
         for (const auto& name : names)
-            text += Sha256File(from / name).value_or(std::string(64, '0')) + "  " + name + "\n";
-        WriteText(from / "SHA256SUMS", text + extra);
+            text += Sha256File(from / name).value_or(std::string(64, '0')) + "  linux/" + name + "\n";
+        WriteText(mod / "eu4cp/SHA256SUMS", text + extra);
+        sign();
     };
-    CHECK(!Find(mod, "linux", "0.2.0")); // the mod carries nothing
+    const auto find = [&](const char* platform, const char* version) {
+        return Find(mod, platform, version, keys);
+    };
+    CHECK(!find("linux", "0.2.0")); // the mod carries nothing
     const std::vector<std::string> names = {"libeu4cp.so", "libpops_api.so", "eu4cp_version.txt", "eu4cp_localisation/a.yml"};
     WriteText(from / names[0], "new library");
     WriteText(from / names[1], "new loader");
     WriteText(from / names[2], "0.2.0\n");
     WriteText(from / names[3], "new text");
     list(names);
-    CHECK(Find(mod, "linux", "0.2.0").value_or(Package{}).files.size() == 4);
-    CHECK(!Find(mod, "windows", "0.2.0"));
-    CHECK(!Find(mod, "linux", "0.3.0")); // release.txt is ahead of the files
+    CHECK(find("linux", "0.2.0").value_or(Package{}).files.size() == 4);
+    CHECK(!find("windows", "0.2.0"));
+    CHECK(!find("linux", "0.3.0")); // release.txt is ahead of the files
     WriteText(from / names[0], "half a libr");
-    CHECK(!Find(mod, "linux", "0.2.0")); // still being downloaded
+    CHECK(!find("linux", "0.2.0")); // still being downloaded
     WriteText(from / names[0], "new library");
     for (const char* bad : {"../x", "/etc/x", "a/../x", ".x", "a//b", "C:x", "a/"}) {
         list(names, std::string(64, '0') + "  " + bad + "\n");
-        CHECK(!Find(mod, "linux", "0.2.0"));
+        CHECK(!find("linux", "0.2.0"));
     }
+    list(names, std::string(64, '0') + "  windows/version.dll\n"); // the other platform's files are not looked at
+    CHECK(find("linux", "0.2.0") && !find("windows", "0.2.0"));
+
+    // Only with the author's signature, and of exactly this list.
+    CHECK(!Find(mod, "linux", "0.2.0", std::span(keys).first(1)) && !Find(mod, "linux", "0.2.0", {}));
+    const std::string text = ReadText(mod / "eu4cp/SHA256SUMS"), signature = ReadText(mod / "eu4cp/SHA256SUMS.sig");
+    WriteText(mod / "eu4cp/SHA256SUMS", text + "\n");
+    CHECK(!find("linux", "0.2.0"));
+    WriteText(mod / "eu4cp/SHA256SUMS", text);
+    for (const std::string& bad : {std::string(), std::string(64, '\0'), signature.substr(1), signature + "x"}) {
+        WriteText(mod / "eu4cp/SHA256SUMS.sig", bad);
+        CHECK(!find("linux", "0.2.0"));
+    }
+    fs::remove(mod / "eu4cp/SHA256SUMS.sig");
+    CHECK(!find("linux", "0.2.0"));
+
     list(names);
-    const Package package = Find(mod, "linux", "0.2.0").value_or(Package{});
+    const Package package = find("linux", "0.2.0").value_or(Package{});
 
     std::string error;
     WriteText(target / names[0], "old library");
@@ -487,13 +526,6 @@ static void TestUpdate() {
     CHECK(ReadText(target / names[2]) == "0.1.0\n" && ReadText(target / names[3]) == "old text");
     CHECK(ReadText(target / names[0] / "in the way") == "x");
     fs::remove_all(base);
-
-    CHECK(!Trusted(package)); // unsigned
-#ifndef _WIN32
-    setenv("EU4CP_TEST_UPDATES", "1", 1);
-    CHECK(Trusted(package));
-    unsetenv("EU4CP_TEST_UPDATES");
-#endif
 }
 
 // A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.

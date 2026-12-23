@@ -1,9 +1,11 @@
 #include "core/Update.h"
 
+#include <monocypher-ed25519.h>
+
 #include <algorithm>
-#include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "core/Log.h"
@@ -14,9 +16,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr char kList[] = "SHA256SUMS";
-constexpr char kNew[]  = ".eu4cp-new";
-constexpr char kOld[]  = ".eu4cp-old";
+constexpr char kList[]      = "SHA256SUMS";
+constexpr char kSignature[] = "SHA256SUMS.sig";
+constexpr char kNew[]       = ".eu4cp-new";
+constexpr char kOld[]       = ".eu4cp-old";
 
 std::optional<Package>& Stored() { // made on first use: no dynamic initialisers in this library
     static std::optional<Package> package;
@@ -35,6 +38,38 @@ bool SafeName(const std::string& name) {
     return !startOfPart; // not empty, no '/' at the end
 }
 
+// Mistakes in a key do not compile.
+[[maybe_unused]] consteval Key KeyFromHex(std::string_view hex) {
+    Key key{};
+    if (hex.size() != 2 * key.size())
+        throw std::invalid_argument("an Ed25519 public key has 64 hex digits");
+    for (size_t i = 0; i < hex.size(); ++i) {
+        const auto digit = std::string_view("0123456789abcdef").find(hex[i]);
+        if (digit == std::string_view::npos)
+            throw std::invalid_argument("not a lower-case hex digit");
+        key[i / 2] = uint8_t(key[i / 2] << 4 | digit);
+    }
+    return key;
+}
+
+// The file's text; the lists are a few hundred bytes, so no more than 64 KB of whatever is there.
+std::string ReadStart(const fs::path& path) {
+    std::string text(size_t(64) * 1024, '\0');
+    std::ifstream in(path, std::ios::binary);
+    in.read(text.data(), std::streamsize(text.size()));
+    text.resize(size_t(in.gcount()));
+    return text;
+}
+
+bool Signed(const std::string& text, const std::string& signature, std::span<const Key> keys) {
+    const auto bytes = [](const std::string& s) {
+        return reinterpret_cast<const uint8_t*>(s.data());
+    };
+    return signature.size() == 64 && std::ranges::any_of(keys, [&](const Key& key) {
+               return crypto_ed25519_check(bytes(signature), key.data(), bytes(text), text.size()) == 0;
+           });
+}
+
 fs::path With(fs::path file, const char* ending) {
     file += ending;
     return file;
@@ -49,13 +84,30 @@ bool Skip(const std::string& name, const fs::path& target) {
 
 } // namespace
 
-std::optional<Package> Find(const fs::path& modFolder, std::string_view platform, const std::string& version) {
-    Package package{modFolder / "eu4cp" / platform, {}};
-    std::ifstream list(package.folder / kList);
-    if (!list)
+std::span<const Key> AuthorKeys() {
+    static const std::vector<Key> keys = {
+#ifdef EU4CP_TEST_UPDATE_KEY
+        KeyFromHex(EU4CP_TEST_UPDATE_KEY),
+#else
+#    include "core/UpdateKeys.inc"
+#endif
+    };
+    return keys;
+}
+
+std::optional<Package>
+Find(const fs::path& modFolder, std::string_view platform, const std::string& version, std::span<const Key> keys) {
+    const std::string list = ReadStart(modFolder / "eu4cp" / kList);
+    if (list.empty())
+        return std::nullopt; // the mod carries nothing
+    if (!Signed(list, ReadStart(modFolder / "eu4cp" / kSignature), keys)) {
+        log::Warn("update: the mod's {} is not signed by the patch's author; the update is not offered", kList);
         return std::nullopt;
-    for (std::string line; std::getline(list, line);) {
-        std::istringstream in(line); // "<64 hex digits>  <name>"
+    }
+    Package package{modFolder / "eu4cp" / platform, {}};
+    std::istringstream lines(list);
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream in(line); // "<64 hex digits>  <platform>/<name>"
         Package::File file;
         if (!(in >> file.sha256 >> file.name))
             continue;
@@ -63,6 +115,9 @@ std::optional<Package> Find(const fs::path& modFolder, std::string_view platform
             log::Warn("update: the mod's {} names \"{}\"; not used", kList, file.name);
             return std::nullopt;
         }
+        if (!file.name.starts_with(std::string(platform) + "/"))
+            continue;
+        file.name.erase(0, platform.size() + 1);
         if (Sha256File(package.folder / file.name) != file.sha256) {
             log::Info("update: {} of the mod is missing or not as listed; the update is not offered", file.name);
             return std::nullopt;
@@ -76,15 +131,6 @@ std::optional<Package> Find(const fs::path& modFolder, std::string_view platform
         return std::nullopt;
     }
     return package;
-}
-
-bool Trusted(const Package& package) {
-    if (const char* test = std::getenv("EU4CP_TEST_UPDATES"); test && std::string_view(test) == "1") {
-        log::Warn("update: EU4CP_TEST_UPDATES=1: {} would be installed without a signature", package.folder.string());
-        return true;
-    }
-    log::Info("update: the mod carries the update, but it is not signed; it will not be installed from there");
-    return false;
 }
 
 bool Install(const Package& package, const fs::path& target, std::string& error) {

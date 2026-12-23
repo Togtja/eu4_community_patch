@@ -493,7 +493,7 @@ void Start() {
         if (companion::Older(EU4CP_VERSION, mod.newest)) {
             log::Warn("eu4cp: this is version {}, and {} is out", EU4CP_VERSION, mod.newest);
             companion::SetNewerVersion(mod.newest);
-            if (auto package = update::Find(mod.folder, platform::Name(), mod.newest); package && update::Trusted(*package))
+            if (auto package = update::Find(mod.folder, platform::Name(), mod.newest))
                 update::SetAvailable(std::move(package));
         }
 

@@ -129,8 +129,8 @@ rely on Phase 1 startup gains.
 - Done (2026-12-22): the companion mod ([mod/](mod/README.md)). It keeps the checksum; once it has been enabled,
   disabling it switches the whole patch off; it names the newest version, so the patch can say it is outdated. Not yet:
   uploading it to the Workshop.
-- Built, but not for players yet: the mod carries the patch itself (`src/core/Update.h`), installed after the player
-  clicks the update icon in the main menu and says yes. It works only with `EU4CP_TEST_UPDATES=1` until updates are signed. Tested on Linux and
-  Windows (GOG): `tools/test/update_test.sh`, `update_win_test.sh`.
+- Done (2026-12-23): the mod carries the patch itself (`src/core/Update.h`), installed after the player clicks the update
+  icon in the main menu and says yes, and only with the author's Ed25519 signature. Tested on Linux and Windows (GOG):
+  `tools/test/update_test.sh`, `update_win_test.sh`.
 
 **5 — Docs:** README (install, credits, ironman/MP notes), per-patch docs like EU4Perf's `docs/PATCHES.md`.

@@ -7,6 +7,9 @@ SafetyHook 0.8.0, with the Linux fix of its pull request 151 - https://github.co
 Zydis 4.1.0 and Zycore - https://github.com/zyantific/zydis
   Copyright Florian Bernd and Joel Hoener. MIT. Linked statically.
 
+Monocypher 4.0.3 - https://github.com/LoupVaillant/Monocypher
+  Copyright 2017 Loup Vaillant, Michael Savage, Fabio Scotoni. BSD-2-Clause or CC0-1.0. Linked statically.
+
 libdeflate 1.27 - https://github.com/ebiggers/libdeflate
   Copyright 2016 Eric Biggers. MIT. Decompression only, linked statically.
 

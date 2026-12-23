@@ -7,7 +7,8 @@
 #   eu4cp-windows-x86_64.zip     version.dll, translations
 #   SHA256SUMS                   of the files in dist/
 #
-# DIST=folder writes there instead. EU4CP_TEST_VERSION=1.2.3 builds with that version number, to try out updating.
+# DIST=folder writes there instead. EU4CP_TEST_VERSION=1.2.3 builds with that version number, to try out updating, and
+# EU4CP_TEST_UPDATE_KEY=hex then takes updates signed with that key (tools/test/lib/packages.sh).
 #
 # The Linux library needs at least the glibc of the system it is built on: package_in_docker.sh builds it on an old one,
 # for releases (.github/workflows/release.yml). A plain build is for testing (install.sh --from dist).
@@ -19,7 +20,7 @@ DIST=$(realpath -m "${DIST:-dist}")
 mkdir -p "$DIST"
 
 package() { # linux|windows
-  local build="build-release/$1${EU4CP_TEST_VERSION:+-test}" stage args=(-DEU4CP_TEST_VERSION="${EU4CP_TEST_VERSION:-}")
+  local build="build-release/$1${EU4CP_TEST_VERSION:+-test}" stage args=(-DEU4CP_TEST_VERSION="${EU4CP_TEST_VERSION:-}" -DEU4CP_TEST_UPDATE_KEY="${EU4CP_TEST_UPDATE_KEY:-}")
   [ "$1" = windows ] && args+=(-DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/mingw-w64.cmake")
   cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DEU4CP_BUILD_TESTS=OFF "${args[@]}" > /dev/null
   cmake --build "$build" > "$build/build.log" || { tail -30 "$build/build.log" >&2; return 1; }

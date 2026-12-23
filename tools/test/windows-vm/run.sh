@@ -10,12 +10,7 @@ cd "$(dirname "$0")"
 REPO=$(cd ../../.. && pwd)
 GOG_DIR="${EU4_GOG_DIR:-$HOME/personal/games/EU4_GOG}" VM=eu4cp-windows
 B="$HOME/personal/games/eu4cp_update_test_win.build" # the packages of update_win_test.sh
-for version in 0.1.0 0.2.0; do
-  zip="$B/$version/eu4cp-windows-x86_64.zip"
-  if [ ! -f "$zip" ] || [ -n "$(cd "$REPO" && find src localisation gfx CMakeLists.txt -newer "$zip" -print -quit)" ]; then
-    DIST="$B/$version" EU4CP_TEST_VERSION="$version" "$REPO/tools/release/package.sh" windows > /dev/null
-  fi
-done
+(cd "$REPO" && . tools/test/lib/packages.sh && test_packages windows "$B" 0.1.0 0.2.0)
 STAGE=$(mktemp -d) && [ -d "$STAGE" ] || exit 1
 trap 'rm -rf "${STAGE:?}"; [ -n "${KEEP_VM:-}" ] || vagrant halt > /dev/null 2>&1 || true' EXIT
 chmod 755 "$STAGE"; mkdir "$STAGE/run"

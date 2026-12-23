@@ -9,11 +9,12 @@
 #   tools/test/try_mod.sh status     which version of the patch the sandbox has, and what its log says about the mod
 #   tools/test/try_mod.sh clean      deletes the sandbox
 #
-# Updates from the mod are not signed yet, so the patch installs them only with EU4CP_TEST_UPDATES=1, which this sets.
+# The versions here take updates signed with the tests' own key (lib/packages.sh), not with the author's.
 # EU4CP_TRY_DIR: another place for the sandbox. EU4CP_TRY_NO_START=1: prepare it, but do not start the game.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . tools/test/lib/game.sh
+. tools/test/lib/packages.sh
 SANDBOX="${EU4CP_TRY_DIR:-$HOME/personal/games/eu4cp_try}"
 MARK="$SANDBOX/eu4cp-sandbox" # only a folder with this file is ever emptied
 OLD=0.1.0 NEW=0.2.0
@@ -40,31 +41,22 @@ fresh() { # the game as it is, and a user folder with your settings and only the
   { cat "$1/descriptor.mod"; echo "path=\"$SANDBOX/user/mod/eu4cp\""; } > "$SANDBOX/user/mod/eu4cp.mod"
   echo '{"enabled_mods":["mod/eu4cp.mod"],"disabled_dlcs":[]}' > "$SANDBOX/user/dlc_load.json"
 }
-packages() { # builds both versions if there are none newer than the sources
-  local newest version
-  for version in "$OLD" "$NEW"; do
-    newest="$SANDBOX.build/$version/eu4cp-linux-x86_64.tar.gz"
-    if [ ! -f "$newest" ] || [ -n "$(find src localisation gfx mod CMakeLists.txt -newer "$newest" -print -quit)" ]; then
-      echo "Building version $version..."
-      DIST="$SANDBOX.build/$version" EU4CP_TEST_VERSION="$version" tools/release/package.sh linux > /dev/null
-    fi
-  done
-  rm -rf "${SANDBOX:?}.build/mod"
-  DIST="$SANDBOX.build/$NEW" tools/release/package_mod.sh "$SANDBOX.build/mod" > /dev/null
-}
 start() {
   [ -z "${EU4CP_TRY_NO_START:-}" ] || return 0
   [ -f "$MARK" ] || { echo "no sandbox yet: start with \"mod\" or \"outdated\"" >&2; exit 2; }
   echo "Starting the game..."
   cd "$SANDBOX/game"
-  exec env -u LD_PRELOAD "${GAME_ENV[@]}" EU4CP_TEST_UPDATES=1 ./eu4 -skiplauncher "-userdir=$SANDBOX/user" > "$SANDBOX/output.txt" 2>&1
+  exec env -u LD_PRELOAD "${GAME_ENV[@]}" ./eu4 -skiplauncher "-userdir=$SANDBOX/user" > "$SANDBOX/output.txt" 2>&1
 }
 installed() { HOME="$SANDBOX" bash install.sh --status --game "$SANDBOX/game" | sed "s#^$SANDBOX/game#The sandbox's patch#"; }
 
 case "${1:-}" in
   mod) fresh mod; installed; start ;;
   outdated)
-    packages
+    echo "Building versions $OLD and $NEW, if needed..."
+    test_packages linux "$SANDBOX.build" "$OLD" "$NEW"
+    rm -rf "${SANDBOX:?}.build/mod"
+    test_mod "$SANDBOX.build/$NEW" "$SANDBOX.build/mod"
     fresh "$SANDBOX.build/mod"
     HOME="$SANDBOX" bash install.sh --install --game "$SANDBOX/game" --from "$SANDBOX.build/$OLD" > /dev/null
     installed; start ;;

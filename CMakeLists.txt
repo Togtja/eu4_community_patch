@@ -49,6 +49,16 @@ FetchContent_Declare(libdeflate
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(libdeflate)
 
+# Monocypher (BSD-2-Clause or CC0): checks the Ed25519 signature of updates. It has no CMakeLists.txt.
+FetchContent_Declare(monocypher
+  GIT_REPOSITORY https://github.com/LoupVaillant/Monocypher.git
+  GIT_TAG 4.0.3
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(monocypher)
+add_library(monocypher STATIC ${monocypher_SOURCE_DIR}/src/monocypher.c
+                              ${monocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c)
+target_include_directories(monocypher SYSTEM PUBLIC ${monocypher_SOURCE_DIR}/src ${monocypher_SOURCE_DIR}/src/optional)
+
 # nanosvg (zlib licence): draws the icons. Two headers, no releases.
 FetchContent_Declare(nanosvg
   GIT_REPOSITORY https://github.com/memononen/nanosvg.git
@@ -142,13 +152,17 @@ endforeach()
 add_library(eu4cp_lib STATIC ${EU4CP_SHARED_SOURCES} ${EU4CP_PLATFORM_SOURCES})
 target_include_directories(eu4cp_lib PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/generated)
 find_package(Threads REQUIRED) # its own library before glibc 2.34
-target_link_libraries(eu4cp_lib PUBLIC safetyhook::safetyhook libdeflate_static nanosvg Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(eu4cp_lib PUBLIC safetyhook::safetyhook libdeflate_static monocypher nanosvg Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()
 set(EU4CP_TEST_VERSION "" CACHE STRING "Build with this version number instead, to try out updating")
 if(EU4CP_TEST_VERSION)
   target_compile_definitions(eu4cp_lib PUBLIC EU4CP_VERSION="${EU4CP_TEST_VERSION}")
+  set(EU4CP_TEST_UPDATE_KEY "" CACHE STRING "Take updates signed with this public key (hex) instead of the author's")
+  if(EU4CP_TEST_UPDATE_KEY)
+    target_compile_definitions(eu4cp_lib PRIVATE EU4CP_TEST_UPDATE_KEY="${EU4CP_TEST_UPDATE_KEY}")
+  endif()
 else()
   target_compile_definitions(eu4cp_lib PUBLIC EU4CP_VERSION="${PROJECT_VERSION}")
 endif()
