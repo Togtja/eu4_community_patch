@@ -600,7 +600,7 @@ static void TestSettingsCode() {
         });
     };
     CHECK(code::Everything(
-              [&](const std::string& s, const std::string& k) { return code::OnlyElsewhere(k) || byDefault(s, k); }) == "7zz1-2");
+              [&](const std::string& s, const std::string& k) { return code::OnlyElsewhere(k) || byDefault(s, k); }) == "fzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {

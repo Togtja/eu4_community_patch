@@ -16,7 +16,7 @@ The same command updates and uninstalls. A round icon above the version number i
 [*]Speeds up the game at speed 5, saving, and loading
 [*]Shortens the stutter at every autosave
 [*]Fixes memory leaks, and some potential crashes
-[*]Can go back to the main menu without restarting the game (off until you turn it on)
+[*]Goes back to the main menu without restarting the game
 [*]Adds a settings window to the main menu and to the menu while playing, with an option for everything
 [/list]
 What is on from the start does not change how the game plays. A few faster but slightly different rules are there too, all off, each with its drawback explained.

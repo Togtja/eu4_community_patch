@@ -1,7 +1,7 @@
 #pragma once
 // Settings as a short code to share:
 //
-//   7zz1-2   everything: the patches' own switches (7zz), those only one system has (1: borderless_fullscreen), and after
+//   fzz1-2   everything: the patches' own switches (fzz), those only one system has (1: borderless_fullscreen), and after
 //            the dash the multiplayer switches ("use the multiplayer switches" and every multiplayer.<patch>)
 //   2        the multiplayer switches alone
 //

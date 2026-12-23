@@ -33,8 +33,8 @@ constexpr const char* kPatches[] = {
     "menu_intro",
     "update_notice",
     "join_settings",
-    // off by default
     "menu_no_restart",
+    // off by default
     "diplomacy_change_monthly",
     "monthly_skip_dead_tags",
     "estates_monthly_validity",

@@ -741,8 +741,9 @@ const PatchDef kPatches[] = {
         .topic       = "interface",
         .description = "Exit to menu goes back to the main menu in the same game process, through the game's own "
                        "in-process path, instead of restarting the game",
-        // No rule changes: which path the game takes to its main menu. Off until checked in more games.
+        // No rule changes: which path the game takes to its main menu.
         .cls         = PatchClass::Local,
+        .defaultOn   = true,
         .live        = true,
         .needs       = kMenuNoRestartNeeds,
         .needsVars   = kMenuNoRestartVars,

@@ -9,7 +9,7 @@ country without one write into, the last campaign's achievements, the ironman cl
 which is worked out again as at start-up). Console commands that leave changes behind lock multiplayer until a
 restart; the Multiplayer button says why and offers one. `ConsoleCommands.inc` lists how each command is handled.
 
-- Results: a continued game matches a fresh start (`tools/test/menu_roundtrip.sh`). Default off.
+- Results: a continued game matches a fresh start (`tools/test/menu_roundtrip.sh`).
 - Turns on `fix_reset_leaks`, whatever its setting: each exit would otherwise keep about 18 MB.
 - Windows: that build has no in-process path (compiled out), so the patch hooks `CApplication::Restart` at the exit and
   runs the Linux path's steps itself (inlined ones written out), and `CGameSetup::Back` takes its restart flags back.
