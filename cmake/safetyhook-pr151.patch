@@ -1,0 +1,877 @@
+SafetyHook pull request 151 (https://github.com/cursey/safetyhook/pull/151, head bf1b93d), without its tests:
+fixes for the Linux memory functions and the trampoline allocator. Applied to v0.8.0 by CMakeLists.txt; drop it with
+the first release that has it.
+
+diff --git a/include/safetyhook/allocator.hpp b/include/safetyhook/allocator.hpp
+index c05d06f..e493499 100644
+--- a/include/safetyhook/allocator.hpp
++++ b/include/safetyhook/allocator.hpp
+@@ -126,7 +126,7 @@ private:
+ 
+     static void combine_adjacent_freenodes(Memory& memory);
+     [[nodiscard]] static std::expected<uint8_t*, Error> allocate_nearby_memory(
+-        const std::vector<uint8_t*>& desired_addresses, size_t size, size_t max_distance);
++        const std::vector<uint8_t*>& desired_addresses, size_t size, size_t used_size, size_t max_distance);
+     [[nodiscard]] static bool in_range(
+         uint8_t* address, const std::vector<uint8_t*>& desired_addresses, size_t max_distance);
+ };
+diff --git a/include/safetyhook/os.hpp b/include/safetyhook/os.hpp
+index 7565098..b1f5201 100644
+--- a/include/safetyhook/os.hpp
++++ b/include/safetyhook/os.hpp
+@@ -49,10 +49,26 @@ struct VmBasicInfo {
+     bool is_free;
+ };
+ 
++/// @brief A run of pages and their protection from before `vm_protect` changed it, in the OS's own format (`PAGE_*` or
++/// `PROT_*`).
++struct VmProtection {
++    uint8_t* address;
++    size_t size;
++    uint32_t protect;
++};
++
+ std::expected<uint8_t*, OsError> SAFETYHOOK_API vm_allocate(uint8_t* address, size_t size, VmAccess access);
+ void SAFETYHOOK_API vm_free(uint8_t* address, size_t size);
+-std::expected<uint32_t, OsError> SAFETYHOOK_API vm_protect(uint8_t* address, size_t size, VmAccess access);
+-std::expected<uint32_t, OsError> SAFETYHOOK_API vm_protect(uint8_t* address, size_t size, uint32_t access);
++
++/// @brief Changes the protection of every page in [address, address + size).
++/// @return The old protection of every page, as a list of page runs that each had one protection (on Windows, one entry
++/// per page). Each run can be put back with `vm_protect(old.address, old.size, old.protect)`. If a page can't be
++/// changed, nothing is left changed and an error is returned. An empty range, or one that runs past the end of the
++/// address space, is an error too.
++std::expected<std::vector<VmProtection>, OsError> SAFETYHOOK_API vm_protect(
++    uint8_t* address, size_t size, VmAccess access);
++std::expected<std::vector<VmProtection>, OsError> SAFETYHOOK_API vm_protect(
++    uint8_t* address, size_t size, uint32_t access);
+ std::expected<VmBasicInfo, OsError> SAFETYHOOK_API vm_query(uint8_t* address);
+ bool SAFETYHOOK_API vm_is_readable(uint8_t* address, size_t size);
+ bool SAFETYHOOK_API vm_is_writable(uint8_t* address, size_t size);
+@@ -75,7 +91,13 @@ using ThreadContext = void*;
+ /// `from` but doesn't run in that window (e.g. it's descheduled) isn't moved, and runs the new bytes when it continues.
+ /// On Linux, threads aren't moved at all. Without `run_fn`, nothing is written: only threads in `from` are moved, and
+ /// `to` isn't changed.
+-/// @return An error, without running `run_fn`, if either range can't be made writable (e.g. it was freed).
++/// @note `run_fn` should only write the new bytes. On Windows, both ranges usually aren't executable while it runs, so
++/// it must not run code in either range or call anything that does (e.g. a lock or the heap, if their code is there):
++/// this thread would fault and wait for its own patch forever. It also must not throw or call `trap_threads`. The trap
++/// for `from` stays after this returns, so a fault there that's handled late is still moved. Call `forget_traps` once
++/// that memory holds something else.
++/// @return An error, without running `run_fn`, if either range can't be made writable (e.g. it was freed). An empty
++/// range, or one that runs past the end of the address space, is an error even without `run_fn`.
+ std::expected<void, OsError> SAFETYHOOK_API trap_threads(uint8_t* from, size_t from_size, uint8_t* to, size_t to_size,
+     const std::vector<std::pair<uint8_t*, uint8_t*>>& ip_map, const std::function<void()>& run_fn);
+ 
+diff --git a/include/safetyhook/utility.hpp b/include/safetyhook/utility.hpp
+index 3a35529..cb3b350 100644
+--- a/include/safetyhook/utility.hpp
++++ b/include/safetyhook/utility.hpp
+@@ -5,11 +5,13 @@
+ #include <cstdint>
+ #include <optional>
+ #include <type_traits>
++#include <vector>
+ #else
+ import std.compat;
+ #endif
+ 
+ #include "safetyhook/common.hpp"
++#include "safetyhook/os.hpp"
+ 
+ namespace safetyhook {
+ template <typename T> constexpr void store(uint8_t* address, const T& value) {
+@@ -38,12 +40,10 @@ public:
+ private:
+     friend std::optional<UnprotectMemory> SAFETYHOOK_API unprotect(uint8_t*, size_t);
+ 
+-    UnprotectMemory(uint8_t* address, size_t size, uint32_t original_protection)
+-        : m_address{address}, m_size{size}, m_original_protection{original_protection} {}
++    explicit UnprotectMemory(std::vector<VmProtection> original_protections)
++        : m_original_protections{std::move(original_protections)} {}
+ 
+-    uint8_t* m_address{};
+-    size_t m_size{};
+-    uint32_t m_original_protection{};
++    std::vector<VmProtection> m_original_protections{};
+ };
+ 
+ [[nodiscard]] std::optional<UnprotectMemory> SAFETYHOOK_API unprotect(uint8_t* address, size_t size);
+diff --git a/src/allocator.cpp b/src/allocator.cpp
+index 8c5205c..c1fd6dc 100644
+--- a/src/allocator.cpp
++++ b/src/allocator.cpp
+@@ -103,8 +103,10 @@ std::expected<Allocation, Allocator::Error> Allocator::internal_allocate_near(
+ 
+             const auto address = node->start;
+ 
+-            // Close enough?
+-            if (!in_range(address, desired_addresses, max_distance)) {
++            // Close enough? Both ends are checked, since the trampoline's code at either end can use a rel32 to reach
++            // the desired addresses.
++            if (!in_range(address, desired_addresses, max_distance) ||
++                !in_range(address + aligned_size, desired_addresses, max_distance)) {
+                 continue;
+             }
+ 
+@@ -119,7 +121,7 @@ std::expected<Allocation, Allocator::Error> Allocator::internal_allocate_near(
+ 
+     // If we didn't find a free block, we need to allocate a new one.
+     auto allocation_size = align_up(aligned_size, system_info().allocation_granularity);
+-    auto allocation_address = allocate_nearby_memory(desired_addresses, allocation_size, max_distance);
++    auto allocation_address = allocate_nearby_memory(desired_addresses, allocation_size, aligned_size, max_distance);
+ 
+     if (!allocation_address) {
+         return std::unexpected{allocation_address.error()};
+@@ -144,7 +146,7 @@ void Allocator::internal_free(uint8_t* address, size_t size) {
+     size = align_up(size, 2);
+ 
+     for (const auto& allocation : m_memory) {
+-        if (allocation->address > address || allocation->address + allocation->size < address) {
++        if (address < allocation->address || address >= allocation->address + allocation->size) {
+             continue;
+         }
+ 
+@@ -178,7 +180,8 @@ void Allocator::internal_free(uint8_t* address, size_t size) {
+ 
+ void Allocator::combine_adjacent_freenodes(Memory& memory) {
+     for (auto prev = memory.freelist.get(), node = prev; node != nullptr; node = node->next.get()) {
+-        if (prev->end == node->start) {
++        // `prev` starts out as `node`, and an empty node's end is its own start, so it would be merged with itself.
++        if (prev != node && prev->end == node->start) {
+             prev->end = node->end;
+             prev->next.swap(node->next);
+             node->next.reset();
+@@ -190,7 +193,7 @@ void Allocator::combine_adjacent_freenodes(Memory& memory) {
+ }
+ 
+ std::expected<uint8_t*, Allocator::Error> Allocator::allocate_nearby_memory(
+-    const std::vector<uint8_t*>& desired_addresses, size_t size, size_t max_distance) {
++    const std::vector<uint8_t*>& desired_addresses, size_t size, size_t used_size, size_t max_distance) {
+     if (desired_addresses.empty()) {
+         if (auto result = vm_allocate(nullptr, size, VM_ACCESS_RWX)) {
+             return result.value();
+@@ -200,7 +203,8 @@ std::expected<uint8_t*, Allocator::Error> Allocator::allocate_nearby_memory(
+     }
+ 
+     auto attempt_allocation = [&](uint8_t* p) -> uint8_t* {
+-        if (!in_range(p, desired_addresses, max_distance)) {
++        if (!in_range(p, desired_addresses, max_distance) ||
++            !in_range(p + used_size, desired_addresses, max_distance)) {
+             return nullptr;
+         }
+ 
+@@ -227,11 +231,28 @@ std::expected<uint8_t*, Allocator::Error> Allocator::allocate_nearby_memory(
+     search_start = std::max(search_start, si.min_address);
+     search_end = std::min(search_end, si.max_address);
+     desired_address = align_up(desired_address, si.allocation_granularity);
++
++    // The highest start whose first `used_size` bytes end in range of every desired address. Nothing above it can be
++    // used, so neither search looks there.
++    auto highest_end = std::numeric_limits<uintptr_t>::max();
++
++    for (auto* address : desired_addresses) {
++        const auto value = reinterpret_cast<uintptr_t>(address);
++        highest_end = std::min(highest_end, max_distance > std::numeric_limits<uintptr_t>::max() - value
++                                                ? std::numeric_limits<uintptr_t>::max()
++                                                : value + max_distance);
++    }
++
++    if (highest_end < used_size) {
++        return std::unexpected{Error::NO_MEMORY_IN_RANGE};
++    }
++
++    auto* highest_start = align_down(reinterpret_cast<uint8_t*>(highest_end - used_size), si.allocation_granularity);
+     VmBasicInfo mbi{};
+ 
+-    // Search backwards from the desired_address.
+-    for (auto p = desired_address; p > search_start && in_range(p, desired_addresses, max_distance);
+-        p = align_down(mbi.address - 1, si.allocation_granularity)) {
++    // Search backwards from the desired_address. `search_start` itself can be the only start that fits.
++    for (auto p = std::min(desired_address, highest_start);
++        p >= search_start && in_range(p, desired_addresses, max_distance);) {
+         auto result = vm_query(p);
+ 
+         if (!result) {
+@@ -240,17 +261,30 @@ std::expected<uint8_t*, Allocator::Error> Allocator::allocate_nearby_memory(
+ 
+         mbi = result.value();
+ 
+-        if (!mbi.is_free || mbi.size < size) {
+-            continue;
+-        }
++        if (mbi.is_free) {
++            if (mbi.size < size) {
++                // `mbi.size` runs from `p` to the end of the free region. Try the highest start whose block ends there
++                // next. If that's below the region, the query there lands on what comes before it.
++                auto* region_end = p + mbi.size;
+ 
+-        if (auto allocation_address = attempt_allocation(p); allocation_address != nullptr) {
+-            return allocation_address;
++                if (static_cast<size_t>(region_end - search_start) < size) {
++                    break;
++                }
++
++                p = align_down(region_end - size, si.allocation_granularity);
++                continue;
++            }
++
++            if (auto allocation_address = attempt_allocation(p); allocation_address != nullptr) {
++                return allocation_address;
++            }
+         }
++
++        p = align_down(mbi.address - 1, si.allocation_granularity);
+     }
+ 
+     // Search forwards from the desired_address.
+-    for (auto p = desired_address; p < search_end && in_range(p, desired_addresses, max_distance);
++    for (auto p = desired_address; p < search_end && p <= highest_start && in_range(p, desired_addresses, max_distance);
+         p += align_up(mbi.size, si.allocation_granularity)) {
+         auto result = vm_query(p);
+ 
+diff --git a/src/os.linux.cpp b/src/os.linux.cpp
+index a203b90..e4c898c 100644
+--- a/src/os.linux.cpp
++++ b/src/os.linux.cpp
+@@ -4,7 +4,9 @@
+ 
+ #include <algorithm>
+ #include <cstdio>
++#include <cstring>
+ #include <limits>
++#include <optional>
+ 
+ #include <sys/mman.h>
+ #include <unistd.h>
+@@ -36,6 +38,12 @@ std::expected<uint8_t*, OsError> vm_allocate(uint8_t* address, size_t size, VmAc
+         return std::unexpected{OsError::FAILED_TO_ALLOCATE};
+     }
+ 
++    // Without `MAP_FIXED`, `mmap` treats `address` as a hint and maps somewhere else if that range is taken.
++    if (address != nullptr && result != address) {
++        munmap(result, size);
++        return std::unexpected{OsError::FAILED_TO_ALLOCATE};
++    }
++
+     return static_cast<uint8_t*>(result);
+ }
+ 
+@@ -43,7 +51,7 @@ void vm_free(uint8_t* address, size_t size) {
+     munmap(address, size);
+ }
+ 
+-std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, VmAccess access) {
++std::expected<std::vector<VmProtection>, OsError> vm_protect(uint8_t* address, size_t size, VmAccess access) {
+     int prot = 0;
+ 
+     if (access == VM_ACCESS_R) {
+@@ -61,22 +69,32 @@ std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, VmAcc
+     return vm_protect(address, size, prot);
+ }
+ 
+-std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, uint32_t protect) {
+-    struct Mapping {
+-        uint8_t* start;
+-        uint8_t* end;
+-        uint32_t protect;
+-    };
++// Fails for an empty range or one that runs past the end of the address space, like on Windows.
++static bool is_valid_range(uint8_t* address, size_t size) {
++    return size != 0 && size <= std::numeric_limits<uintptr_t>::max() - reinterpret_cast<uintptr_t>(address);
++}
++
++std::expected<std::vector<VmProtection>, OsError> vm_protect(uint8_t* address, size_t size, uint32_t protect) {
++    if (!is_valid_range(address, size)) {
++        return std::unexpected{OsError::FAILED_TO_PROTECT};
++    }
++
++    const auto page_size = system_info().page_size;
++    auto* start = align_down(address, page_size);
++    auto* end = align_up(address + size, page_size);
++
++    // Rounding up to the page wrapped around the end of the address space.
++    if (end < address + size) {
++        return std::unexpected{OsError::FAILED_TO_PROTECT};
++    }
+ 
+-    auto* addr = align_down(address, static_cast<size_t>(sysconf(_SC_PAGESIZE)));
+-    auto* end = address + size;
+-    std::vector<Mapping> mappings{};
+-    auto* next = addr;
++    std::vector<VmProtection> old_protections{};
++    auto* next = start;
+ 
+     // `mprotect` changes every mapping before the one it fails on. So a range that isn't fully mapped fails here,
+     // before anything changes, and each mapping's protection is kept to put it back if `mprotect` fails anyway.
+-    do {
+-        auto mbi = vm_query(next);
++    while (next < end) {
++        const auto mbi = vm_query(next);
+ 
+         if (!mbi.has_value() || mbi->is_free) {
+             return std::unexpected{OsError::FAILED_TO_PROTECT};
+@@ -96,23 +114,21 @@ std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, uint3
+             old_protect |= PROT_EXEC;
+         }
+ 
+-        auto* mapping_end = mbi->address + mbi->size;
+-
+-        mappings.push_back({next, std::min(end, mapping_end), old_protect});
++        // `size` runs from the queried page (`next`) to the end of the mapping.
++        auto* mapping_end = std::min(end, next + mbi->size);
++        old_protections.push_back({next, static_cast<size_t>(mapping_end - next), old_protect});
+         next = mapping_end;
+-    } while (next < end);
++    }
+ 
+-    if (mprotect(addr, static_cast<size_t>(end - addr), static_cast<int>(protect)) == -1) {
+-        for (const auto& mapping : mappings) {
+-            mprotect(
+-                mapping.start, static_cast<size_t>(mapping.end - mapping.start), static_cast<int>(mapping.protect));
++    if (mprotect(start, static_cast<size_t>(end - start), static_cast<int>(protect)) == -1) {
++        for (const auto& old_protection : old_protections) {
++            mprotect(old_protection.address, old_protection.size, static_cast<int>(old_protection.protect));
+         }
+ 
+         return std::unexpected{OsError::FAILED_TO_PROTECT};
+     }
+ 
+-    // Like `VirtualProtect`, this is the old protection of the range's first page.
+-    return mappings.front().protect;
++    return old_protections;
+ }
+ 
+ std::expected<VmBasicInfo, OsError> vm_query(uint8_t* address) {
+@@ -122,58 +138,58 @@ std::expected<VmBasicInfo, OsError> vm_query(uint8_t* address) {
+         return std::unexpected{OsError::FAILED_TO_QUERY};
+     }
+ 
++    // Match `VirtualQuery` on Windows: `address` is the start of a mapping, or the queried page for free memory, and
++    // `size` runs from the queried page to the end of the region.
++    const auto si = system_info();
++    const auto queried_address = reinterpret_cast<unsigned long>(address);
++    const auto queried_page = align_down(queried_address, si.page_size);
++    auto last_end = reinterpret_cast<unsigned long>(si.min_address); // End of the previous mapping.
++    std::optional<VmBasicInfo> info{};
+     char line[512];
+-    unsigned long start;
+-    unsigned long end;
+-    char perms[5];
+-    unsigned long offset;
+-    unsigned int dev_major;
+-    unsigned int dev_minor;
+-    unsigned long inode;
+-    char path[256];
+-    unsigned long last_end =
+-        reinterpret_cast<unsigned long>(system_info().min_address); // Track the end address of the last mapping.
+-    auto addr = reinterpret_cast<unsigned long>(address);
+-    std::optional<VmBasicInfo> info = std::nullopt;
++    bool at_line_start = true;
+ 
+     while (fgets(line, sizeof(line), maps) != nullptr) {
+-        path[0] = '\0';
++        // `fgets` splits a line longer than `line` (a long path) into pieces. Only the first has the address range.
++        const bool is_line_start = at_line_start;
++        at_line_start = std::strchr(line, '\n') != nullptr;
++
++        unsigned long start{};
++        unsigned long end{};
++        char perms[5]{};
+ 
+-        if (sscanf(line, "%lx-%lx %4s %lx %x:%x %lu %255[^\n]", &start, &end, perms, &offset, &dev_major, &dev_minor,
+-                &inode, path) < 7) {
++        if (!is_line_start || sscanf(line, "%lx-%lx %4s", &start, &end, perms) != 3) {
+             continue;
+         }
+ 
+-        if (last_end < start && addr >= last_end && addr < start) {
+-            info = std::make_optional<VmBasicInfo>(
+-                {reinterpret_cast<uint8_t*>(last_end), start - last_end, VmAccess{}, true});
++        if (queried_address < start) {
++            if (queried_address >= last_end) {
++                info = VmBasicInfo{reinterpret_cast<uint8_t*>(queried_page), start - queried_page, VmAccess{}, true};
++            }
+ 
+             break;
+         }
+ 
+         last_end = end;
+ 
+-        if (addr >= start && addr < end) {
+-            info = std::make_optional<VmBasicInfo>({reinterpret_cast<uint8_t*>(start), end - start, VmAccess{}, false});
+-
+-            if (perms[0] == 'r') {
+-                info->access.read = true;
+-            }
+-
+-            if (perms[1] == 'w') {
+-                info->access.write = true;
+-            }
+-
+-            if (perms[2] == 'x') {
+-                info->access.execute = true;
+-            }
+-
++        if (queried_address < end) {
++            VmAccess access{};
++            access.read = perms[0] == 'r';
++            access.write = perms[1] == 'w';
++            access.execute = perms[2] == 'x';
++            info = VmBasicInfo{reinterpret_cast<uint8_t*>(start), end - queried_page, access, false};
+             break;
+         }
+     }
+ 
+     fclose(maps);
+ 
++    // Memory above the last mapping is free.
++    const auto max_address = reinterpret_cast<unsigned long>(si.max_address);
++
++    if (!info.has_value() && queried_address >= last_end && queried_address < max_address) {
++        info = VmBasicInfo{reinterpret_cast<uint8_t*>(queried_page), max_address - queried_page, VmAccess{}, true};
++    }
++
+     if (!info.has_value()) {
+         return std::unexpected{OsError::FAILED_TO_QUERY};
+     }
+@@ -181,12 +197,40 @@ std::expected<VmBasicInfo, OsError> vm_query(uint8_t* address) {
+     return info.value();
+ }
+ 
+-bool vm_is_readable(uint8_t* address, [[maybe_unused]] size_t size) {
+-    return vm_query(address).value_or(VmBasicInfo{}).access.read;
++// Checks every region in `[address, address + size)`, like `IsBadReadPtr` on Windows. A `size` of 0 checks the page
++// `address` is on.
++template <typename HasAccess> static bool vm_range_has_access(uint8_t* address, size_t size, HasAccess has_access) {
++    const auto start = reinterpret_cast<uintptr_t>(address);
++    const auto last_byte = start + (size == 0 ? 0 : size - 1);
++
++    // The range wraps around the end of the address space.
++    if (last_byte < start) {
++        return false;
++    }
++
++    const auto page_size = system_info().page_size;
++    auto next = start;
++
++    while (next <= last_byte) {
++        const auto info = vm_query(reinterpret_cast<uint8_t*>(next));
++
++        if (!info.has_value() || !has_access(info->access)) {
++            return false;
++        }
++
++        // `size` runs from the queried page to the end of the region, so this is the start of the next region.
++        next = align_down(next, page_size) + info->size;
++    }
++
++    return true;
+ }
+ 
+-bool vm_is_writable(uint8_t* address, [[maybe_unused]] size_t size) {
+-    return vm_query(address).value_or(VmBasicInfo{}).access.write;
++bool vm_is_readable(uint8_t* address, size_t size) {
++    return vm_range_has_access(address, size, [](const VmAccess& access) { return access.read; });
++}
++
++bool vm_is_writable(uint8_t* address, size_t size) {
++    return vm_range_has_access(address, size, [](const VmAccess& access) { return access.write; });
+ }
+ 
+ bool vm_is_executable(uint8_t* address) {
+@@ -209,72 +253,45 @@ SystemInfo system_info() {
+     return info;
+ }
+ 
+-// Pages and their protections from before they were changed.
+-using PageProtects = std::vector<std::pair<uint8_t*, uint32_t>>;
+-
+-// Adds the pages of [address, address + size) that aren't in `skip`.
+-static void add_page_protects(
+-    uint8_t* address, size_t size, size_t page_size, const PageProtects& skip, PageProtects& pages) {
+-    for (auto* page = align_down(address, page_size); page < address + size; page += page_size) {
+-        if (std::none_of(skip.begin(), skip.end(), [page](const auto& pair) { return pair.first == page; })) {
+-            pages.emplace_back(page, 0);
+-        }
+-    }
+-}
+-
+-// Puts back the first `count` pages.
+-static void restore_pages(const PageProtects& pages, size_t page_size, size_t count) {
+-    for (size_t i = 0; i < count; ++i) {
+-        [[maybe_unused]] auto restored = vm_protect(pages[i].first, page_size, pages[i].second);
++// Puts back what `vm_protect` returned.
++static void restore_protections(const std::vector<VmProtection>& old_protections) {
++    for (const auto& old_protection : old_protections) {
++        [[maybe_unused]] auto restored =
++            vm_protect(old_protection.address, old_protection.size, old_protection.protect);
+     }
+ }
+ 
+-// Changes each page on its own, so each one keeps its own old protection (`vm_protect` only returns the first page's
+-// for a range). If a page fails, the ones before it are put back.
+-static std::expected<void, OsError> protect_pages(PageProtects& pages, size_t page_size, uint32_t protect) {
+-    for (size_t i = 0; i < pages.size(); ++i) {
+-        auto old_protect = vm_protect(pages[i].first, page_size, protect);
+-
+-        if (!old_protect) {
+-            restore_pages(pages, page_size, i);
+-            return std::unexpected{old_protect.error()};
+-        }
+-
+-        pages[i].second = *old_protect;
+-    }
+-
+-    return {};
+-}
+-
+ std::expected<void, OsError> trap_threads(uint8_t* from, size_t from_size, uint8_t* to, size_t to_size,
+     [[maybe_unused]] const std::vector<std::pair<uint8_t*, uint8_t*>>& ip_map, const std::function<void()>& run_fn) {
++    if (!is_valid_range(from, from_size) || !is_valid_range(to, to_size)) {
++        return std::unexpected{OsError::FAILED_TO_PROTECT};
++    }
++
+     // Threads aren't moved on Linux, so without `run_fn` there's nothing to do (e.g. destroying a hook that isn't
+     // enabled). Changing the protections anyway could race with another thread patching the same page.
+     if (!run_fn) {
+         return {};
+     }
+ 
+-    // A page in both ranges is only changed once, with `from`, so it gets its protection from before either range.
+-    auto page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
++    // `to` is put back first, so a page in both ranges ends up with its protection from before either.
+     constexpr uint32_t rwx = PROT_READ | PROT_WRITE | PROT_EXEC;
+-    PageProtects from_pages{};
+-    PageProtects to_pages{};
+-    add_page_protects(from, from_size, page_size, {}, from_pages);
+-    add_page_protects(to, to_size, page_size, from_pages, to_pages);
++    const auto from_protections = vm_protect(from, from_size, rwx);
+ 
+-    if (auto protected_from = protect_pages(from_pages, page_size, rwx); !protected_from) {
+-        return std::unexpected{protected_from.error()};
++    if (!from_protections.has_value()) {
++        return std::unexpected{from_protections.error()};
+     }
+ 
+-    if (auto protected_to = protect_pages(to_pages, page_size, rwx); !protected_to) {
+-        restore_pages(from_pages, page_size, from_pages.size());
+-        return std::unexpected{protected_to.error()};
++    const auto to_protections = vm_protect(to, to_size, rwx);
++
++    if (!to_protections.has_value()) {
++        restore_protections(from_protections.value());
++        return std::unexpected{to_protections.error()};
+     }
+ 
+     run_fn();
+ 
+-    restore_pages(to_pages, page_size, to_pages.size());
+-    restore_pages(from_pages, page_size, from_pages.size());
++    restore_protections(to_protections.value());
++    restore_protections(from_protections.value());
+ 
+     return {};
+ }
+diff --git a/src/os.windows.cpp b/src/os.windows.cpp
+index b2229ce..ab36b19 100644
+--- a/src/os.windows.cpp
++++ b/src/os.windows.cpp
+@@ -1,5 +1,6 @@
+ #include <algorithm>
+ #include <atomic>
++#include <limits>
+ #include <map>
+ #include <memory>
+ #include <mutex>
+@@ -54,7 +55,7 @@ void vm_free(uint8_t* address, [[maybe_unused]] size_t size) {
+     VirtualFree(address, 0, MEM_RELEASE);
+ }
+ 
+-std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, VmAccess access) {
++std::expected<std::vector<VmProtection>, OsError> vm_protect(uint8_t* address, size_t size, VmAccess access) {
+     DWORD protect = 0;
+ 
+     if (access == VM_ACCESS_R) {
+@@ -72,14 +73,78 @@ std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, VmAcc
+     return vm_protect(address, size, protect);
+ }
+ 
+-std::expected<uint32_t, OsError> vm_protect(uint8_t* address, size_t size, uint32_t protect) {
+-    DWORD old_protect = 0;
++// Fails for an empty range or one that runs past the end of the address space, like `VirtualProtect` does for an empty
++// one.
++static bool is_valid_range(uint8_t* address, size_t size) {
++    return size != 0 && size <= std::numeric_limits<uintptr_t>::max() - reinterpret_cast<uintptr_t>(address);
++}
++
++// `VirtualProtect` only returns the old protection of a range's first page, so each page is changed on its own. The
++// pages are listed before any of them is protected, since nothing can allocate while they are (the heap's code can be
++// on one of them). Each region is checked before its pages are listed, so a range that isn't mapped fails at its first
++// bad region instead of after listing all of it.
++static std::expected<std::vector<VmProtection>, OsError> pages_of(uint8_t* address, size_t size, size_t page_size) {
++    std::vector<VmProtection> pages{};
++    auto* page = align_down(address, page_size);
++    auto* end = address + size;
++
++    while (page < end) {
++        MEMORY_BASIC_INFORMATION mbi{};
++
++        if (VirtualQuery(page, &mbi, sizeof(mbi)) == 0 || mbi.State != MEM_COMMIT) {
++            return std::unexpected{OsError::FAILED_TO_PROTECT};
++        }
++
++        auto* region_end = static_cast<uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
++
++        for (; page < end && page < region_end; page += page_size) {
++            pages.push_back({page, page_size, 0});
++        }
++    }
+ 
+-    if (VirtualProtect(address, size, protect, &old_protect) == FALSE) {
++    return pages;
++}
++
++// Puts back the first `count` pages.
++static void restore_pages(const std::vector<VmProtection>& pages, size_t count) {
++    for (size_t i = 0; i < count; ++i) {
++        DWORD old_protect = 0;
++        VirtualProtect(pages[i].address, pages[i].size, pages[i].protect, &old_protect);
++    }
++}
++
++// Gives each page `protect` and keeps its old protection. If a page fails, the ones before it are put back.
++static std::expected<void, OsError> protect_pages(std::vector<VmProtection>& pages, uint32_t protect) {
++    for (size_t i = 0; i < pages.size(); ++i) {
++        DWORD old_protect = 0;
++
++        if (VirtualProtect(pages[i].address, pages[i].size, protect, &old_protect) == FALSE) {
++            restore_pages(pages, i);
++            return std::unexpected{OsError::FAILED_TO_PROTECT};
++        }
++
++        pages[i].protect = old_protect;
++    }
++
++    return {};
++}
++
++std::expected<std::vector<VmProtection>, OsError> vm_protect(uint8_t* address, size_t size, uint32_t protect) {
++    if (!is_valid_range(address, size)) {
+         return std::unexpected{OsError::FAILED_TO_PROTECT};
+     }
+ 
+-    return old_protect;
++    auto pages = pages_of(address, size, system_info().page_size);
++
++    if (!pages.has_value()) {
++        return std::unexpected{pages.error()};
++    }
++
++    if (auto protected_pages = protect_pages(pages.value(), protect); !protected_pages.has_value()) {
++        return std::unexpected{protected_pages.error()};
++    }
++
++    return pages;
+ }
+ 
+ std::expected<VmBasicInfo, OsError> vm_query(uint8_t* address) {
+@@ -231,12 +296,6 @@ public:
+ 
+     bool is_trapped_page(uint8_t* address) const { return m_pages.contains(align_down(address, m_page_size)); }
+ 
+-    static void add_pages(uint8_t* address, size_t size, uint32_t page_size, Pages& pages) {
+-        for (auto* page = align_down(address, page_size); page < address + size; page += page_size) {
+-            pages.insert(page);
+-        }
+-    }
+-
+     // A page stays trapped even after its trap is replaced, so a fault there that's handled late is still resumed.
+     void trap_pages(Pages& pages) { m_pages.merge(pages); }
+ 
+@@ -406,45 +465,12 @@ void find_me() {
+ 
+ static std::mutex virtual_protect_mutex;
+ 
+-// Pages and their protections from before they were changed.
+-using PageProtects = std::vector<std::pair<uint8_t*, uint32_t>>;
+-
+-// Adds the pages of [address, address + size) that aren't in `skip`.
+-static void add_page_protects(
+-    uint8_t* address, size_t size, size_t page_size, const PageProtects& skip, PageProtects& pages) {
+-    for (auto* page = align_down(address, page_size); page < address + size; page += page_size) {
+-        if (std::none_of(skip.begin(), skip.end(), [page](const auto& pair) { return pair.first == page; })) {
+-            pages.emplace_back(page, 0);
+-        }
+-    }
+-}
+-
+-// Puts back the first `count` pages.
+-static void restore_pages(const PageProtects& pages, size_t page_size, size_t count) {
+-    for (size_t i = 0; i < count; ++i) {
+-        [[maybe_unused]] auto restored = vm_protect(pages[i].first, page_size, pages[i].second);
+-    }
+-}
+-
+-// Changes each page on its own, so each one keeps its own old protection (`VirtualProtect` only returns the first
+-// page's for a range). If a page fails, the ones before it are put back.
+-static std::expected<void, OsError> protect_pages(PageProtects& pages, size_t page_size, uint32_t protect) {
+-    for (size_t i = 0; i < pages.size(); ++i) {
+-        auto old_protect = vm_protect(pages[i].first, page_size, protect);
+-
+-        if (!old_protect) {
+-            restore_pages(pages, page_size, i);
+-            return std::unexpected{old_protect.error()};
+-        }
+-
+-        pages[i].second = *old_protect;
+-    }
+-
+-    return {};
+-}
+-
+ std::expected<void, OsError> trap_threads(uint8_t* from, size_t from_size, uint8_t* to, size_t to_size,
+     const std::vector<std::pair<uint8_t*, uint8_t*>>& ip_map, const std::function<void()>& run_fn) {
++    if (!is_valid_range(from, from_size) || !is_valid_range(to, to_size)) {
++        return std::unexpected{OsError::FAILED_TO_PROTECT};
++    }
++
+     MEMORY_BASIC_INFORMATION find_me_mbi{};
+     MEMORY_BASIC_INFORMATION from_mbi{};
+     MEMORY_BASIC_INFORMATION to_mbi{};
+@@ -477,31 +503,46 @@ std::expected<void, OsError> trap_threads(uint8_t* from, size_t from_size, uint8
+         new_protect = PAGE_EXECUTE_READWRITE;
+     }
+ 
+-    // The trap and its pages are built before the locks, and the traps it replaces are freed after them, so keeping
+-    // track of traps doesn't allocate or free while they're held (only creating `TrapManager` the first time does).
+-    TrapManager::Traps trap{};
+-    trap.emplace(from, TrapInfo{from, from_size, ip_map});
+-    TrapManager::Pages pages{};
+-    TrapManager::add_pages(from, from_size, si.page_size, pages);
+-
+     // Without `run_fn`, nothing is written: threads are only moved out of `from` (e.g. destroying a hook that's already
+     // disabled). The code in `to` doesn't change then, so it isn't protected, threads in it aren't held, and the traps
+     // for it are kept.
+     auto writes = static_cast<bool>(run_fn);
+ 
++    // The pages are put back in reverse order, so a page in both ranges ends up with its protection from before either.
++    std::vector<VmProtection> to_pages{};
++
+     if (writes) {
+-        TrapManager::add_pages(to, to_size, si.page_size, pages);
++        auto listed = pages_of(to, to_size, si.page_size);
++
++        if (!listed.has_value()) {
++            return std::unexpected{listed.error()};
++        }
++
++        to_pages = std::move(listed.value());
+     }
+ 
+-    // A page in both ranges is only changed once, with `to`, so it gets its protection from before either range.
+-    PageProtects to_pages{};
+-    PageProtects from_pages{};
++    auto listed_from = pages_of(from, from_size, si.page_size);
+ 
+-    if (writes) {
+-        add_page_protects(to, to_size, si.page_size, {}, to_pages);
++    if (!listed_from.has_value()) {
++        return std::unexpected{listed_from.error()};
++    }
++
++    auto from_pages = std::move(listed_from.value());
++
++    // The trap and its pages are built before the locks, and the traps it replaces are freed after them, so keeping
++    // track of traps doesn't allocate or free while they're held (only creating `TrapManager` the first time does).
++    TrapManager::Traps trap{};
++    trap.emplace(from, TrapInfo{from, from_size, ip_map});
++    TrapManager::Pages pages{};
++
++    for (const auto& page : from_pages) {
++        pages.insert(page.address);
++    }
++
++    for (const auto& page : to_pages) {
++        pages.insert(page.address);
+     }
+ 
+-    add_page_protects(from, from_size, si.page_size, to_pages, from_pages);
+     TrapManager::Traps replaced{};
+     TrapManager::Held held{from, from_size, to, writes ? to_size : 0};
+ 
+@@ -561,13 +602,13 @@ std::expected<void, OsError> trap_threads(uint8_t* from, size_t from_size, uint8
+ 
+     // Protect `to` first (if it's written): a thread trapped in `from` is moved there, and has to wait until `run_fn`
+     // is done with it.
+-    if (auto protected_to = protect_pages(to_pages, si.page_size, new_protect); !protected_to) {
++    if (auto protected_to = protect_pages(to_pages, new_protect); !protected_to) {
+         stop_patching(false);
+         return std::unexpected{protected_to.error()};
+     }
+ 
+-    if (auto protected_from = protect_pages(from_pages, si.page_size, new_protect); !protected_from) {
+-        restore_pages(to_pages, si.page_size, to_pages.size());
++    if (auto protected_from = protect_pages(from_pages, new_protect); !protected_from) {
++        restore_pages(to_pages, to_pages.size());
+         stop_patching(false);
+         return std::unexpected{protected_from.error()};
+     }
+@@ -576,8 +617,8 @@ std::expected<void, OsError> trap_threads(uint8_t* from, size_t from_size, uint8
+         run_fn();
+     }
+ 
+-    restore_pages(from_pages, si.page_size, from_pages.size());
+-    restore_pages(to_pages, si.page_size, to_pages.size());
++    restore_pages(from_pages, from_pages.size());
++    restore_pages(to_pages, to_pages.size());
+     stop_patching(true);
+ 
+     return {};
+diff --git a/src/utility.cpp b/src/utility.cpp
+index 33ee207..d13f8ac 100644
+--- a/src/utility.cpp
++++ b/src/utility.cpp
+@@ -8,8 +8,8 @@ bool is_executable(uint8_t* address) {
+ }
+ 
+ UnprotectMemory::~UnprotectMemory() {
+-    if (m_address != nullptr) {
+-        [[maybe_unused]] auto old_protection = vm_protect(m_address, m_size, m_original_protection);
++    for (const auto& page : m_original_protections) {
++        [[maybe_unused]] auto restored = vm_protect(page.address, page.size, page.protect);
+     }
+ }
+ 
+@@ -19,25 +19,21 @@ UnprotectMemory::UnprotectMemory(UnprotectMemory&& other) noexcept {
+ 
+ UnprotectMemory& UnprotectMemory::operator=(UnprotectMemory&& other) noexcept {
+     if (this != &other) {
+-        m_address = other.m_address;
+-        m_size = other.m_size;
+-        m_original_protection = other.m_original_protection;
+-        other.m_address = nullptr;
+-        other.m_size = 0;
+-        other.m_original_protection = 0;
++        m_original_protections = std::move(other.m_original_protections);
++        other.m_original_protections.clear();
+     }
+ 
+     return *this;
+ }
+ 
+ std::optional<UnprotectMemory> unprotect(uint8_t* address, size_t size) {
+-    auto old_protection = vm_protect(address, size, VM_ACCESS_RWX);
++    auto old_protections = vm_protect(address, size, VM_ACCESS_RWX);
+ 
+-    if (!old_protection) {
++    if (!old_protections) {
+         return std::nullopt;
+     }
+ 
+-    return UnprotectMemory{address, size, old_protection.value()};
++    return UnprotectMemory{std::move(*old_protections)};
+ }
+ 
+ } // namespace safetyhook
+\ No newline at end of file

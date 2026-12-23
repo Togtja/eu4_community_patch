@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28)
 project(eu4cp VERSION 0.1.0 LANGUAGES C CXX)
 
 # EU4 Community Patch: runtime patch library loaded into the game process.
@@ -20,16 +20,19 @@ set(EU4CP_GAME_DIR "" CACHE PATH "EU4 install folder; tests that read the game b
 
 # --- third party ----------------------------------------------------------------------------------------------
 include(FetchContent)
-set(FUNCHOOK_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-set(FUNCHOOK_BUILD_STATIC ON CACHE BOOL "" FORCE)
-set(FUNCHOOK_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(FUNCHOOK_INSTALL OFF CACHE BOOL "" FORCE)
-set(FUNCHOOK_DISASM distorm CACHE STRING "" FORCE)
-FetchContent_Declare(funchook
-  GIT_REPOSITORY https://github.com/kubo/funchook.git
-  GIT_TAG v1.1.3
-  GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(funchook)
+# SafetyHook (Boost licence) with Zydis (MIT), which it fetches: function detours. The patch is a fix for its Linux side
+# that no release has yet.
+FetchContent_Declare(safetyhook
+  GIT_REPOSITORY https://github.com/cursey/safetyhook.git
+  GIT_TAG v0.8.0
+  GIT_SHALLOW TRUE
+  PATCH_COMMAND git checkout -q -- . COMMAND git apply ${CMAKE_CURRENT_SOURCE_DIR}/cmake/safetyhook-pr151.patch
+  UPDATE_DISCONNECTED TRUE
+  EXCLUDE_FROM_ALL
+  SYSTEM)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10) # Zydis asks for older ones, which newer CMakes warn about
+FetchContent_MakeAvailable(safetyhook)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 # libdeflate (MIT): whole-buffer deflate decompression for zip entries, and CRC-32 for saves (part of its gzip
 # support). No compression, static, PIC.
@@ -139,7 +142,7 @@ endforeach()
 add_library(eu4cp_lib STATIC ${EU4CP_SHARED_SOURCES} ${EU4CP_PLATFORM_SOURCES})
 target_include_directories(eu4cp_lib PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/generated)
 find_package(Threads REQUIRED) # its own library before glibc 2.34
-target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static nanosvg Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(eu4cp_lib PUBLIC safetyhook::safetyhook libdeflate_static nanosvg Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()

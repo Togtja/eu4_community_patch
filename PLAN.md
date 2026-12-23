@@ -9,7 +9,7 @@ long-standing bug fixes, ironman/achievement compatible, multiplayer capable whe
 - [EU4 Performance Accelerator](https://github.com/nsYW/EU4-Perf-Accelerator) by nsYW — MIT thin layer,
   GPL-3.0 SDK (`algo_core`, `sig_engine`, `engine_core`, `clausewitz_kit`).
 - This project is therefore **GPL-3.0**; README credits both, `THIRD_PARTY_NOTICES.txt` lists their code and
-  third-party libraries (funchook with diStorm, libdeflate). Each ported patch names its origin.
+  third-party libraries (SafetyHook with Zydis, libdeflate). Each ported patch names its origin.
 - Reference clones live in `reference/` (not part of the build).
 
 ## Assumptions

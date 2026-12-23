@@ -40,7 +40,7 @@ fi
 
 echo "== cppcheck"
 if command -v cppcheck >/dev/null; then
-  # Only our sources: the project file also lists the fetched dependencies (funchook, libdeflate, zlib) under build/.
+  # Only our sources: the project file also lists the fetched dependencies (SafetyHook, Zydis, libdeflate, zlib) under build/.
   out=$(cppcheck --project="$BUILD/compile_commands.json" --file-filter="$PWD/src/*" --file-filter="$PWD/tests/*" \
       -i"$BUILD" --enable=warning,performance,portability --inline-suppr --suppress=missingIncludeSystem \
       --suppress=unmatchedSuppression --error-exitcode=1 -j "$JOBS" --quiet \

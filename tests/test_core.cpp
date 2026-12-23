@@ -248,6 +248,13 @@ static void TestHook() {
     CHECK(call(5) == 1010);
     CHECK(g_hookOriginal(5) == 10);
 
+    // A function shorter than the jump is refused unless padding follows it: ret; mov eax, ...
+    alignas(16) static unsigned char tooShort[] = {0xC3, 0xB8, 1, 0, 0, 0, 0xC3};
+    alignas(16) static unsigned char padded[]   = {0xC3, 0x90, 0x90, 0xCC, 0xCC, 0xC3};
+    void* original                              = nullptr;
+    CHECK(!HookSet().AddRaw(tooShort, reinterpret_cast<void*>(&HookDetour), &original, "too short"));
+    CHECK(HookSet().AddRaw(padded, reinterpret_cast<void*>(&HookDetour), &original, "padded") && original);
+
     HookSet missing;
     CHECK(!missing.AddRaw(nullptr, reinterpret_cast<void*>(&HookDetour), reinterpret_cast<void**>(&g_hookOriginal), "null"));
     CHECK(!missing.Install());

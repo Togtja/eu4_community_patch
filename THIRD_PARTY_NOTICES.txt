@@ -1,11 +1,11 @@
 EU4 Community Patch - third-party notices
 =========================================
 
-funchook 1.1.3 - https://github.com/kubo/funchook
-  GPL-2.0-or-later with a linking exception (see the funchook LICENSE). Linked statically.
+SafetyHook 0.8.0, with the Linux fix of its pull request 151 - https://github.com/cursey/safetyhook
+  Copyright its authors. Boost Software License 1.0. Linked statically.
 
-diStorm3 (bundled with funchook) - https://github.com/gdabah/distorm
-  BSD-3-Clause.
+Zydis 4.1.0 and Zycore - https://github.com/zyantific/zydis
+  Copyright Florian Bernd and Joel Hoener. MIT. Linked statically.
 
 libdeflate 1.27 - https://github.com/ebiggers/libdeflate
   Copyright 2016 Eric Biggers. MIT. Decompression only, linked statically.
