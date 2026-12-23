@@ -136,6 +136,13 @@ bool PatchCode(void* address, const void* bytes, size_t size) {
     return mprotect(first, end - begin, PROT_READ | PROT_EXEC) == 0;
 }
 
+bool MakeWritable(void* address, size_t size) {
+    const auto page  = uintptr_t(sysconf(_SC_PAGESIZE));
+    const auto begin = reinterpret_cast<uintptr_t>(address) & ~(page - 1);
+    const auto end   = (reinterpret_cast<uintptr_t>(address) + size + page - 1) & ~(page - 1);
+    return mprotect(reinterpret_cast<void*>(begin), end - begin, PROT_READ | PROT_WRITE) == 0;
+}
+
 bool OpenWebPage(const std::string& url) {
     if (!url.starts_with("https://"))
         return false;

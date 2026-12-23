@@ -34,13 +34,16 @@ std::filesystem::path GameUserDirectory();
 // read-only. Created if missing; falls back to ModuleDirectory() if it cannot be created.
 std::filesystem::path DataDirectory();
 
-// Overwrites `size` bytes of the game's code at `address` (made writable for the write, then read-only and
-// executable again). False if the protection cannot be changed.
 // std::fopen for a path; mode as fopen's ("ab", "wb"). On Windows the path is passed as wide text, so a user
 // folder with non-ASCII letters works.
 std::FILE* OpenFile(const std::filesystem::path& path, const char* mode);
 
+// Overwrites `size` bytes of the game's code at `address` (made writable for the write, then read-only and
+// executable again). False if the protection cannot be changed.
 bool PatchCode(void* address, const void* bytes, size_t size);
+
+// Makes the game's data at `address` writable from now on (on Windows a constant table can be in read-only memory).
+bool MakeWritable(void* address, size_t size);
 
 // Memory the process uses now: resident (Linux /proc/self/statm; Windows the working set) and committed private
 // memory (Linux: the data segment, statm's 6th field; Windows: PrivateUsage), in bytes.

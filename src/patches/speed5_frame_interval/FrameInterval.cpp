@@ -106,12 +106,10 @@ bool Install(PatchContext& ctx) {
         seconds = 0.25;
     }
     const float value = float(seconds);
-#ifdef _WIN32 // in .rdata there: written the way code is (its protection restored afterwards)
-    if (!platform::PatchCode(&table[kSpeed5], &value, sizeof value))
+    // In .rdata on Windows; RenderDetour writes to it too, so it has to stay writable.
+    if (!platform::MakeWritable(&table[kSpeed5], sizeof value))
         return log::Error("speed5_frame_interval: the table could not be written"), false;
-#else // plain .data (PatchCode would leave its page read-only)
     table[kSpeed5] = value;
-#endif
     log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, table[kSpeed5]);
     if (ctx.config.GetBool("speed5_frame_interval", "input_draw")) {
         const auto& g = ctx.game;

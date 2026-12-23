@@ -145,6 +145,11 @@ bool PatchCode(void* address, const void* bytes, size_t size) {
     return VirtualProtect(address, size, old, &ignored) != 0;
 }
 
+bool MakeWritable(void* address, size_t size) {
+    DWORD old = 0;
+    return VirtualProtect(address, size, PAGE_READWRITE, &old) != 0;
+}
+
 bool OpenWebPage(const std::string& url) {
     if (!url.starts_with("https://"))
         return false;
