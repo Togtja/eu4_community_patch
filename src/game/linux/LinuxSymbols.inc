@@ -316,3 +316,11 @@ EU4CP_LINUX_FN(CIntegerFlags_Clear, "_ZN13CIntegerFlags5ClearEv")
 EU4CP_LINUX_VAR(CNullMonarch_pNullMonarch, "_ZN12CNullMonarch13_pNullMonarchE")
 EU4CP_LINUX_VAR(CNullHeir_pNullHeir, "_ZN9CNullHeir10_pNullHeirE")
 EU4CP_LINUX_VAR(CNullQueen_pNullQueen, "_ZN10CNullQueen11_pNullQueenE")
+EU4CP_LINUX_FN(CBitmapFont_InitPostRead, "_ZN11CBitmapFont12InitPostReadEv")
+EU4CP_LINUX_FN(CBitmapFont_RenderToTexture,
+               "_ZN11CBitmapFont15RenderToTextureEP21GfxDeferredContextGFXP10TextureGFXR8CVector2IiES6_RK7CStringS3_jjRKS4_"
+               "IjE14FontFormattingbjbb")
+EU4CP_LINUX_FN(GfxCreateRenderTargetTexture, "GfxCreateRenderTargetTexture")
+EU4CP_LINUX_FN(GfxGetTextureDescription, "GfxGetTextureDescription")
+EU4CP_LINUX_NONE(GfxCreateRenderTargetTextureDX9)
+EU4CP_LINUX_NONE(GfxGetTextureDescriptionDX9)

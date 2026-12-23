@@ -335,3 +335,16 @@ EU4CP_GAME_FN(
     CCurrentGameState_DeletingDestructor,
     "CCurrentGameState scalar deleting destructor (Windows: ResetGame's inlined RecreateInstance deletes the game state with it)")
 EU4CP_GAME_FN(CIntegerFlags_Clear, "void CIntegerFlags::Clear() - frees and empties a flag set's flags and dates")
+// sharp_text
+EU4CP_GAME_FN(CBitmapFont_InitPostRead, "void CBitmapFont::InitPostRead() - loads the font's .fnt file and picture")
+EU4CP_GAME_FN(
+    CBitmapFont_RenderToTexture,
+    "TextureGFX* CBitmapFont::RenderToTexture(GfxDeferredContextGFX*, TextureGFX*, CVector2<int>&, CVector2<int>&, const "
+    "CString&, TextureGFX*, uint, uint, const CVector2<uint>&, FontFormatting, bool, uint, bool, bool) - a button's text")
+EU4CP_GAME_FN(
+    GfxCreateRenderTargetTexture,
+    "TextureGFX* GfxCreateRenderTargetTexture(GfxMasterContextGFX*, uint, uint, EGfxTextureFormat, EGfxDepthStencilFormat, "
+    "int, const char*) (Windows: OpenGL's)")
+EU4CP_GAME_FN(GfxGetTextureDescription, "void GfxGetTextureDescription(TextureGFX*, STextureDescription*) (Windows: OpenGL's)")
+EU4CP_GAME_FN(GfxCreateRenderTargetTextureDX9, "the same for DirectX 9")
+EU4CP_GAME_FN(GfxGetTextureDescriptionDX9, "the same for DirectX 9")

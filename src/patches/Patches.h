@@ -142,6 +142,10 @@ void Report();
 namespace join_settings {
 bool Install(PatchContext& ctx);
 } // namespace join_settings
+namespace sharp_text {
+bool Install(PatchContext& ctx);
+void Report();
+} // namespace sharp_text
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice

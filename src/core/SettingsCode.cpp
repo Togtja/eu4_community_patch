@@ -40,6 +40,8 @@ constexpr const char* kPatches[] = {
     "estates_monthly_validity",
     "tradition_refresh",
     "measure",
+    // later than 0.1.1
+    "sharp_text",
 };
 // Only on one system: the last character before the dash.
 constexpr const char* kOneSystem[] = {

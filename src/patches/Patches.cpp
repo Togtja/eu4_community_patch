@@ -113,6 +113,27 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::TriggerProfileNode_Key,
                                         GameField::TriggerProfileNode_Rank};
 
+constexpr GameFn kSharpTextNeeds[] = {
+    GameFn::CBitmapFont_InitPostRead,
+    GameFn::CBitmapFont_RenderToTexture,
+    GameFn::GfxCreateRenderTargetTexture,
+    GameFn::GfxGetTextureDescription,
+#ifdef _WIN32
+    GameFn::GfxCreateRenderTargetTextureDX9,
+    GameFn::GfxGetTextureDescriptionDX9,
+#endif
+    GameFn::PHYSFS_mount,
+    GameFn::PHYSFS_openRead,
+    GameFn::PHYSFS_readBytes,
+    GameFn::PHYSFS_close,
+};
+constexpr GameField kSharpTextFields[] = {
+    GameField::CBitmapFont_Graphics,
+    GameField::CBitmapFont_AssetPath,
+    GameField::CBitmapFont_ScaledAssetPath,
+    GameField::CBitmapFont_CharacterScale,
+    GameField::CGraphics_GuiScale,
+};
 constexpr GameFn kMenuDialogNeeds[]   = {GameFn::CFrontEnd_Idle}; // and game::dialog::Needs(): Install checks
 constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::VFSInit,
@@ -752,6 +773,19 @@ const PatchDef kPatches[] = {
         .needsPatch  = "fix_reset_leaks", // each exit would otherwise keep about 18 MB of the old campaign
         .install     = menu_no_restart::Install,
         .switched    = menu_no_restart::Switched,
+    },
+    {
+        .key   = "sharp_text",
+        .topic = "interface",
+        .description =
+            "Sharp text when the game's GUI scale (video settings) is above 1: letters are drawn from larger copies of the "
+            "game's or a mod's fonts instead of being stretched",
+        .cls         = PatchClass::Local,
+        .defaultOn   = true,
+        .needs       = kSharpTextNeeds,
+        .needsFields = kSharpTextFields,
+        .install     = sharp_text::Install,
+        .report      = sharp_text::Report,
     },
     {
         .key   = "update_notice",

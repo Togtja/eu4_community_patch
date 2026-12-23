@@ -78,6 +78,8 @@
  EU4CP_MP_WHY_UNCHECKED:0 "the Community Patch has not yet checked that a return to the menu undoes it."
  EU4CP_MP_RESTART_TITLE:0 "Restart for multiplayer?"
  EU4CP_MP_RESTART_TEXT:0 "The console command §Y{CMD}§! was used in this session, so multiplayer needs a fresh start of the game.\n\nRestart the game now?"
+ EU4CP_NAME_sharp_text:0 "Sharp text when scaled"
+ EU4CP_TIP_sharp_text:0 "When §YGUI Scale§! in the video settings is above 1, the unpatched game stretches its text, which makes it soft. This draws it from larger letters instead, with the fonts of the game or of your mods. Text keeps its size and place."
  EU4CP_NAME_update_notice:0 "Tell about new versions"
  EU4CP_TIP_update_notice:0 "The icon in the main menu changes when a newer version of the patch is out; click it to update. The patch knows it from the §YCommunity Patch mod§!, if you use it; the patch itself never goes online."
  EU4CP_UPDATE_TIP:0 "§YVersion {NEW} of the Community Patch is out.§!\nYou have version {OLD}. Click to update."

@@ -82,6 +82,7 @@ target_include_directories(nanosvg SYSTEM PUBLIC ${nanosvg_SOURCE_DIR}/src)
 set(EU4CP_SHARED_SOURCES
   src/core/CompanionMod.cpp
   src/core/Config.cpp
+  src/core/FontSheet.cpp
   src/core/Hook.cpp
   src/core/Log.cpp
   src/core/Runtime.cpp
@@ -110,6 +111,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/settings_menu/MenuEntries.cpp
   src/patches/settings_menu/SettingsMenu.cpp
   src/patches/join_settings/JoinSettings.cpp
+  src/patches/sharp_text/SharpText.cpp
   src/patches/update_notice/UpdateNotice.cpp
   src/patches/save_compress/SaveCompress.cpp
   src/patches/save_numbers/SaveNumbers.cpp

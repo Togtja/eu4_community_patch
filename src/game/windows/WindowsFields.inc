@@ -282,3 +282,9 @@ EU4CP_WINDOWS_FIELD(CSession_BadVersion, 0x620)
 EU4CP_WINDOWS_FIELD(CVersion_Name, 0xf0)
 EU4CP_WINDOWS_FIELD(CVersion_DataChecksum, 0x118)
 EU4CP_WINDOWS_FIELD(CVersion_ExeChecksum, 0x138)
+// Names and offsets from eu4.pdb.
+EU4CP_WINDOWS_FIELD(CBitmapFont_Graphics, 0x48)
+EU4CP_WINDOWS_FIELD(CBitmapFont_AssetPath, 0xe0)
+EU4CP_WINDOWS_FIELD(CBitmapFont_ScaledAssetPath, 0x100)
+EU4CP_WINDOWS_FIELD(CBitmapFont_CharacterScale, 0x968) // _CharacterSet 0x120 + _vScale 0x848; _vFontScale (0x974) is never read
+EU4CP_WINDOWS_FIELD(CGraphics_GuiScale, 0x32600)

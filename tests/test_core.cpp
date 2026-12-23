@@ -20,6 +20,7 @@
 
 #include "core/CompanionMod.h"
 #include "core/Config.h"
+#include "core/FontSheet.h"
 #include "core/Hook.h"
 #include "core/Session.h"
 #include "core/SettingsCode.h"
@@ -547,6 +548,73 @@ static void TestIcons() {
     CHECK(red.substr(18 + 400, 4) == std::string("\x00\x00\xff\xff", 4)); // blue, green, red, opaque
     CHECK(SvgToTga("not a picture", 36).empty() && SvgToTga("", 36).empty() && SvgToTga("<svg></svg>", 36).empty());
 }
+// A font of 8 x 8 pixels with two letters: a solid 4 x 4 square at (1, 1) and a space.
+static void TestFontSheet() {
+    const std::string fnt = "info face=\"Test\" size=6\r\n"
+                            "common lineHeight=6 base=5 scaleW=8 scaleH=8 pages=1\r\n"
+                            "char id=32   x=0  y=0  width=0  height=0  xoffset=0   yoffset=6  xadvance=2  page=0\r\n"
+                            "char id=65   x=1  y=1  width=4  height=4  xoffset=-1  yoffset=2  xadvance=5  page=0\r\n"
+                            "kernings count=1\r\nkerning first=65  second=32  amount=-1\r\n";
+    CHECK(FontLineHeight(fnt) == 6 && FontLineHeight("nothing") == 0);
+    std::vector<uint8_t> alpha(64);
+    for (size_t y = 1; y < 5; ++y)
+        for (size_t x = 1; x < 5; ++x)
+            alpha[y * 8 + x] = 255;
+
+    // The same picture in the formats the game's and mods' fonts use, white letters.
+    std::string bgra;
+    for (const uint8_t a : alpha)
+        bgra += std::string("\xff\xff\xff", 3) + char(a);
+    std::string tga(18, '\0');
+    tga[2] = 2, tga[12] = tga[14] = 8, tga[16] = 32, tga[17] = 0x28;
+    std::string packed = tga;
+    packed[2]          = 10;
+    std::string dds(128, '\0');
+    dds.replace(0, 4, "DDS ");
+    dds[12] = dds[16] = 8;
+    std::string dxt3  = dds;
+    dds[80] = 0x41, dds[88] = 32, dds[94] = char(0xff);
+    dxt3[80] = 4;
+    dxt3.replace(84, 4, "DXT3");
+    for (int by = 0; by < 2; ++by)
+        for (int bx = 0; bx < 2; ++bx) {
+            for (int i = 0; i < 16; i += 2) {
+                const auto at = [&](int k) {
+                    return alpha[size_t(by * 4 + k / 4) * 8 + size_t(bx * 4 + k % 4)];
+                };
+                dxt3 += char((at(i) ? 0x0f : 0) | (at(i + 1) ? 0xf0 : 0));
+            }
+            dxt3 += std::string("\xff\xff\xff\xff\0\0\0\0", 8);
+        }
+    for (int y = 0; y < 8; ++y) { // a literal packet of 1 and a repeated one of 7 in empty rows, else 8 literals
+        const std::string row = bgra.substr(size_t(y) * 32, 32);
+        packed += y == 0 ? std::string(1, '\0') + row.substr(0, 4) + char(0x86) + row.substr(4, 4) : char(7) + row;
+    }
+    const auto larger = EnlargeFont(fnt, tga + bgra, 2);
+    CHECK(larger.has_value());
+    if (!larger)
+        return;
+    for (const std::string& other : {packed, dds + bgra, dxt3}) {
+        const auto same = EnlargeFont(fnt, other, 2);
+        CHECK(same && same->tga == larger->tga && same->fnt == larger->fnt);
+    }
+    // Every size twice as large, with a margin of one old pixel around the letter; the base as it was.
+    CHECK(larger->fnt.contains("common lineHeight=12 base=5 scaleW=256 scaleH=256 "));
+    CHECK(larger->fnt.contains("id=65 x=2 y=1 width=12 height=12 xoffset=-4 yoffset=2 xadvance=10 page=0\n"));
+    CHECK(larger->fnt.contains("id=32 x=1 y=1 width=0 height=0 ") && larger->fnt.contains("xadvance=4 page=0\n"));
+    CHECK(larger->fnt.ends_with("kerning first=65 second=32 amount=-2\n"));
+    const auto alphaAt = [&](size_t x, size_t y) {
+        return uint8_t(larger->tga[18 + (y * 256 + x) * 4 + 3]);
+    };
+    CHECK(larger->tga.size() == 18 + 256 * 256 * 4);
+    CHECK(alphaAt(8, 7) == 255 && alphaAt(2, 1) == 0 && alphaAt(13, 12) == 0 && alphaAt(200, 200) == 0);
+    // Sharp: the first pixel outside the square is nearly empty, the first inside nearly solid.
+    CHECK(alphaAt(3, 7) < 40 && alphaAt(4, 7) > 215);
+
+    CHECK(!EnlargeFont(fnt, "no picture", 2) && !EnlargeFont(fnt, "", 2) && !EnlargeFont("", tga + bgra, 2));
+    CHECK(!EnlargeFont(fnt, tga + bgra.substr(0, 100), 2) && !EnlargeFont(fnt, dxt3.substr(0, 150), 2));
+    CHECK(!EnlargeFont("common lineHeight=6 base=5\nchar id=65 x=6 y=1 width=4 height=4\n", tga + bgra, 2)); // outside
+}
 static void TestNeededPatches() {
     const auto all = AllPatches();
     for (size_t i = 0; i < all.size(); ++i) {
@@ -593,14 +661,15 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "fzzz1-1z");
+    CHECK(code::Everything(everything) == "zzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
         });
     };
-    CHECK(code::Everything(
-              [&](const std::string& s, const std::string& k) { return code::OnlyElsewhere(k) || byDefault(s, k); }) == "fzz1-2");
+    CHECK(code::Everything([&](const std::string& s, const std::string& k) {
+              return code::OnlyElsewhere(k) || byDefault(s, k);
+          }) == "gfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -637,6 +706,7 @@ static void TestSettingsCode() {
 int main() {
     TestNeededPatches();
     TestIcons();
+    TestFontSheet();
     TestSettingsCode();
     TestCompanionMod();
     TestUpdate();

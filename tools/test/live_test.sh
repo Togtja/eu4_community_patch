@@ -30,7 +30,7 @@ run() { # name, autotest options
 }
 count() { grep -cE "$2" "$W/$1.log"; }
 # Settings codes (src/core/SettingsCode.h): the defaults; LOCAL below changed (fix_reset_leaks goes off only with menu_no_restart); PLAY below on; menu_no_restart off.
-DEFAULTS=fzz1-2 CHANGED=83gw1-2 ALL_PLAY=7zzz1-2 RESTART=7zz1-2
+DEFAULTS=gfzz1-2 CHANGED=r3gw1-2 ALL_PLAY=qzzz1-2 RESTART=g7zz1-2
 set_code() { echo "wait 1; type eu4cp_settings_dialog/eu4cp_code_settings $1; wait 0.5; click eu4cp_settings_dialog/AgreeButton; "; }
 ROW="click menu_panel/eu4cp_settings_row; " IN_GAME="click menu_button; wait 1; click menu_panel/eu4cp_settings_row; "
 MENU="click mainmenu_panel_bottom/eu4cp_settings_button; "

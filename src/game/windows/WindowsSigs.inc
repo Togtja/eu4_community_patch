@@ -348,4 +348,11 @@ EU4CP_WINDOWS_FN(CCountry_CalculateModifier, "48 89 5C 24 10 55 56 57 41 54 41 5
 // --- the multiplayer handshake (CSession::SetVersion is inlined; see InstallHandshake in core/Runtime.cpp)
 EU4CP_WINDOWS_FN(CVersion_Assign, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 42 08 48 8B F2 89 41 08 48 8B F9 8B 42 10 89 41 10 0F 10 42 14")
 EU4CP_WINDOWS_FN(CString_AppendCStr, "40 53 48 83 EC 20 48 8B D9 49 C7 C0 FF FF FF FF")
+// --- sharp_text (names from eu4.pdb). The Gfx functions are called through variables that hold OpenGL's or DirectX's.
+EU4CP_WINDOWS_FN(CBitmapFont_InitPostRead, "48 89 5C 24 08 57 48 81 EC 80 00 00 00 48 8B F9 33 DB")
+EU4CP_WINDOWS_FN(CBitmapFont_RenderToTexture, "48 89 5C 24 10 4C 89 4C 24 20 4C 89 44 24 18 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A0 DE FF FF")
+EU4CP_WINDOWS_FN(GfxCreateRenderTargetTexture, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 50 4C 8B F1 41 8B F9 B9 44 00 00 00")
+EU4CP_WINDOWS_FN(GfxGetTextureDescription, "0F 10 41 28 0F 11 02 F2 0F 10 49 38")
+EU4CP_WINDOWS_FN(GfxCreateRenderTargetTextureDX9, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 50 4C 8B F1 41 8B F9 B9 28 00 00 00")
+EU4CP_WINDOWS_FN(GfxGetTextureDescriptionDX9, "48 85 C9 0F 84 ?? ?? ?? ?? 53 48 83 EC 40")
 // clang-format on
