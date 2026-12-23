@@ -15,6 +15,7 @@ top.
 | `mod_test.sh` | The companion mod in the game: the icon about a new version, the off switch, ironman |
 | `update_test.sh` | The companion mod bringing an update: install it, restart into it, and when it must not be installed |
 | `update_win_test.sh` | The same in the Windows game, whose `version.dll` is in use while it is replaced |
+| `play.sh` | To play this build by hand, with or without mods, in a user folder of its own |
 | `try_mod.sh` | To try the companion mod by hand, in a sandbox with a copy of the game: without the patch, and with an outdated one |
 | `windows-vm/run.sh` | `install.ps1` on real Windows, in a VirtualBox VM made with Vagrant |
 | `join_test.sh` | Joining a host with other multiplayer settings: told why, takes them over, joins again, gets in |
