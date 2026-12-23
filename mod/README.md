@@ -23,6 +23,8 @@ After publishing a release on GitHub:
 ```
 gh release download v0.1.0 -D dist --clobber && (cd dist && sha256sum -c SHA256SUMS)
 tools/release/package_mod.sh ~/eu4cp_mod      # asks for the key's password
+tools/release/upload_mod.sh ~/eu4cp_mod STEAM_LOGIN_NAME
 ```
 
-Then upload `~/eu4cp_mod` to the Workshop.
+The first upload is visible only to its author, until that is changed on its Workshop page. To try a version before players
+get it, publish it on GitHub as a pre-release: the installers take that only with `--version` (`-Version`).

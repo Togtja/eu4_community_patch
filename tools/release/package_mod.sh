@@ -17,6 +17,7 @@ DIST=$(realpath "${DIST:-dist}")
 [ ! -e "$OUT" ] || { echo "$OUT exists already" >&2; exit 2; }
 mkdir -p "$OUT"
 cp -R mod/. "$OUT/"
+rm "$OUT/README.md"
 version=""
 for platform in linux windows; do
   to="$OUT/eu4cp/$platform"
@@ -35,6 +36,8 @@ done
   xargs -d '\n' sha256sum > SHA256SUMS)
 echo "version = $version" > "$OUT/eu4cp/release.txt"
 sed -i "s/^version=.*/version=\"$version\"/" "$OUT/descriptor.mod"
+echo 'picture="thumbnail.png"' >> "$OUT/descriptor.mod"
+rsvg-convert -w 512 -h 512 gfx/eu4cp_workshop.svg -o "$OUT/thumbnail.png"
 
 KEY="${EU4CP_UPDATE_KEY_FILE:-$HOME/.config/eu4cp/update_key.pem}" SUMS="$OUT/eu4cp/SHA256SUMS"
 # The newest release before this version. Before the first one there is none: then the keys of this one.

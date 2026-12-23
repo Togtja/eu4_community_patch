@@ -1,0 +1,33 @@
+[b]A faster, more stable EU4 1.37.5, with ironman and achievements left alone.[/b]
+
+[b]Subscribing is not enough:[/b] the patch is a small program that runs inside the game, and Steam cannot install that for you. You install it once, with the command below. After that this mod keeps it up to date, and the patch asks before it installs a new version.
+
+[h1]Install[/h1]
+Close the game first. The installer finds your Steam or GOG game by itself. It only adds files and changes none of the game's own.
+
+[b]Windows[/b], in PowerShell:
+[code]irm https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.ps1 | iex[/code]
+[b]Linux[/b], in a terminal, also for the Windows game under Proton:
+[code]curl -fsSL https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.sh | bash[/code]
+The same command updates and uninstalls. A round icon above the version number in the main menu shows that the patch is on.
+
+[h1]What it does[/h1]
+[list]
+[*]Speeds up the game at speed 5, saving, and loading
+[*]Shortens the stutter at every autosave
+[*]Fixes memory leaks, and some potential crashes
+[*]Can go back to the main menu without restarting the game (off until you turn it on)
+[*]Adds a settings window to the main menu and to the menu while playing, with an option for everything
+[/list]
+What is on from the start does not change how the game plays. A few faster but slightly different rules are there too, all off, each with its drawback explained.
+
+[h1]Good to know[/h1]
+[list]
+[*][b]Version:[/b] EU4 1.37.5 only, on Windows and Linux. There is no Mac version (yet).
+[*][b]Ironman and achievements:[/b] the game's checksum stays the same.
+[*][b]Multiplayer:[/b] you can play with people who do not have the patch, as long as you do not enable any multiplayer options that the patch adds, which are off from the start.
+[*][b]Other mods:[/b] add this mod to every playset where you want the patch. Once you have used this mod, a playset without it switches the patch off.
+[/list]
+
+[h1]Source code and help[/h1]
+The patch is open source: [url=https://github.com/Togtja/eu4_community_patch]github.com/Togtja/eu4_community_patch[/url]. Please report problems there, with the file eu4cp.log from the folder eu4cp in your EU4 documents folder.
