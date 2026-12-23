@@ -18,13 +18,11 @@ How the patch reads it: [CompanionMod.h](../src/core/CompanionMod.h). For a rele
 
 ## Releasing
 
-After publishing a release on GitHub:
-
 ```
-gh release download v0.1.0 -D dist --clobber && (cd dist && sha256sum -c SHA256SUMS)
-tools/release/package_mod.sh ~/eu4cp_mod      # asks for the key's password
-tools/release/upload_mod.sh ~/eu4cp_mod STEAM_LOGIN_NAME
+tools/release/release.sh 0.2.0 "What is new"
 ```
 
-The first upload is visible only to its author, until that is changed on its Workshop page. To try a version before players
-get it, publish it on GitHub as a pre-release: the installers take that only with `--version` (`-Version`).
+It sets the version, pushes the tag, waits until GitHub has built and published the packages, and signs and uploads the
+mod. It needs the signing key, `gh` logged in with any account, and `steamcmd`. With the repository secret
+`VIRUSTOTAL_API_KEY` the release also links to virus scans. The first upload to the Workshop is visible only to its author,
+until that is changed on its page.

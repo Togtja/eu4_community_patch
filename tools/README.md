@@ -38,6 +38,7 @@ scripts share; `lib/game.sh` has the game folders and the setup for Wine.
 
 | Script | What it does |
 |---|---|
+| `release.sh` | Releases a version, start to end: version number, tag, GitHub, Workshop. The scripts below are its parts |
 | `package.sh` | Builds `dist/`: the Linux and Windows packages and their checksums |
 | `package_in_docker.sh` | The Linux package as releases have it, built on an old system so it runs on older ones; `.github/workflows/release.yml` uses it |
 | `package_mod.sh` | Puts the companion mod together with the packages in `dist/`, which it then carries |

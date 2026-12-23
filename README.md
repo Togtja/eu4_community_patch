@@ -62,6 +62,10 @@ curl -fsSL https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/ins
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Togtja/eu4_community_patch/main/install.ps1))) -Update
 ```
 
+**Checking a download:** the [releases](https://github.com/Togtja/eu4_community_patch/releases) are built by GitHub from this
+source code, which `gh attestation verify FILE --repo Togtja/eu4_community_patch` proves (from the version after 0.1.0), and
+link to virus scans of their files.
+
 Uninstalling keeps your settings in the game's user folder (`eu4cp/`). `--help` on Linux, and the first lines of
 [install.ps1](install.ps1), list the other options, such as the game's folder.
 

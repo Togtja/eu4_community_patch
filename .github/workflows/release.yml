@@ -1,5 +1,8 @@
-# A tag v1.2.3 builds the release files and makes a draft release with them; publishing the draft by hand makes it the
-# one install.sh and install.ps1 download. Run by hand (no tag), it only builds, as a check.
+# A tag v1.2.3 (tools/release/release.sh) builds the release files and publishes them: install.sh and install.ps1 download
+# the newest release. Run by hand (no tag), it only builds, as a check.
+#
+# The files are attested: signed proof that this workflow built them, from which commit. With the repository secret
+# VIRUSTOTAL_API_KEY they are also scanned by VirusTotal, and the release links to the results.
 name: release
 on:
   push:
@@ -24,20 +27,38 @@ jobs:
           tools/release/package.sh windows
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/eu4cp-windows-x86_64.zip, if-no-files-found: error }
-  draft:
+  publish:
     if: github.ref_type == 'tag'
     needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           grep -q "^project(eu4cp VERSION ${TAG#v} " CMakeLists.txt || { echo "the tag and CMakeLists.txt differ"; exit 1; }
           cd dist && sha256sum -- eu4cp-* > SHA256SUMS
-          gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes eu4cp-* SHA256SUMS
+      - uses: actions/attest@v4
+        with: { subject-path: "dist/eu4cp-*" }
+      - name: VirusTotal
+        env:
+          KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          cd dist
+          while read -r sum file; do
+            if [ -n "$KEY" ] && curl -fsS --retry 3 --max-time 120 -o /dev/null -H "x-apikey: $KEY" -F "file=@$file" https://www.virustotal.com/api/v3/files
+            then echo "- Virus scan of [$file](https://www.virustotal.com/gui/file/$sum)" >> ../notes.md
+            else echo "::warning::$file was not scanned by VirusTotal"; fi
+          done < SHA256SUMS
+          echo "- Built by GitHub from this source code; to check a file: \`gh attestation verify FILE --repo $GITHUB_REPOSITORY\`" >> ../notes.md
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md --generate-notes dist/eu4cp-* dist/SHA256SUMS
