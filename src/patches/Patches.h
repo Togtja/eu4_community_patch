@@ -149,6 +149,9 @@ void Report();
 namespace ui_scale {
 bool Install(PatchContext& ctx);
 } // namespace ui_scale
+namespace tall_windows {
+bool Install(PatchContext& ctx);
+} // namespace tall_windows
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice

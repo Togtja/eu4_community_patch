@@ -118,6 +118,14 @@ constexpr GameFn kUiScaleNeeds[]     = {GameFn::CGraphicsSettings_InitPostRead,
                                         GameFn::CTooltipViewController_GetAdjustedTooltipPosition};
 constexpr GameVar kUiScaleVars[]     = {GameVar::CTooltipViewController_Offset, GameVar::CTooltipViewController_BigOffsetAbove};
 constexpr GameField kUiScaleFields[] = {GameField::CGraphicsSettings_Resolution, GameField::CGraphicsSettings_GuiScale};
+constexpr GameFn kTallWindowsNeeds[] = {GameFn::CGraphicsSettings_InitPostRead,
+                                        GameFn::MountGameVFS,
+                                        GameFn::PHYSFS_mount,
+                                        GameFn::PHYSFS_openRead,
+                                        GameFn::PHYSFS_readBytes,
+                                        GameFn::PHYSFS_close,
+                                        GameFn::PHYSFS_enumerateFiles,
+                                        GameFn::PHYSFS_freeList};
 constexpr GameFn kSharpTextNeeds[]   = {
     GameFn::CBitmapFont_InitPostRead,
     GameFn::CBitmapFont_RenderToTexture,
@@ -804,6 +812,18 @@ const PatchDef kPatches[] = {
         .needsFields = kSharpTextFields,
         .install     = sharp_text::Install,
         .report      = sharp_text::Report,
+    },
+    {
+        .key   = "tall_windows",
+        .topic = "interface",
+        .description =
+            "Windows with lists use the height of a 2K or 4K screen, those of mods too: the peace window shows about 16 "
+            "provinces instead of 5, the Holy Roman Empire's all princes",
+        .cls         = PatchClass::Local,
+        .defaultOn   = true,
+        .needs       = kTallWindowsNeeds,
+        .needsFields = kUiScaleFields,
+        .install     = tall_windows::Install,
     },
     {
         .key   = "update_notice",

@@ -21,6 +21,7 @@
 #include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/FontSheet.h"
+#include "core/GuiLayout.h"
 #include "core/GuiScale.h"
 #include "core/Hook.h"
 #include "core/Session.h"
@@ -678,7 +679,7 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "1zzzz1-1z");
+    CHECK(code::Everything(everything) == "3zzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
@@ -686,7 +687,7 @@ static void TestSettingsCode() {
     };
     CHECK(code::Everything([&](const std::string& s, const std::string& k) {
               return code::OnlyElsewhere(k) || byDefault(s, k);
-          }) == "1gfzz1-2");
+          }) == "3gfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -720,11 +721,146 @@ static void TestSettingsCode() {
     }
 }
 
+// The number after `key` where `name` is defined, for looking into a window's text.
+static int NumberAfter(const std::string& text, const std::string& name, const std::string& key) {
+    const size_t at = text.find(key, text.find("\"" + name + "\""));
+    return at == std::string::npos ? -9999 : static_cast<int>(std::strtol(text.c_str() + at + key.size(), nullptr, 10));
+}
+
+static void TestTallWindows() {
+    const std::string gui = R"(guiTypes = { # a "comment" with { braces
+    windowType = {
+        name = "other" size = { x=10 y=20 }
+    }
+    windowType = {
+        name = "w" Orientation = "CENTER"
+        position = { x=-50 y=-200 }
+        size = { x=100 y=400 }
+        iconType = { name = "bg" spriteType = "GFX_bg" position = { x=0 y=0 } }
+        guiButtonType = { name = "above" position = { x=5 y=40 } }
+        listboxType = { name = "list" position = { x=5 y=100 } size = { x=90 y=200 } }
+        guiButtonType = { name = "below" position = { x=5 y=310 } }
+        guiButtonType = { name = "middle" Orientation = "CENTER" position = { x=5 y=150 } }
+        guiButtonType = { name = "corner" Orientation = "LOWER_LEFT" position = { x=5 y=-30 } }
+        windowType = {
+            name = "over" position = { x=0 y=50 } size = { x=9 y=9 }
+            guiButtonType = { name = "over_below" position = { x=5 y=270 } }
+        }
+    }
+}
+positionType = { }
+)";
+    const TallWindow window{.name = "w", .list = "list", .second = "", .keepFree = 100};
+    CHECK(!PlanTallWindow(gui, window, 520)); // hardly any room
+    CHECK(!PlanTallWindow(gui, {.name = "none", .list = "list", .keepFree = 100}, 1000));
+    CHECK(!PlanTallWindow(gui, {.name = "w", .list = "none", .second = "", .keepFree = 100}, 1000));
+    CHECK(!PlanTallWindow("windowType = { name = \"w", window, 1000)); // cut off
+
+    const auto plan = PlanTallWindow(gui, window, 750); // 250 rows to spare: steps of 8
+    CHECK(plan && plan->growths.size() == 1 && plan->growths[0].by == 248 && plan->growths[0].bottom == 300);
+    CHECK(plan && plan->backgrounds.size() == 1 && plan->backgrounds[0].sprite == "GFX_bg");
+    // Nobody has to name a window's list. It grows as far as its background leaves room on the screen.
+    auto found = FindTallWindows(gui);
+    CHECK(found.size() == 1 && found[0].name == "w" && found[0].list == "list");
+    CHECK(FindTallWindows("guiTypes = { windowType = { name = \"w\" Orientation = \"CENTER\" size = { x=9 y=400 } } }").empty());
+    std::string narrow = gui;
+    narrow.replace(narrow.find("x=90 y=200"), 4, "x=30");
+    CHECK(FindTallWindows(narrow).empty());
+    if (!plan || found.empty())
+        return;
+    CHECK(!Fit(gui, found[0], *plan, {0}, 1000) && !Fit(gui, found[0], *plan, {250}, 1000)); // not behind the whole list
+    CHECK(Fit(gui, found[0], *plan, {400}, 1000));
+    const auto fitted = PlanTallWindow(gui, found[0], 1000);
+    CHECK(fitted && fitted->growths[0].by == 400); // 420 between the bars, but not more than twice its height
+    std::string hanging = gui;
+    hanging.replace(hanging.find("y=-30"), 5, "y=-300");
+    CHECK(!Fit(hanging, found[0], *plan, {400}, 1000));
+    const std::string tall = GrowWindow(gui, window, *plan, {"GFX_tall"});
+    CHECK(tall.contains("spriteType = \"GFX_tall\"") && !tall.contains("GFX_bg"));
+    CHECK(tall.contains("name = \"other\" size = { x=10 y=20 }"));
+    CHECK(tall.contains("position = { x=-50 y=-324 }") && tall.contains("size = { x=100 y=648 }"));
+    CHECK(tall.contains("position = { x=5 y=100 } size = { x=90 y=448 }"));
+    CHECK(NumberAfter(tall, "above", "y=") == 40 && NumberAfter(tall, "below", "y=") == 558);
+    CHECK(NumberAfter(tall, "middle", "y=") == 274); // 648 / 2 + 274 = 400 / 2 + 150 + 248
+    CHECK(NumberAfter(tall, "corner", "y=") == -30);
+    CHECK(NumberAfter(tall, "over", "y=") == 50 && NumberAfter(tall, "over_below", "y=") == 518);
+
+    const std::string gfx = "spriteTypes = { spriteType = { name = \"GFX_bg\" texturefile = \"gfx//a.tga\" noOfFrames = 1 } }";
+    const auto sprite     = FindSprite(gfx, "GFX_bg");
+    CHECK(sprite && sprite->file == "gfx//a.tga" && !FindSprite(gfx, "GFX_b"));
+    CHECK(sprite &&
+          RenamedSprite(*sprite, "GFX_c", "b.tga") == "spriteType = { name = \"GFX_c\" texturefile = \"b.tga\" noOfFrames = 1 }");
+
+    CHECK(WithPicture(gfx, "GFX_bg", "b.tga").contains("texturefile = \"b.tga\" noOfFrames") &&
+          WithPicture(gfx, "x", "b") == gfx);
+    CHECK(SpriteOfElement(gui, "bg").empty()); // inside a window: only elements of their own
+    const std::string chart = "guiTypes = { iconType = { name = \"line\" spriteType = \"GFX_line\" } }";
+    CHECK(SpriteOfElement(chart, "line") == "GFX_line" && WithSprite(chart, "line", "GFX_x").contains("\"GFX_x\""));
+    CHECK(TallerChart("spriteTypes = { LineChartType = { name = \"GFX_line\" size = { x=6 y=4 } } }", "GFX_line", "GFX_x", 5) ==
+          "LineChartType = { name = \"GFX_x\" size = { x=6 y=9 } }");
+
+    // A window that slides in from below the screen stays on its lower edge, and one in the corner grows downwards. A
+    // background inside a window inside it counts too.
+    const std::string sliding = R"(guiTypes = { windowType = {
+        name = "s" Orientation = "LOWER_LEFT"
+        position = { x=0 y=30 } show_position = { x=0 y=-400 } size = { x=100 y=400 }
+        listboxType = { name = "list" position = { x=5 y=100 } size = { x=90 y=200 } }
+        windowType = { name = "in" position = { x=0 y=20 } iconType = { name = "bg" spriteType = "GFX_in" position = { x=0 y=-20 } } }
+    } })";
+    auto slides               = FindTallWindows(sliding);
+    CHECK(slides.size() == 1);
+    const auto up = slides.empty() ? std::nullopt : PlanTallWindow(sliding, slides[0], 900);
+    CHECK(up && up->backgrounds.size() == 1 && up->backgrounds[0].y == 0);
+    if (up) {
+        CHECK(Fit(sliding, slides[0], *up, {400}, 700) && slides[0].keepFree == 90); // 210 above it, less the bar
+        const std::string higher = GrowWindow(sliding, slides[0], *up, {"GFX_t"});
+        CHECK(NumberAfter(higher, "s", "show_position = { x=0 y=") == -400 - up->growths[0].by);
+        CHECK(NumberAfter(higher, "s", "y=") == 30 && higher.contains("\"GFX_t\""));
+    }
+
+    // A picture with stripes of 6 rows between two borders keeps its borders and its stripes.
+    Picture striped(8, 100);
+    for (int y = 0; y < striped.height; ++y)
+        for (int x = 0; x < striped.width; ++x)
+            striped.At(x, y) = y < 10 || y >= 90 ? Pixel{1, 0, 0, 1} : Pixel{0, 0, y % 6 < 3 ? 1.0F : 0.0F, 1};
+    const auto grown = GrowPicture(striped, {.top = 10, .bottom = 90, .by = 48});
+    CHECK(grown && grown->picture.height == 148 && grown->error < 0.001F);
+    const auto astray = GrowPicture(striped, {.top = 10, .bottom = 90, .by = 50}); // not whole stripes
+    CHECK(astray && astray->error > 0.01F);
+    // Drawing rows out keeps what is above and below them, and the order of what is in them.
+    const auto drawn = DrawOutPicture(striped, {.top = 10, .bottom = 90, .by = 80});
+    CHECK(drawn && drawn->picture.height == 180 && drawn->picture.At(3, 9) == striped.At(3, 9) &&
+          drawn->picture.At(3, 170) == striped.At(3, 90) && drawn->picture.At(3, 169) == striped.At(3, 89));
+    if (grown) {
+        const Picture& p = grown->picture;
+        CHECK(p.At(0, 9) == striped.At(0, 9) && p.At(0, 138) == striped.At(0, 90) && p.At(0, 137) == striped.At(0, 89));
+        bool even = true;
+        for (int y = 10; y < 132; ++y)
+            even = even && p.At(3, y) == p.At(3, y + 6);
+        CHECK(even);
+        const auto back = ReadPicture(WriteTga(p));
+        CHECK(back && back->height == 148 && back->At(2, 20) == p.At(2, 20) && PictureHeight(WriteTga(p)) == 148);
+    }
+    CHECK(!GrowPicture(striped, {.top = 10, .bottom = 12, .by = 48}));
+
+    // Plain pixels behind the long header of newer DDS files, as Anbennar has them: one of 1x1, blue first.
+    std::string dds(152, '\0');
+    dds.replace(0, 4, "DDS ");
+    dds[12] = dds[16] = 1;
+    dds[80]           = 4;
+    dds.replace(84, 4, "DX10");
+    dds[128] = 91;
+    dds.replace(148, 4, "\x00\x00\xff\xff", 4);
+    const auto plain = ReadPicture(dds);
+    CHECK(plain && plain->At(0, 0) == Pixel({1, 0, 0, 1}) && !ReadPicture(dds.substr(0, 150)));
+}
+
 int main() {
     TestNeededPatches();
     TestIcons();
     TestGuiScale();
     TestFontSheet();
+    TestTallWindows();
     TestSettingsCode();
     TestCompanionMod();
     TestUpdate();
