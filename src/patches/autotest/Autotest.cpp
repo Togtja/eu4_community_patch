@@ -459,6 +459,11 @@ void IdleDetour(void* idler, bool arg) {
     }
     if (Since(g_processStart) > double(g_timeout))
         return Finish("timeout", std::to_string(done) + " of " + std::to_string(g_days) + " days done");
+    if (ui::Hold()) {
+        if (gameSpeed && !g_isPaused(gameSpeed))
+            TogglePause(idler);
+        return;
+    }
     if (!Guest() && gameSpeed && g_isPaused(gameSpeed) && Since(g_lastUnpause) > 1.0) {
         TogglePause(idler);
         g_lastUnpause = Clock::now();

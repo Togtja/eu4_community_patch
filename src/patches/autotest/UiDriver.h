@@ -14,6 +14,8 @@ bool Configured();
 // frame until it succeeds or its time runs out.
 void Tick();
 bool Done();
+// True after a "pause" step: the game stays paused.
+bool Hold();
 // Called when the game has connected to the multiplayer service (any thread); the "online" step waits for it.
 void SetOnline();
 // The game name a "select NAME" step is waiting for (empty when none); the server list calls Selected() once it has

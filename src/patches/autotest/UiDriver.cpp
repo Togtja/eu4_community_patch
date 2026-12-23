@@ -15,6 +15,7 @@
 //   select NAME       waits until a game called NAME shows up in the server list and selects it, as a click on it does
 //   online            waits until the game has connected to Paradox's multiplayer service (-nakamamp), plus 2 s:
 //                     before that the Multiplayer button does nothing
+//   pause             the game stays paused from here on (single player), e.g. to look at its windows
 //   dump [TEXT]       logs the names in CGui's object list (those containing TEXT), to find paths
 // Each step is tried every frame until it succeeds; a step that cannot succeed within 60 s fails the run.
 
@@ -82,6 +83,7 @@ struct Api {
 // Allocated in Configure (the library's start-up may run before this file's dynamic initialisers).
 Api* g_api                 = nullptr;
 std::vector<Step>* g_steps = nullptr;
+bool g_hold                = false; // after a "pause" step
 std::string* g_failure     = nullptr;
 size_t g_next              = 0;
 std::atomic<bool> g_online{false};
@@ -175,6 +177,10 @@ bool Run(const Step& s) {
         if (g_onlineAt == Clock::time_point{})
             g_onlineAt = Clock::now();
         return std::chrono::duration<double>(Clock::now() - g_onlineAt).count() >= 2.0;
+    }
+    if (s.verb == "pause") {
+        g_hold = true;
+        return true;
     }
     if (s.verb == "dump") {
         Dump(s.text);
@@ -280,7 +286,7 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         else if (s.verb == "select" || s.verb == "dump") {
             s.text = rest;
         }
-        else if (s.verb != "online") {
+        else if (s.verb != "online" && s.verb != "pause") {
             log::Error("autotest: ui: unknown step \"{}\"; no ui steps", one);
             return false;
         }
@@ -288,6 +294,10 @@ bool Configure(const std::string& steps, const GameBinding& g) {
     }
     log::Info("autotest: ui: {} step(s)", g_steps->size());
     return true;
+}
+
+bool Hold() {
+    return g_hold;
 }
 
 bool Configured() {
