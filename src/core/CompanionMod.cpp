@@ -58,23 +58,18 @@ std::optional<std::array<int, 3>> ParseVersion(std::string_view text) {
     return std::nullopt; // more than three parts
 }
 
-// What is remembered between starts.
-struct Memory {
-    std::string mod;  // its descriptor as dlc_load.json names it ("mod/ugc_123.mod"); empty: never seen
-    std::string told; // the newer version the player was told about
-};
+// Remembered between starts: the mod's descriptor as dlc_load.json names it ("mod/ugc_123.mod"); empty: never seen.
 fs::path MemoryFile(const fs::path& dataDir) {
     return dataDir / "companion_mod.txt";
 }
-Memory Recall(const fs::path& dataDir) {
-    const std::string text = Read(MemoryFile(dataDir)).value_or("");
-    return {LineValue(text, "mod"), LineValue(text, "told")};
+std::string Recall(const fs::path& dataDir) {
+    return LineValue(Read(MemoryFile(dataDir)).value_or(""), "mod");
 }
-void Remember(const fs::path& dataDir, const Memory& memory) {
+void Remember(const fs::path& dataDir, const std::string& mod) {
     std::ofstream out(MemoryFile(dataDir), std::ios::binary | std::ios::trunc);
     out << "# The companion mod was enabled once, so the patch runs only while it is. Delete this file to forget that,\n"
            "# or set follow_mod = 0 in eu4cp.ini.\n"
-        << "mod = " << memory.mod << "\ntold = " << memory.told << '\n';
+        << "mod = " << mod << '\n';
     if (!out.flush())
         log::Warn("companion mod: cannot write {}", MemoryFile(dataDir).string());
 }
@@ -124,27 +119,27 @@ Mod Look(const fs::path& userDir, const std::vector<std::string>& commandLine, c
         if (argument.starts_with("-mod="))
             enabled.push_back(argument.substr(5));
 
-    Memory memory = Recall(dataDir);
+    std::string known = Recall(dataDir);
     Mod mod;
     for (const std::string& entry : enabled) {
         const auto descriptor = Read(userDir / FromUtf8(entry));
         const fs::path folder = descriptor ? FromUtf8(DescriptorValue(*descriptor, "path")) : fs::path{};
         const auto release    = folder.empty() ? std::nullopt : Read(userDir / folder / "eu4cp" / "release.txt");
         // The mod seen before counts as enabled even if its files cannot be read now (Steam is updating it).
-        if (!release && entry != memory.mod)
+        if (!release && entry != known)
             continue;
         mod.enabled = true;
         if (release) {
             mod.newest = LineValue(*release, "version");
             mod.folder = userDir / folder;
         }
-        if (memory.mod != entry) {
-            memory.mod = entry;
-            Remember(dataDir, memory);
+        if (known != entry) {
+            known = entry;
+            Remember(dataDir, known);
         }
         break;
     }
-    mod.seen = !memory.mod.empty();
+    mod.seen = !known.empty();
     return mod;
 }
 
@@ -164,15 +159,6 @@ const std::string& NewerVersion() {
 }
 void SetNewerVersion(std::string version) {
     Newer() = std::move(version);
-}
-
-std::string ToldVersion(const fs::path& dataDir) {
-    return Recall(dataDir).told;
-}
-void RememberTold(const fs::path& dataDir, const std::string& version) {
-    Memory memory = Recall(dataDir);
-    memory.told   = version;
-    Remember(dataDir, memory);
 }
 
 } // namespace eu4cp::companion

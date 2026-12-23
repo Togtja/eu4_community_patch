@@ -26,8 +26,8 @@ Each patch lives in `src/patches/<name>/` with a short README on how it works.
 | `fix_subject_modifier_leak` | on | Frees the per-subject modifiers the game allocates at each overlord modifier recalculation and never frees (found by Hamweard); memory only |
 | `fix_support_independence_crash` | on in single player | Fixes a use-after-free crash when an overlord is annexed while its subject has independence supporters |
 | `diplomacy_change_monthly`, `monthly_skip_dead_tags`, `estates_monthly_validity`, `tradition_refresh` | off | Gameplay-changing speedups (from EU4Perf), each with its drawback described in `eu4cp.ini` and the in-game menu |
-| `update_notice` | on | Says once in the main menu that a newer version is out, if the companion mod is used (see [Install](#install)); the patch never goes online |
-| `settings_menu` | on | A "Community Patch" button in the game's settings, with every switch, tooltips and translations (`localisation/`); the game's checksum is unchanged |
+| `update_notice` | on | Changes the patch's icon in the main menu when a newer version is out; a click on it offers the update, if the companion mod is used (see [Install](#install)); the patch never goes online |
+| `settings_menu` | on | A "Community Patch" button in the main menu and in the menu of a running game, with every switch, tooltips and translations (`localisation/`); the game's checksum is unchanged |
 | `measure` | off | Game speed per month to `eu4cp.log` and `eu4cp_measure.csv`, for benchmarking |
 
 ## Install

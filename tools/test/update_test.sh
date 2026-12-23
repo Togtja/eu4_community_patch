@@ -26,20 +26,20 @@ play() { # signed or test, ui steps
   EU4_DIR="$S/game" EU4CP_LIB="$LIB/libeu4cp.so" EU4CP_TEST_UPDATES=$allow PATH="$BIN:$PATH" \
     tools/test/autotest.sh --copy steam --userdir "$S/user" --menu --ui "$2" 90 > "$S/run.out" 2>&1
 }
-YES="click DefaultConfirm/AgreeButton" NO="click DefaultConfirm/DeclineButton"
+ICON="wait 2; click mainmenu_panel_bottom/eu4cp_update_icon; wait 1" YES="click DefaultConfirm/AgreeButton" NO="click DefaultConfirm/DeclineButton"
 
 tools/test/try_mod.sh outdated > /dev/null || exit
-play signed "wait 3; $YES; wait 1"
+play signed "$ICON; $YES; wait 1"
 ok "without a signature Yes opens the install page" 1 "$(grep -c '#install' "$BIN/opened" 2> /dev/null)"
 ok "and nothing is installed" 0.1.0 "$(version)"
 
 tools/test/try_mod.sh outdated > /dev/null
 printf half > "$S/user/mod/eu4cp/eu4cp/linux/libeu4cp.so"
-play test "wait 3; $YES; wait 1"
+play test "$ICON; $YES; wait 1"
 ok "a half-downloaded update is not installed" 0.1.0 "$(version)"
 
 tools/test/try_mod.sh outdated > /dev/null
-play test "wait 3; $YES; wait 2; $NO; wait 1"
+play test "$ICON; $YES; wait 2; $NO; wait 1"
 ok "Yes installs the update" 0.2.0 "$(version)"
 ok "the library is the mod's" "$(sha256sum < "$S/user/mod/eu4cp/eu4cp/linux/libeu4cp.so")" "$(sha256sum < "$LIB/libeu4cp.so")"
 ok "nothing is left beside it" 0 "$(find "$LIB" -name '*.eu4cp-*' | wc -l)"
@@ -47,15 +47,15 @@ ok "and no other file" 0 "$(find "$LIB" -name "LICENSE" -o -name "THIRD_PARTY*" 
 ok "the game would load it" 1 "$(bash install.sh --status --game "$S/game" | grep -c 'version 0.2.0, installed')"
 play test "wait 5"
 ok "the next start runs the new version" 1 "$(starts 0.2.0)"
-ok "and has nothing more to tell" 1 "$(grep -c 'told about version' "$LOG")"
+ok "and has nothing more to tell" 1 "$(grep -c 'icon says version' "$LOG")"
 
 tools/test/try_mod.sh outdated > /dev/null
-play test "wait 3; $YES; wait 2; $YES; wait 30" &
+play test "$ICON; $YES; wait 2; $YES; wait 30" &
 for _ in $(seq 1 120); do [ "$(starts 0.2.0)" = 1 ] && break; sleep 0.5; done
 ok "Restart now starts the new version, in the same user folder" 1 "$(starts 0.2.0)"
 ok "and no stray one" 0 "$(find "$S" -maxdepth 1 -name "user?*" | wc -l)"
 ok "with its patches" 2 "$(grep -c 'enabled patch(es) installed' "$LOG")"
-for _ in $(seq 1 60); do [ "$(grep -c "main menu settings screen" "$LOG")" -gt 3 ] && break; sleep 0.5; done
+for _ in $(seq 1 60); do [ "$(grep -c "added to the main menu" "$LOG")" -gt 1 ] && break; sleep 0.5; done
 ok "one game runs after it" 1 "$(pgrep -x -fc -- "$GAME")"
 stop; wait
 [ $FAILED = 0 ] || { tail -5 "$S/run.out"; grep -E "update|starting|ERROR|WARN" "$LOG" | tail -20 | cut -c1-200; }

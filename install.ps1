@@ -187,7 +187,7 @@ function Invoke-Eu4cpInstaller {
             Write-Host "Done. Your settings and log stay in Documents\Paradox Interactive\Europa Universalis IV\eu4cp."
         }
         elseif ($changed) {
-            Write-Host 'Done. Start the game as usual; the patch''s settings are under Settings, Game, "Community Patch".'
+            Write-Host 'Done. Start the game as usual; the patch''s settings are in the main menu, "Community Patch".'
         }
     }
     finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }

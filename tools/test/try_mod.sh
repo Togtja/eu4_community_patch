@@ -3,8 +3,8 @@
 # and a user folder of its own, so the real game, saves and playsets are not touched. The game opens as usual.
 #
 #   tools/test/try_mod.sh mod        1. only the companion mod: the main menu says the patch is not running
-#   tools/test/try_mod.sh outdated   2. the mod with version 0.2.0 and the patch in version 0.1.0: the main menu offers
-#                                       the update; Yes installs it, and the game can restart into it
+#   tools/test/try_mod.sh outdated   2. the mod with version 0.2.0 and the patch in version 0.1.0: the main menu's icon
+#                                       changes; click it, Ok installs the update, and the game can restart into it
 #   tools/test/try_mod.sh again      starts the sandbox as it was left
 #   tools/test/try_mod.sh status     which version of the patch the sandbox has, and what its log says about the mod
 #   tools/test/try_mod.sh clean      deletes the sandbox

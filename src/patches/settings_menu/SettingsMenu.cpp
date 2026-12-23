@@ -9,19 +9,17 @@
 // passes the result to CAchievementsManager::SetValidated; that result is logged, so every run shows it. (Checked:
 // with the UI folder mounted it matches; a file planted in the folder's common/ makes it not match.)
 //
-// The button: after CSettingsScreen::SetupGamePane has filled the Game tab, a "Community Patch" button (the gui
-// type eu4cp_settings_button) is made the way CGui::CreateButtonStandard makes one and attached to the tab
-// (CFixedWindow::AttachObject), once per tab window. Its click opens a CEU3Dialog of the type eu4cp_settings_dialog,
-// the game's own dialog (it pauses, draws and closes itself); its checkboxes are set from eu4cp.ini, and its Save
-// button writes them back (SaveSettings). The patches read their switches at start-up, so changes apply the next
-// time the game starts; the window says so.
+// The window: a CEU3Dialog of the type eu4cp_settings_dialog, the game's own dialog (it pauses, draws and closes
+// itself), opened from the game's menus (MenuEntries.h). It belongs to the idler that runs (main menu or game), which
+// is taken from the settings screen each of them sets up at its start (CSettingsScreen::SetupGamePane). Its checkboxes
+// are set from eu4cp.ini, and its Save button writes them back (SaveSettings). The patches read their switches at
+// start-up, so changes apply the next time the game starts; the window says so.
 
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -30,7 +28,9 @@
 #include "core/Log.h"
 #include "core/Runtime.h"
 #include "game/GameTypes.h"
+#include "game/Gui.h"
 #include "patches/Patches.h"
+#include "patches/settings_menu/MenuEntries.h"
 #include "platform/Platform.h"
 
 namespace eu4cp::settings_menu {
@@ -48,30 +48,18 @@ char* At(void* object, int32_t offset) {
     return static_cast<char*>(object) + offset;
 }
 
-using VFSInitFn      = bool (*)(const char* a, const char* b, bool c);
-using ValidatedFn    = void (*)(void* manager, bool valid);
-using MountFn        = int (*)(const char* dir, const char* mountPoint, int append);
-using LocalizeFn     = void (*)(GameString* out, const char* key, const void* pairs, int count);
-using SetupPaneFn    = void (*)(void* screen);
-using AttachObjectFn = void (*)(void* window, const GameName& name, void* object);
-using GetCheckboxFn  = void* (*)(void* window, const GameName& name);
-using ActivateFn     = void (*)(void* checkbox, void* mouse);
+using VFSInitFn     = bool (*)(const char* a, const char* b, bool c);
+using ValidatedFn   = void (*)(void* manager, bool valid);
+using MountFn       = int (*)(const char* dir, const char* mountPoint, int append);
+using LocalizeFn    = void (*)(GameString* out, const char* key, const void* pairs, int count);
+using SetupPaneFn   = void (*)(void* screen);
+using GetCheckboxFn = void* (*)(void* window, const GameName& name);
+using ActivateFn    = void (*)(void* checkbox, void* mouse);
 using DialogCtorFn =
     void (*)(void* dialog, void* idler, const GameName& name, const GameCallback& accept, const GameCallback& decline);
 using AddUpdateableFn = void (*)(void* idler, void* updateable);
-using GetSubWindowFn  = void* (*)(void* window, const GameName& name, bool);
-using TryGetButtonFn  = bool (*)(void* window, const char* name, void** button);
-#ifdef _WIN32
-using FindTypeFn = void* (*)(void* typeMap, const GameName& name);
-#else
-using FindTypeFn = void* (*)(void* typeMap, const char* name);
-#endif
-using InstantiateFn = void* (*)(void* type, void* graphics, void* gui, void* parent, void* arg);
-
 struct Fields {
-    int32_t screenIdler, screenWindow, vGetSubWindow, guiTypeMap, vFindType, guiGraphics, graphicsArg, vInstantiate,
-        buttonObservable, vAttachObserver, dialogWindow, dialogSize, vTryGetButton, vGetName, vTryGetTextBox, tooltipHandler,
-        checkboxState;
+    int32_t screenIdler, dialogWindow, dialogSize, vGetName, vTryGetTextBox, tooltipHandler, checkboxState;
 } f;
 
 VFSInitFn g_vfsInit             = nullptr;
@@ -79,12 +67,10 @@ ValidatedFn g_validated         = nullptr;
 SetupPaneFn g_setupPane         = nullptr;
 MountFn g_mount                 = nullptr;
 LocalizeFn g_localize           = nullptr;
-AttachObjectFn g_attachObject   = nullptr;
 GetCheckboxFn g_getCheckbox     = nullptr;
 ActivateFn g_activate           = nullptr;
 DialogCtorFn g_dialogCtor       = nullptr;
 AddUpdateableFn g_addUpdateable = nullptr;
-void** g_gui                    = nullptr; // &CGui::_pGui
 
 // CCheckBox::SetCheckedWithoutNotify and IsDown, as the game has them (inlined on Windows): the state, then the
 // sprite for it.
@@ -185,23 +171,14 @@ void Checkbox(std::string& out, const std::string& name, int x, int y) {
            " y = " + std::to_string(y) + " }\n\t\t\tquadTextureSprite = \"GFX_checkbox_gold_24\"\n\t\t}\n";
 }
 
-std::string Button(const char* name, int x, int y) {
-    return std::string("\tguiButtonType = {\n\t\tname = \"") + name + "\"\n\t\tposition = { x = " + std::to_string(x) +
-           " y = " + std::to_string(y) +
-           " }\n\t\tquadTextureSprite = \"GFX_standard_button_142_34_button\"\n\t\tbuttonText = \"EU4CP_SETTINGS\"\n"
-           "\t\tbuttonFont = \"vic_18\"\n\t\tclicksound = click\n\t}\n";
-}
-
 std::string MakeGui() {
     const size_t rows = std::max(g_left.size(), g_right.size());
     const int height  = kTop + int(rows) * kRowStep + 110;
     std::string g = "# Written by the EU4 Community Patch at start-up (settings_menu); changes here are overwritten.\n"
                     "guiTypes = {\n" +
-                    Button("eu4cp_settings_button", 224, 282)          // main menu: right of the checkboxes
-                    + Button("eu4cp_settings_button_ingame", -90, 245) // in a game: under Rich presence (left column)
-                    + "\n"
-                      "\teu3dialogtype = {\n\t\tname = \"eu4cp_settings_dialog\"\n\t\tbackGround = \"Background\"\n"
-                      "\t\tposition = { x = " +
+                    entries::GuiTypes() +
+                    "\teu3dialogtype = {\n\t\tname = \"eu4cp_settings_dialog\"\n\t\tbackGround = \"Background\"\n"
+                    "\t\tposition = { x = " +
                     std::to_string(-kWidth / 2) + " y = " + std::to_string(-height / 2) +
                     " }\n"
                     "\t\tsize = { x = " +
@@ -446,116 +423,12 @@ void OpenDialog() {
     g_addUpdateable(g_idler, dialog);
 }
 
-// ---- the button's observer: a CButtonObserver (no data members) --------------------------------------------------
-
-void ObsClick(void*) {
-    OpenDialog();
-}
-intptr_t ObsNothing(void*, void*, void*, void*) {
-    return 0;
-}
-void* ObsDestroy(void* self, unsigned) { // the observer is static: never deleted
-    return self;
-}
-
-#ifdef _WIN32
-// MSVC: one destructor slot, then each name's overloads together, in an order this does not depend on: every
-// OnClick opens the window (OpenDialog does nothing while it is open).
-void* const kObserverVtable[] = {
-    reinterpret_cast<void*>(&ObsDestroy), // 0x00 scalar deleting destructor
-    reinterpret_cast<void*>(&ObsClick),   // 0x08 OnClick (the three overloads)
-    reinterpret_cast<void*>(&ObsClick),   // 0x10
-    reinterpret_cast<void*>(&ObsClick),   // 0x18
-    reinterpret_cast<void*>(&ObsNothing), // 0x20 OnDrag
-    reinterpret_cast<void*>(&ObsNothing), // 0x28 OnDown (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x38 OnUp (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x48 OnOver (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x58 OnDblClick (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x68 OnRightClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x70 OnLeave(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x78 OnWheel (two)
-    reinterpret_cast<void*>(&ObsNothing),
-};
-#else
-void* const kObserverVtable[] = {
-    reinterpret_cast<void*>(&ObsNothing), // 0x00 ~CButtonObserver
-    reinterpret_cast<void*>(&ObsDestroy), // 0x08 deleting destructor
-    reinterpret_cast<void*>(&ObsClick),   // 0x10 OnClick()
-    reinterpret_cast<void*>(&ObsNothing), // 0x18 OnDrag(CGuiObject*, const CPoint&, const CPoint&)
-    reinterpret_cast<void*>(&ObsNothing), // 0x20 OnDown()
-    reinterpret_cast<void*>(&ObsNothing), // 0x28 OnUp()
-    reinterpret_cast<void*>(&ObsNothing), // 0x30 OnOver()
-    reinterpret_cast<void*>(&ObsNothing), // 0x38 OnDblClick()
-    reinterpret_cast<void*>(&ObsNothing), // 0x40 OnClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x48 OnClick(SClickParameters&)
-    reinterpret_cast<void*>(&ObsNothing), // 0x50 OnRightClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x58 OnDblClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x60 OnDown(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x68 OnOver(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x70 OnUp(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x78 OnLeave(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x80 OnWheel(int)
-    reinterpret_cast<void*>(&ObsNothing), // 0x88 OnWheel(CGuiObject*, int)
-};
-#endif
-struct Observer {
-    void* const* vtable;
-} g_observer{kObserverVtable};
-
 // ---- hooks ---------------------------------------------------------------------------------------------------------
-
-std::set<void*>& PanesWithButton() { // made on first use, as Tips()
-    static std::set<void*> panes;
-    return panes;
-}
 
 void SetupPaneDetour(void* screen) {
     g_setupPane(screen);
-    g_idler      = *reinterpret_cast<void**>(At(screen, f.screenIdler));
-    void* window = *reinterpret_cast<void**>(At(screen, f.screenWindow));
-    void* gui    = g_gui ? *g_gui : nullptr;
-    if (!window || !gui)
-        return;
-    const std::string paneName = "menu_settings_GAME";
-    void* pane                 = Virtual<GetSubWindowFn>(window, f.vGetSubWindow)(window, GameName(paneName), true);
-    if (!pane || PanesWithButton().contains(pane))
-        return;
-
-    // The in-game settings screen lays the Game tab out in two columns (it has the multiplayer switches such as
-    // hide_chat); the main menu's has one.
-    void* probe          = nullptr;
-    const bool ingame    = Virtual<TryGetButtonFn>(pane, f.vTryGetButton)(pane, "hide_chat", &probe) && probe;
-    const char* typeName = ingame ? "eu4cp_settings_button_ingame" : "eu4cp_settings_button";
-    void* typeMap        = At(gui, f.guiTypeMap);
-#ifdef _WIN32
-    const std::string typeString = typeName;
-    void* type                   = Virtual<FindTypeFn>(typeMap, f.vFindType)(typeMap, GameName(typeString));
-#else
-    void* type = Virtual<FindTypeFn>(typeMap, f.vFindType)(typeMap, typeName);
-#endif
-    if (!type) {
-        log::Error("settings_menu: gui type {} not found; no button", typeName);
-        PanesWithButton().insert(pane);
-        return;
-    }
-    void* graphics = *reinterpret_cast<void**>(At(gui, f.guiGraphics));
-    void* arg      = *reinterpret_cast<void**>(At(graphics, f.graphicsArg));
-    void* button   = Virtual<InstantiateFn>(type, f.vInstantiate)(type, graphics, gui, nullptr, arg);
-    if (!button) {
-        log::Error("settings_menu: the button could not be made");
-        PanesWithButton().insert(pane);
-        return;
-    }
-    const std::string buttonName = "eu4cp_settings_button";
-    g_attachObject(pane, GameName(buttonName), button);
-    void* observable = At(button, f.buttonObservable);
-    Virtual<void (*)(void*, void*)>(observable, f.vAttachObserver)(observable, &g_observer);
-    PanesWithButton().insert(pane);
-    log::Info("settings_menu: button added to the {} settings screen", ingame ? "in-game" : "main menu");
+    g_idler = *reinterpret_cast<void**>(At(screen, f.screenIdler));
+    entries::AddToGameMenu();
 }
 
 bool VFSInitDetour(const char* a, const char* b, bool c) {
@@ -585,18 +458,8 @@ void ValidatedDetour(void* manager, bool valid) {
 bool Install(PatchContext& ctx) {
     const auto& g = ctx.game;
     f             = {g.Offset(GameField::CSettingsScreen_Idler),
-                     g.Offset(GameField::CSettingsScreen_Window),
-                     g.Offset(GameField::TWindow_vGetSubWindow),
-                     g.Offset(GameField::CGui_TypeMap),
-                     g.Offset(GameField::CGuiTypeMap_vFind),
-                     g.Offset(GameField::CGui_Graphics),
-                     g.Offset(GameField::CGraphics_InstantiateArg),
-                     g.Offset(GameField::CGuiType_vInstantiate),
-                     g.Offset(GameField::TButton_Observable),
-                     g.Offset(GameField::CButtonObservable_vAttach),
                      g.Offset(GameField::CEU3Dialog_Window),
                      g.Offset(GameField::CEU3Dialog_Size),
-                     g.Offset(GameField::TWindow_vTryGetButton),
                      g.Offset(GameField::CGuiObject_vGetName),
                      g.Offset(GameField::TWindow_vTryGetInstantTextBox),
                      g.Offset(GameField::CGuiObject_TooltipHandler),
@@ -607,29 +470,27 @@ bool Install(PatchContext& ctx) {
     });
     const auto ui = ctx.dataDir / "ui";
     g_uiDir       = ui.string();
-    if (!WriteFile(ui / "interface" / "eu4cp.gui", MakeGui())) {
+    if (!WriteFile(ui / "interface" / "eu4cp.gui", MakeGui()) || !entries::WriteFiles(ui)) {
         log::Error("settings_menu: cannot write the UI files in {}", g_uiDir);
         return false;
     }
     InstallTranslations(ui / "localisation");
 
-    g_mount        = reinterpret_cast<MountFn>(g.Get(GameFn::PHYSFS_mount));
-    g_localize     = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
-    g_attachObject = reinterpret_cast<AttachObjectFn>(g.Get(GameFn::CFixedWindow_AttachObject));
-    g_getCheckbox  = reinterpret_cast<GetCheckboxFn>(g.Get(GameFn::CFixedWindow_GetCheckbox));
-    g_activate     = reinterpret_cast<ActivateFn>(g.Get(GameFn::CCheckBox_ActivateCurrentState));
+    g_mount       = reinterpret_cast<MountFn>(g.Get(GameFn::PHYSFS_mount));
+    g_localize    = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
+    g_getCheckbox = reinterpret_cast<GetCheckboxFn>(g.Get(GameFn::CFixedWindow_GetCheckbox));
+    g_activate    = reinterpret_cast<ActivateFn>(g.Get(GameFn::CCheckBox_ActivateCurrentState));
     if (!game::BindHeap(g))
         return false;
     g_dialogCtor    = reinterpret_cast<DialogCtorFn>(g.Get(GameFn::CEU3Dialog_Ctor));
     g_addUpdateable = reinterpret_cast<AddUpdateableFn>(g.Get(GameFn::CEU3Idler_AddUpdateable));
-    g_gui           = g.As<void*>(GameVar::CGui_pGui);
     ctx.hooks.Add(g.Get(GameFn::VFSInit), &VFSInitDetour, &g_vfsInit, "VFSInit");
     ctx.hooks.Add(g.Get(GameFn::CAchievementsManager_SetValidated),
                   &ValidatedDetour,
                   &g_validated,
                   "CAchievementsManager::SetValidated");
     ctx.hooks.Add(g.Get(GameFn::CSettingsScreen_SetupGamePane), &SetupPaneDetour, &g_setupPane, "CSettingsScreen::SetupGamePane");
-    return ctx.hooks.Ok();
+    return entries::Install(ctx, &OpenDialog) && ctx.hooks.Ok();
 }
 
 void Report() {

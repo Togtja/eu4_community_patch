@@ -42,10 +42,6 @@ bool Older(std::string_view a, std::string_view b);
 const std::string& NewerVersion();
 void SetNewerVersion(std::string version);
 
-// The newer version the player was last told about, so each is announced once.
-std::string ToldVersion(const std::filesystem::path& dataDir);
-void RememberTold(const std::filesystem::path& dataDir, const std::string& version);
-
 // For Look and the tests.
 std::vector<std::string> EnabledMods(std::string_view dlcLoadJson);
 std::string DescriptorValue(std::string_view descriptor, std::string_view key); // key="value" in a .mod file

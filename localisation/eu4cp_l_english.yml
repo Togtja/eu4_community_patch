@@ -3,6 +3,9 @@
  # Keep the keys (left of the colon) as they are; translate only the text between the quotes.
  # \n starts a new line; §Y ... §! is yellow, §G ... §! green, §R ... §! red (the game's own colour codes).
 
+ # The icon in the main menu; {VERSION} is this patch's version
+ EU4CP_MENU_ICON_TIP:0 "§YCommunity Patch {VERSION}§! is on.\nClick for its settings."
+
  # The window
  EU4CP_SETTINGS:0 "Community Patch"
  EU4CP_SETTINGS_TITLE:0 "EU4 Community Patch settings"
@@ -52,8 +55,8 @@
  EU4CP_TIP_save_compress:0 "Compresses saves on several threads, so autosaves stutter less.\nThe compressed bytes differ from the game's, but the save unpacks to the same data and loads in the unpatched game."
  EU4CP_NAME_save_numbers:0 "Faster save writing"
  EU4CP_TIP_save_numbers:0 "Writes the numbers in a save directly instead of printing each one as text and reading it back.\n§GThe save file is byte for byte the same.§!"
- EU4CP_NAME_settings_menu:0 "This settings window"
- EU4CP_TIP_settings_menu:0 "The §YCommunity Patch§! button in the game's settings.\n§RIf you turn it off, the button is gone at the next start§!; set settings_menu = 1 in eu4cp.ini to get it back."
+ EU4CP_NAME_settings_menu:0 "Menu buttons and this window"
+ EU4CP_TIP_settings_menu:0 "The §YCommunity Patch§! icon and buttons in the game's menus, and this window.\n§RIf you turn it off, they are gone at the next start§!; set settings_menu = 1 in eu4cp.ini to get them back."
  EU4CP_NAME_fix_support_independence_crash:0 "Annexation crash"
  EU4CP_TIP_fix_support_independence_crash:0 "Fixes a crash when a country is annexed (for example in a peace deal) while one of its subjects has countries supporting its independence.\nIt changes the game only where the unpatched game would read freed memory."
  EU4CP_NAME_diplomacy_change_monthly:0 "Monthly diplomacy marks"
@@ -75,7 +78,9 @@
  EU4CP_MP_RESTART_TITLE:0 "Restart for multiplayer?"
  EU4CP_MP_RESTART_TEXT:0 "The console command §Y{CMD}§! was used in this session, so multiplayer needs a fresh start of the game.\n\nRestart the game now?"
  EU4CP_NAME_update_notice:0 "Tell about new versions"
- EU4CP_TIP_update_notice:0 "Says in the main menu, once per version, that a newer version of the patch is out. The patch knows it from the §YCommunity Patch mod§!, if you use it; the patch itself never goes online."
+ EU4CP_TIP_update_notice:0 "The icon in the main menu changes when a newer version of the patch is out; click it to update. The patch knows it from the §YCommunity Patch mod§!, if you use it; the patch itself never goes online."
+ EU4CP_UPDATE_TIP:0 "§YVersion {NEW} of the Community Patch is out.§!\nYou have version {OLD}. Click to update."
+ EU4CP_UPDATED_TIP:0 "§YVersion {NEW} of the Community Patch is installed.§!\nIt takes effect the next time the game starts. Click to restart now."
  EU4CP_UPDATE_TITLE:0 "Community Patch update"
  EU4CP_UPDATE_TEXT:0 "Version §Y{NEW}§! of the Community Patch is out. You have version §Y{OLD}§!.\n\nTo update, run the installer again. Open the page that shows how?"
  EU4CP_UPDATE_INSTALL_TEXT:0 "Version §Y{NEW}§! of the Community Patch is out. You have version §Y{OLD}§!.\n\nThe Community Patch mod has brought it along. Install it now?"

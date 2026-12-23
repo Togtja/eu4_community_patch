@@ -10,6 +10,9 @@ diStorm3 (bundled with funchook) - https://github.com/gdabah/distorm
 libdeflate 1.27 - https://github.com/ebiggers/libdeflate
   Copyright 2016 Eric Biggers. MIT. Decompression only, linked statically.
 
+nanosvg (commit 239e102) - https://github.com/memononen/nanosvg
+  Copyright (c) 2013-14 Mikko Mononen. zlib licence. Linked statically.
+
 Projects this patch builds on (ideas and, where noted in the source, ported code):
 
 EU4Perf - https://github.com/neonbones52/eu4patch

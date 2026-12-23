@@ -31,6 +31,7 @@
 
 #include "core/Log.h"
 #include "game/GameTypes.h"
+#include "game/Gui.h"
 
 namespace eu4cp::autotest::ui {
 namespace {
@@ -51,6 +52,12 @@ struct Point {
 
 using game::GameName;
 using game::GameString;
+using game::gui::Attached;
+using game::gui::Begin;
+using game::gui::End;
+using game::gui::Find;
+using game::gui::NameOf;
+using game::gui::WholeObject;
 
 using GetFixedWindowFn = void* (*)(void* window, const GameName& name, bool);
 using GetWidgetFn      = void* (*)(void* window, const char* name);
@@ -59,10 +66,8 @@ using VoidFn           = void (*)(void* self);
 using ReleaseFn        = void (*)(void* button, bool click, const Point* at);
 using IsDisabledFn     = bool (*)(const void* button);
 using SetStringFn      = void (*)(void* buffer, const GameName& text);
-using GetNameFn        = const GameString* (*)(const void* object);
 
 struct Api {
-    void** gui;
     GetFixedWindowFn getFixedWindow;
     GetWidgetFn getButton, getEditBox;
     GetGuiObjectFn getGuiObject;
@@ -70,9 +75,8 @@ struct Api {
     ReleaseFn release;
     IsDisabledFn isDisabled;
     SetStringFn setString;
-    int32_t objects, textBuffer, vGetName, toBeKilled;
-    int32_t vIsWindow, windowGuiObject; // Windows
-    int32_t attachedObjects;            // -1: not known (Linux: GetGuiObject finds attached objects)
+    int32_t textBuffer;
+    int32_t windowGuiObject; // Windows
 };
 
 // Allocated in Configure (the library's start-up may run before this file's dynamic initialisers).
@@ -108,47 +112,6 @@ std::vector<std::string> Split(const std::string& path) {
     return parts;
 }
 
-// The object a list entry is part of. The list holds each object's CGuiObject part, which in a window sits at +0x30.
-// Linux: the offset to the top, just before the vtable's first slot (as dynamic_cast<void*> finds it). Windows (no RTTI
-// in this build): a window's part is TWindow's CGuiObject base (every window class starts with TWindow), any other
-// object starts with its CGuiObject.
-void* WholeObject(void* part) {
-    if (!part)
-        return nullptr;
-#ifdef _WIN32
-    using IsWindowFn  = bool (*)(const void* object);
-    const bool window = (*reinterpret_cast<IsWindowFn const*>(*static_cast<const char* const*>(part) + g_api->vIsWindow))(part);
-    return window ? static_cast<char*>(part) - g_api->windowGuiObject : part;
-#else
-    const auto* vtable = *static_cast<const intptr_t* const*>(part);
-    return static_cast<char*>(part) + vtable[-2];
-#endif
-}
-
-// CGui's list of objects (begin, end) and an object's name.
-void* const* ObjectsBegin(void* gui) {
-    return *reinterpret_cast<void* const* const*>(static_cast<char*>(gui) + g_api->objects);
-}
-void* const* ObjectsEnd(void* gui) {
-    return *reinterpret_cast<void* const* const*>(static_cast<char*>(gui) + g_api->objects + 8);
-}
-const GameString* NameOf(const void* part) {
-    return (*reinterpret_cast<GetNameFn const*>(*static_cast<const char* const*>(part) + g_api->vGetName))(part);
-}
-
-void* Find(const std::string& name) {
-    void* gui = *g_api->gui;
-    if (!gui)
-        return nullptr;
-    for (auto* const* p = ObjectsBegin(gui); p < ObjectsEnd(gui); ++p) {
-        const GameString* objectName = NameOf(*p);
-        if (objectName && objectName->size == name.size() && std::memcmp(objectName->Data(), name.data(), name.size()) == 0 &&
-            !*(static_cast<const char*>(*p) + g_api->toBeKilled))
-            return WholeObject(*p);
-    }
-    return nullptr;
-}
-
 // The window that holds the path's last part, or null.
 void* ParentWindow(const std::vector<std::string>& parts) {
     void* window = Find(parts[0]);
@@ -175,28 +138,11 @@ void* GetGuiObject(void* window, const std::string& name) {
     return WholeObject(g_api->getGuiObject(self, GameName(name)));
 }
 
-// An object attached to the window (CFixedWindow::AttachObject, as settings_menu adds its button), by name: on
-// Windows neither GetButton nor GetGuiObject looks there.
-void* Attached(void* window, const std::string& name) {
-    if (g_api->attachedObjects < 0)
-        return nullptr;
-    const char* list   = static_cast<const char*>(window) + g_api->attachedObjects;
-    auto* const* begin = *reinterpret_cast<void* const* const*>(list);
-    auto* const* end   = *reinterpret_cast<void* const* const*>(list + 8);
-    for (auto* const* p = begin; p < end; ++p) {
-        const GameString* objectName = *p ? NameOf(*p) : nullptr;
-        if (objectName && objectName->Text() == name)
-            return WholeObject(*p);
-    }
-    return nullptr;
-}
-
 void Dump(const std::string& filter) {
-    void* gui = *g_api->gui;
-    if (!gui)
+    auto* const* begin = Begin();
+    auto* const* end   = End();
+    if (!begin)
         return log::Info("autotest: ui dump: no gui");
-    auto* const* begin = ObjectsBegin(gui);
-    auto* const* end   = ObjectsEnd(gui);
     std::string names;
     for (auto* const* p = begin; p < end; ++p) {
         const GameString* objectName = NameOf(*p);
@@ -287,17 +233,11 @@ bool Configure(const std::string& steps, const GameBinding& g) {
             log::Error("autotest: ui: {} not found; no ui steps", GameFnId(fn));
             return false;
         }
-    if (!g.Has(GameVar::CGui_pGui) || !g.Has(GameField::CGui_Objects) || !g.Has(GameField::CEditBox_TextBuffer) ||
-        !g.Has(GameField::CGuiObject_vGetName) || !g.Has(GameField::CGuiObject_ToBeKilled)
-#ifdef _WIN32
-        || !g.Has(GameField::CGuiObject_vIsWindow) || !g.Has(GameField::TWindow_GuiObject)
-#endif
-    ) {
+    if (!game::gui::Bind(g) || !g.Has(GameField::CEditBox_TextBuffer)) {
         log::Error("autotest: ui: gui fields not known; no ui steps");
         return false;
     }
     g_api = new Api{
-        g.As<void*>(GameVar::CGui_pGui),
         reinterpret_cast<GetFixedWindowFn>(g.Get(GameFn::CFixedWindow_GetFixedWindow)),
         reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetButton)),
         reinterpret_cast<GetWidgetFn>(g.Get(GameFn::CFixedWindow_GetEditBox)),
@@ -306,18 +246,12 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         reinterpret_cast<ReleaseFn>(g.Get(GameFn::CButton_Release)),
         reinterpret_cast<IsDisabledFn>(g.Get(GameFn::CButton_IsDisabled)),
         reinterpret_cast<SetStringFn>(g.Get(GameFn::CTextBuffer_SetString)),
-        g.Offset(GameField::CGui_Objects),
         g.Offset(GameField::CEditBox_TextBuffer),
-        g.Offset(GameField::CGuiObject_vGetName),
-        g.Offset(GameField::CGuiObject_ToBeKilled),
 #ifdef _WIN32
-        g.Offset(GameField::CGuiObject_vIsWindow),
         g.Offset(GameField::TWindow_GuiObject),
 #else
         0,
-        0,
 #endif
-        g.Has(GameField::CFixedWindow_AttachedObjects) ? g.Offset(GameField::CFixedWindow_AttachedObjects) : -1,
     };
     g_steps      = new std::vector<Step>();
     g_failure    = new std::string();

@@ -16,6 +16,7 @@
 #include "core/Hook.h"
 #include "core/Session.h"
 #include "core/Sha256.h"
+#include "core/Svg.h"
 #include "core/Update.h"
 #include "core/Version.h"
 #include "game/GameBinding.h"
@@ -351,8 +352,6 @@ static void TestCompanionMod() {
     enable("\"mod/other.mod\"");
     CHECK(SwitchedOff(look())); // seen before, now disabled
     CHECK(look({"-mod=mod/ugc_42.mod"}).enabled);
-    RememberTold(data, "1.2.3");
-    CHECK(ToldVersion(data) == "1.2.3" && SwitchedOff(look())); // both are remembered in one file
     enable("\"mod/ugc_42.mod\"");
     fs::remove_all(mod); // Steam is updating it: still enabled, no version known
     CHECK(look().enabled && look().newest.empty());
@@ -446,6 +445,24 @@ static void TestUpdate() {
 }
 
 // A patch another one needs (PatchDef::needsPatch) comes earlier in the list: the runtime installs in list order.
+static void TestIcons() {
+    for (const char* name : {"eu4cp_menu_icon", "eu4cp_update_icon"}) {
+        std::ifstream in(fs::path(EU4CP_SOURCE_DIR) / "gfx" / (std::string(name) + ".svg"));
+        const std::string svg((std::istreambuf_iterator<char>(in)), {});
+        const std::string tga = SvgToTga(svg, 36);
+        CHECK(tga.size() == 18 + 36 * 36 * 4);
+        if (tga.size() != 18 + 36 * 36 * 4)
+            continue;
+        CHECK(tga[2] == 2 && tga[12] == 36 && tga[14] == 36 && tga[16] == 32);
+        CHECK(tga[18 + 3] == 0);                                // the corner is transparent
+        CHECK(uint8_t(tga[18 + (36 * 8 + 12) * 4 + 3]) == 255); // the disc is not
+    }
+    const std::string red =
+        SvgToTga(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path d="M0 0H2V2H0Z" fill="#f00"/></svg>)", 300);
+    CHECK(red.size() == 18 + 300 * 300 * 4 && red.substr(12, 4) == std::string("\x2c\x01\x2c\x01", 4));
+    CHECK(red.substr(18 + 400, 4) == std::string("\x00\x00\xff\xff", 4)); // blue, green, red, opaque
+    CHECK(SvgToTga("not a picture", 36).empty() && SvgToTga("", 36).empty() && SvgToTga("<svg></svg>", 36).empty());
+}
 static void TestNeededPatches() {
     const auto all = AllPatches();
     for (size_t i = 0; i < all.size(); ++i) {
@@ -463,6 +480,7 @@ static void TestNeededPatches() {
 
 int main() {
     TestNeededPatches();
+    TestIcons();
     TestCompanionMod();
     TestUpdate();
     TestSha256();

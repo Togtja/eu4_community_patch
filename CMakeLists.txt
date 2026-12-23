@@ -45,6 +45,24 @@ FetchContent_Declare(libdeflate
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(libdeflate)
 
+# nanosvg (zlib licence): draws the icons. Two headers, no releases.
+FetchContent_Declare(nanosvg
+  GIT_REPOSITORY https://github.com/memononen/nanosvg.git
+  GIT_TAG 239e102ec2c691f2902e20ace2ed36ee4a35cfe6 # 2026-07-09
+  SOURCE_SUBDIR none) # not its CMakeLists.txt
+FetchContent_MakeAvailable(nanosvg)
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/nanosvg.c @ONLY CONTENT "#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define NANOSVG_IMPLEMENTATION
+#include <nanosvg.h>
+#define NANOSVGRAST_IMPLEMENTATION
+#include <nanosvgrast.h>
+")
+add_library(nanosvg STATIC ${CMAKE_BINARY_DIR}/generated/nanosvg.c)
+target_include_directories(nanosvg SYSTEM PUBLIC ${nanosvg_SOURCE_DIR}/src)
+
 # --- sources --------------------------------------------------------------------------------------------------
 # Shared code (core, game binding, patches): nothing in it may include src/platform/<os>/.
 set(EU4CP_SHARED_SOURCES
@@ -55,10 +73,12 @@ set(EU4CP_SHARED_SOURCES
   src/core/Runtime.cpp
   src/core/Session.cpp
   src/core/Sha256.cpp
+  src/core/Svg.cpp
   src/core/Update.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp
   src/game/GameTypes.cpp
+  src/game/Gui.cpp
   src/patches/Patches.cpp
   src/patches/speed5_frame_interval/FrameInterval.cpp
   src/patches/measure/Measure.cpp
@@ -71,6 +91,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/menu_no_restart/MenuNoRestart.cpp
   src/patches/fix_reset_leaks/FixResetLeaks.cpp
   src/patches/fix_subject_modifier_leak/FixSubjectModifierLeak.cpp
+  src/patches/settings_menu/MenuEntries.cpp
   src/patches/settings_menu/SettingsMenu.cpp
   src/patches/update_notice/UpdateNotice.cpp
   src/patches/save_compress/SaveCompress.cpp
@@ -101,11 +122,20 @@ elseif(WIN32)
     src/platform/windows/version.def)
 endif()
 
+# The main menu's icons, built into the library: gfx/<name>.svg as the bytes of a C++ array.
+foreach(name eu4cp_menu_icon eu4cp_update_icon)
+  set(EU4CP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/gfx/${name}.svg)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EU4CP_ICON})
+  file(READ ${EU4CP_ICON} EU4CP_ICON_HEX HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," EU4CP_ICON_BYTES "${EU4CP_ICON_HEX}")
+  file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/${name}.inc CONTENT "@EU4CP_ICON_BYTES@\n" @ONLY)
+endforeach()
+
 # Everything but the entry point, so the tests link the same code the game loads.
 add_library(eu4cp_lib STATIC ${EU4CP_SHARED_SOURCES} ${EU4CP_PLATFORM_SOURCES})
-target_include_directories(eu4cp_lib PUBLIC src)
+target_include_directories(eu4cp_lib PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/generated)
 find_package(Threads REQUIRED) # its own library before glibc 2.34
-target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(eu4cp_lib PUBLIC funchook-static libdeflate_static nanosvg Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()

@@ -126,11 +126,9 @@ constexpr GameFn kUpdateNoticeNeeds[] = {
     GameFn::Game_OperatorDeleteSized,
 #endif
 };
-constexpr GameVar kUpdateNoticeVars[] = {
 #ifdef _WIN32 // AccessInstance is inlined there
-    GameVar::CApplication_pInstance,
+constexpr GameVar kUpdateNoticeVars[] = {GameVar::CApplication_pInstance};
 #endif
-    GameVar::g_bContinue};
 constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::VFSInit,
     GameFn::PHYSFS_mount,
@@ -142,6 +140,7 @@ constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::CCheckBox_ActivateCurrentState,
     GameFn::CEU3Dialog_Ctor,
     GameFn::CEU3Idler_AddUpdateable,
+    GameFn::CFrontEndState_Show,
 #ifdef _WIN32 // the dialog is made, and the game's strings freed, on the game's heap
     GameFn::Game_OperatorNewArray,
     GameFn::Game_OperatorDeleteSized,
@@ -149,8 +148,6 @@ constexpr GameFn kSettingsMenuNeeds[] = {
 };
 constexpr GameVar kSettingsMenuVars[]     = {GameVar::CGui_pGui};
 constexpr GameField kSettingsMenuFields[] = {GameField::CSettingsScreen_Idler,
-                                             GameField::CSettingsScreen_Window,
-                                             GameField::TWindow_vGetSubWindow,
                                              GameField::CGui_TypeMap,
                                              GameField::CGuiTypeMap_vFind,
                                              GameField::CGui_Graphics,
@@ -160,12 +157,20 @@ constexpr GameField kSettingsMenuFields[] = {GameField::CSettingsScreen_Idler,
                                              GameField::CButtonObservable_vAttach,
                                              GameField::CEU3Dialog_Window,
                                              GameField::CEU3Dialog_Size,
-                                             GameField::TWindow_vTryGetButton,
                                              GameField::CGuiObject_vGetName,
                                              GameField::TWindow_vTryGetInstantTextBox,
                                              GameField::CGuiObject_TooltipHandler,
-                                             GameField::CCheckBox_State};
-constexpr GameFn kMenuIntroNeeds[]        = {GameFn::NDefines_LoadDefines};
+                                             GameField::CButtonStandard_Position,
+                                             GameField::CButtonStandard_vMoveTo,
+                                             GameField::CCheckBox_State,
+#ifdef _WIN32
+                                             GameField::CGuiObject_vIsWindow,
+                                             GameField::TWindow_GuiObject,
+#endif
+                                             GameField::CGui_Objects,
+                                             GameField::CGuiObject_ToBeKilled,
+                                             GameField::CFixedWindow_AttachedObjects};
+constexpr GameFn kMenuIntroNeeds[] = {GameFn::NDefines_LoadDefines};
 #ifdef _WIN32 // RecreateInstance and ReSetupPorts are inlined into ResetGame there
 constexpr GameFn kResetLeakNeeds[]     = {GameFn::CCountry_Destructor,
                                           GameFn::CCountry_Clear,
@@ -740,22 +745,26 @@ const PatchDef kPatches[] = {
         .install     = menu_no_restart::Install,
     },
     {
-        .key         = "update_notice",
-        .topic       = "interface",
-        .description = "Says in the main menu, once per version, that a newer version of the patch is out. It is known from "
-                       "the Community Patch mod, if that is enabled, which can also bring the update; the patch itself never "
-                       "goes online",
-        .cls         = PatchClass::Local,
-        .defaultOn   = true,
-        .needs       = kUpdateNoticeNeeds,
-        .needsVars   = kUpdateNoticeVars,
-        .install     = update_notice::Install,
+        .key   = "update_notice",
+        .topic = "interface",
+        .description =
+            "Says with the icon in the main menu (settings_menu) that a newer version of the patch is out, and installs "
+            "it when clicked. It is known from the Community Patch mod, if that is enabled; the patch itself never goes "
+            "online",
+        .cls       = PatchClass::Local,
+        .defaultOn = true,
+        .needs     = kUpdateNoticeNeeds,
+#ifdef _WIN32
+        .needsVars = kUpdateNoticeVars,
+#endif
+        .install = update_notice::Install,
     },
     {
         .key         = "settings_menu",
         .topic       = "interface",
-        .description = "The patch's settings in the game's settings screen (adds the patch's UI folder to the game; interface "
-                       "and localisation files are outside the checksum)",
+        .description = "The patch in the game's menus: an icon and a settings button in the main menu, and a settings row in the "
+                       "in-game menu (adds the patch's UI folder to the game; interface and localisation files are outside the "
+                       "checksum)",
         .cls         = PatchClass::Local,
         .defaultOn   = true,
         .needs       = kSettingsMenuNeeds,

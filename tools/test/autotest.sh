@@ -23,7 +23,7 @@
 # or --menu the save is continued at once, so the steps run in that game.
 # --new-game: a new game through the menus (a random nation). UI_BEFORE="steps" (environment) runs steps before those.
 # --menu: no game, only the --ui steps in the main menu; "ok" once they are done. Arguments: [timeout] only, e.g.
-#   tools/test/autotest.sh --copy win --menu --ui "click menu_settings_GAME/eu4cp_settings_button; wait 2" 120
+#   tools/test/autotest.sh --copy win --menu --ui "click mainmenu_panel_bottom/eu4cp_settings_button; wait 2" 120
 # --desync-after D: after D days this game changes one value the others do not (France's prestige): a multiplayer
 # test must then report the out of sync.
 # --search-continue: start as the launcher does, without -continuelastsave, so the game finds the save to continue by

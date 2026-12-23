@@ -14,6 +14,7 @@ top.
 | `leak_per_exit.sh` | Memory that each exit to the menu keeps |
 | `mod_test.sh` | The companion mod in the game: the popup about a new version, the off switch, ironman |
 | `update_test.sh` | The companion mod bringing an update: install it, restart into it, and when it must not be installed |
+| `update_win_test.sh` | The same in the Windows game, whose `version.dll` is in use while it is replaced |
 | `try_mod.sh` | To try the companion mod by hand, in a sandbox with a copy of the game: without the patch, and with an outdated one |
 | `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
 | `headless.sh` | Put before any of these to run it in an invisible desktop |

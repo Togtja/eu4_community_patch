@@ -138,8 +138,6 @@ EU4CP_GAME_FIELD(
 EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn,
                  "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")
 EU4CP_GAME_FIELD(CSettingsScreen_Idler, "CSettingsScreen: its CEU3Idler* (constructor argument)")
-EU4CP_GAME_FIELD(CSettingsScreen_Window, "CSettingsScreen: the settings TWindow* whose sub-window is menu_settings_GAME")
-EU4CP_GAME_FIELD(TWindow_vGetSubWindow, "TWindow vtable offset: GetSubWindow(const CString&, bool)")
 EU4CP_GAME_FIELD(CGui_TypeMap, "CGui: the gui-type map (CGuiTypeMap_vFind finds a type by name)")
 EU4CP_GAME_FIELD(CGuiTypeMap_vFind,
                  "gui-type map vtable offset: the type of a name (Linux: const char*; Windows: const CString&)")
@@ -151,9 +149,10 @@ EU4CP_GAME_FIELD(CGuiType_vInstantiate, "CGuiType vtable offset: Instantiate (as
 EU4CP_GAME_FIELD(TButton_Observable, "TButton: its observer list (CButtonObservable_vAttach attaches a CButtonObserver*)")
 EU4CP_GAME_FIELD(CEU3Dialog_Window, "CEU3Dialog: its CFixedWindow*")
 EU4CP_GAME_FIELD(CEU3Dialog_Size, "sizeof(CEU3Dialog) (operator new in CInGameIdler::Idle)")
-EU4CP_GAME_FIELD(TWindow_vTryGetButton, "TWindow vtable offset: TryGetButton(const char*, TButton**)")
 EU4CP_GAME_FIELD(CGuiObject_vGetName, "CGuiObject vtable offset: the object's name (returns const CString*)")
 EU4CP_GAME_FIELD(TWindow_vTryGetInstantTextBox, "TWindow vtable offset: TryGetInstantTextBox(const char*, CInstantTextBox**)")
+EU4CP_GAME_FIELD(CButtonStandard_Position, "CVector2<int> CButtonStandard: where it was put in its window (GetPosition)")
+EU4CP_GAME_FIELD(CButtonStandard_vMoveTo, "CButtonStandard vtable offset: MoveTo(CVector2<int>)")
 EU4CP_GAME_FIELD(CGuiObject_TooltipHandler, "CGuiObject: its CTooltipHandler* (SetTooltipHandler / GetTooltipHandler)")
 EU4CP_GAME_FIELD(CGameState_GraphicsOwner, "CEU3Idler* CGameState: its graphics owner (CGameState::SetGraphicsOwner)")
 EU4CP_GAME_FIELD(CInGameIdler_Idle_UpdateTIReturn,
@@ -224,7 +223,7 @@ EU4CP_GAME_FIELD(CGestureRecognizer_Observers, "std::vector<CGestureObserver*> o
 EU4CP_GAME_FIELD(CGui_Objects, "std::vector<CGuiObject*> of CGui's top-level objects (CGui::FindObject)")
 EU4CP_GAME_FIELD(CGuiObject_ToBeKilled, "bool CGuiObject: being deleted (CGui::FindObject skips it)")
 EU4CP_GAME_FIELD(CGuiObject_vIsWindow, "CGuiObject vtable offset: bool IsWindow() const (Windows: finds a window from its part)")
-EU4CP_GAME_FIELD(CFixedWindow_AttachedObjects, "CArray<CGuiObject*> CFixedWindow: what AttachObject added (Windows)")
+EU4CP_GAME_FIELD(CFixedWindow_AttachedObjects, "CArray<CGuiObject*> CFixedWindow: what AttachObject added")
 EU4CP_GAME_FIELD(TWindow_GuiObject, "TWindow: its CGuiObject base (Windows; Linux finds it by the offset to the top)")
 EU4CP_GAME_FIELD(CEditBox_TextBuffer, "CTextBuffer inside a CEditBox (CFrontendMultiplayerView::Host reads its text)")
 EU4CP_GAME_FIELD(CAchievementsManager_Completed, "std::vector<short> of the achievements this campaign unlocked")

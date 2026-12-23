@@ -129,8 +129,6 @@ EU4CP_WINDOWS_FIELD(CCountryModifiers_SubjectModifiers, 0x6440)
 // *(*(gui+0xc0)+0x490)). CEU3Dialog::Recreate: TryGetButton (0x78), then button+0xc8 vtable[0x8] attaches the
 // observer. sizeof(CEU3Dialog) 0x1b8. CCheckBox::SetDown writes the state at +0x100.
 EU4CP_WINDOWS_FIELD(CSettingsScreen_Idler, 0x408)
-EU4CP_WINDOWS_FIELD(CSettingsScreen_Window, 0x8e8)
-EU4CP_WINDOWS_FIELD(TWindow_vGetSubWindow, 0x180)
 EU4CP_WINDOWS_FIELD(CGui_TypeMap, 0xc8)
 EU4CP_WINDOWS_FIELD(CGuiTypeMap_vFind, 0x08)
 EU4CP_WINDOWS_FIELD(CGui_Graphics, 0xc0)
@@ -140,10 +138,12 @@ EU4CP_WINDOWS_FIELD(TButton_Observable, 0xc8)
 EU4CP_WINDOWS_FIELD(CButtonObservable_vAttach, 0x08)
 EU4CP_WINDOWS_FIELD(CEU3Dialog_Window, 0x08)
 EU4CP_WINDOWS_FIELD(CEU3Dialog_Size, 0x1b8)
-EU4CP_WINDOWS_FIELD(TWindow_vTryGetButton, 0x78)
 EU4CP_WINDOWS_FIELD(CGuiObject_vGetName, 0xa0)
 EU4CP_WINDOWS_FIELD(TWindow_vTryGetInstantTextBox, 0xa8)
 EU4CP_WINDOWS_FIELD(CGuiObject_TooltipHandler, 0x58)
+// CButtonStandard::_position; its CGuiObject vftable (0x141d82390) has MoveTo(CVector2<int>) at +0x288, as on Linux.
+EU4CP_WINDOWS_FIELD(CButtonStandard_Position, 0x178)
+EU4CP_WINDOWS_FIELD(CButtonStandard_vMoveTo, 0x288)
 EU4CP_WINDOWS_FIELD(CCheckBox_State, 0x100)
 
 // --- autotest ui steps: CGui::_guiObject (CArray<CGuiObject*>) at +0x110, CGuiObject::_ToBeKilled at +0xc4, CEditBox's

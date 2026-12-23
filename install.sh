@@ -271,7 +271,7 @@ main() {
   if grep -qs "libeu4cp.so" "$HOME"/.local/share/Steam/userdata/*/config/localconfig.vdf; then
     warn "Steam still has a launch option naming libeu4cp.so. It is no longer needed: clear it in EU4's Properties, General."
   fi
-  if [ "$action" = install ]; then say "Done. Start the game as usual; the patch's settings are under Settings, Game, \"Community Patch\"."
+  if [ "$action" = install ]; then say "Done. Start the game as usual; the patch's settings are in the main menu, \"Community Patch\"."
   else say "Done. Your settings and log stay in the game's user folder (eu4cp/); delete that folder if you do not want them."; fi
 }
 main "$@"

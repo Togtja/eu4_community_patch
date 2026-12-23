@@ -1,12 +1,10 @@
-// update_notice: a yes/no dialog in the main menu when a newer version of the patch is out.
+// update_notice: tells in the main menu that a newer version of the patch is out, and installs it.
 //
-// Start() has compared this version with the one the companion mod names (core/CompanionMod.h). The dialog is the game's
-// own (NDialog::ShowConfirm), opened once the main menu has run for two seconds, so not while the game goes straight on
-// into a save (-continuelastsave) or is still fading in. If the mod carries the update (core/Update.h), Yes installs it
-// and a second dialog offers to restart the game; else Yes opens the web page that shows how to update. Each version is
-// asked about once: which was is kept beside the mod's own note.
+// Start() has compared this version with the one the companion mod names (core/CompanionMod.h). The main menu's icon
+// (settings_menu) then looks different; clicking it opens the game's own yes/no dialog (NDialog::ShowConfirm). If the
+// mod carries the update (core/Update.h), Yes installs it and a second dialog offers to restart the game; else Yes opens
+// the web page that shows how to update. Nothing opens by itself.
 
-#include <chrono>
 #include <string>
 #include <utility>
 
@@ -15,12 +13,12 @@
 #include "core/Update.h"
 #include "game/GameTypes.h"
 #include "patches/Patches.h"
+#include "patches/update_notice/UpdateNotice.h"
 #include "platform/Platform.h"
 
 namespace eu4cp::update_notice {
 namespace {
 
-using Clock      = std::chrono::steady_clock;
 using IdleFn     = void (*)(void* frontEnd, bool arg);
 using LocalizeFn = void (*)(game::GameString* out, const char* key, const void* pairs, int count);
 using AppFn      = void* (*)();
@@ -33,15 +31,12 @@ using ConfirmFn  = void* (*)(const game::GameName& title,
 
 constexpr char kHowToUpdate[] = "https://github.com/Togtja/eu4_community_patch#install";
 
-IdleFn g_idle          = nullptr;
-LocalizeFn g_localize  = nullptr;
-ConfirmFn g_confirm    = nullptr;
-RestartFn g_restart    = nullptr;
-const bool* g_continue = nullptr; // the menu is about to continue a save
-bool g_done            = false;
-bool g_inMenu          = false;
-constinit Clock::time_point g_menuSince{};
-std::filesystem::path* g_dataDir = nullptr; // heap: no dynamic initialisers in this library
+IdleFn g_idle         = nullptr;
+LocalizeFn g_localize = nullptr;
+ConfirmFn g_confirm   = nullptr;
+RestartFn g_restart   = nullptr;
+bool g_ready          = false; // installed, so there is something to tell
+bool g_updated        = false; // the new version is in place and starts with the next start of the game
 #ifdef _WIN32
 void** g_appPointer = nullptr; // CApplication::AccessInstance is inlined there
 #else
@@ -49,8 +44,8 @@ AppFn g_app = nullptr;
 #endif
 
 // The next dialog. One is not opened from within another's button: that one is still closing.
-enum class Ask { Nothing, Update, Restart, Failed };
-Ask g_ask = Ask::Nothing;
+enum class Question { Nothing, Update, Restart, Failed };
+Question g_ask = Question::Nothing;
 
 // The text of a localisation key; `fallback` if the patch's texts are not loaded (settings_menu is off).
 std::string Text(const char* key, const char* fallback) {
@@ -79,11 +74,12 @@ void InstallUpdate() {
     const auto& package = update::Available();
     if (package && update::Install(*package, target, error)) {
         log::Info("update_notice: version {} installed in {}", companion::NewerVersion(), target.string());
-        g_ask = Ask::Restart;
+        g_updated = true;
+        g_ask     = Question::Restart;
     }
     else {
         log::Error("update_notice: the update was not installed: {}", error);
-        g_ask = Ask::Failed;
+        g_ask = Question::Failed;
     }
 }
 
@@ -110,11 +106,11 @@ void Show(const char* key, const char* fallback, void (*yesAction)()) {
     g_confirm(game::GameName(title), game::GameName(text), true, yes, no);
 }
 
-void OpenDialog(Ask ask) {
+void OpenDialog(Question ask) {
     const bool carried = update::Available().has_value();
     switch (ask) {
-        case Ask::Nothing: return;
-        case Ask::Update:
+        case Question::Nothing: return;
+        case Question::Update:
             if (carried)
                 Show(
                     "EU4CP_UPDATE_INSTALL_TEXT",
@@ -127,17 +123,13 @@ void OpenDialog(Ask ask) {
                     "Version {NEW} of the Community Patch is out. You have version {OLD}.\n\nTo update, run the installer again. "
                     "Open the page that shows how?",
                     &OpenPage);
-            companion::RememberTold(*g_dataDir, companion::NewerVersion());
-            log::Info("update_notice: told about version {}{}",
-                      companion::NewerVersion(),
-                      carried ? "; it can be installed" : "");
             return;
-        case Ask::Restart:
+        case Question::Restart:
             return Show("EU4CP_UPDATE_DONE_TEXT",
                         "Version {NEW} of the Community Patch is installed. It takes effect the next time the game starts.\n\n"
                         "Restart the game now?",
                         &RestartGame);
-        case Ask::Failed:
+        case Question::Failed:
             return Show("EU4CP_UPDATE_FAILED_TEXT",
                         "Version {NEW} could not be installed; you still have version {OLD}. The reason is in eu4cp.log.\n\nOpen "
                         "the page that shows how to install it yourself?",
@@ -147,43 +139,42 @@ void OpenDialog(Ask ask) {
 
 void IdleDetour(void* frontEnd, bool arg) {
     g_idle(frontEnd, arg);
-    OpenDialog(std::exchange(g_ask, Ask::Nothing));
-    if (g_done)
-        return;
-    if (*g_continue) {
-        g_inMenu = false;
-        return;
-    }
-    if (!g_inMenu) {
-        g_inMenu    = true;
-        g_menuSince = Clock::now();
-    }
-    if (Clock::now() - g_menuSince < std::chrono::seconds(2))
-        return;
-    g_done = true;
-    g_ask  = Ask::Update; // with the next frame
+    OpenDialog(std::exchange(g_ask, Question::Nothing));
 }
 
 } // namespace
 
+bool Pending() {
+    return g_ready;
+}
+
+std::string Tooltip() {
+    std::string text = g_updated ? Text("EU4CP_UPDATED_TIP", "Version {NEW} starts with the next start of the game.") :
+                                   Text("EU4CP_UPDATE_TIP", "Version {NEW} of the Community Patch is out; you have {OLD}.");
+    Replace(text, "{NEW}", companion::NewerVersion());
+    Replace(text, "{OLD}", EU4CP_VERSION);
+    return text;
+}
+
+void Ask() {
+    g_ask = g_updated ? Question::Restart : Question::Update;
+}
+
 bool Install(PatchContext& ctx) {
-    const std::string& version = companion::NewerVersion();
-    if (version.empty() || companion::ToldVersion(ctx.dataDir) == version)
+    if (companion::NewerVersion().empty())
         return true; // nothing to tell: the game stays untouched
     const GameBinding& g = ctx.game;
     if (!game::BindHeap(g))
         return false;
-    g_dataDir  = new std::filesystem::path(ctx.dataDir);
     g_localize = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
     g_confirm  = reinterpret_cast<ConfirmFn>(g.Get(GameFn::NDialog_ShowConfirm));
     g_restart  = reinterpret_cast<RestartFn>(g.Get(GameFn::CApplication_Restart));
-    g_continue = g.As<bool>(GameVar::g_bContinue);
 #ifdef _WIN32
     g_appPointer = g.As<void*>(GameVar::CApplication_pInstance);
 #else
     g_app = reinterpret_cast<AppFn>(g.Get(GameFn::CApplication_AccessInstance));
 #endif
-    ctx.hooks.Add(g.Get(GameFn::CFrontEnd_Idle), &IdleDetour, &g_idle, "CFrontEnd::Idle");
+    g_ready = ctx.hooks.Add(g.Get(GameFn::CFrontEnd_Idle), &IdleDetour, &g_idle, "CFrontEnd::Idle");
     return ctx.hooks.Ok();
 }
 
