@@ -1,0 +1,21 @@
+# Windows 11 (Enterprise trial) in VirtualBox, for what Wine cannot show: run.sh starts it and runs the installer's test.
+# EU4CP_VM_GUI=1 opens its window. User and password: vagrant. It gets no folder of this computer; run.sh copies in what
+# it needs and lends the GOG installer read-only. `vagrant destroy` in this folder deletes it.
+Vagrant.configure("2") do |config|
+  config.vm.box = "gusztavvargadr/windows-11"
+  config.vm.box_version = "2601.0.0" # the newest one Vagrant Cloud still stores itself
+  config.vm.box_check_update = false
+  config.vm.communicator = "winrm"
+  config.vm.boot_timeout = 900
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+  config.vm.provider "virtualbox" do |vb, override|
+    # The box opens Windows' remote desktop to the whole network, with a password everybody knows. Here, as the box does
+    # it in this block too, which comes after the rest.
+    override.vm.network "forwarded_port", guest: 3389, host: 53389, disabled: true
+    vb.name = "eu4cp-windows"
+    vb.gui = ENV["EU4CP_VM_GUI"] == "1"
+    vb.memory = 4096 # run.sh checks that this much and 2 GB more are free
+    vb.cpus = 4
+    vb.customize ["modifyvm", :id, "--vram", "256", "--accelerate-3d", "on", "--clipboard-mode", "disabled", "--audio-enabled", "off"]
+  end
+end

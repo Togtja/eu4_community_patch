@@ -16,6 +16,7 @@ top.
 | `update_test.sh` | The companion mod bringing an update: install it, restart into it, and when it must not be installed |
 | `update_win_test.sh` | The same in the Windows game, whose `version.dll` is in use while it is replaced |
 | `try_mod.sh` | To try the companion mod by hand, in a sandbox with a copy of the game: without the patch, and with an outdated one |
+| `windows-vm/run.sh` | `install.ps1` on real Windows, in a VirtualBox VM made with Vagrant |
 | `join_test.sh` | Joining a host with other multiplayer settings: told why, takes them over, joins again, gets in |
 | `live_test.sh` | Settings switched in a running game: they act, and the "same results" patches leave the game the same |
 | `mp_test.sh` | Two games in multiplayer (Linux or Windows on either side): do they stay in sync? |
