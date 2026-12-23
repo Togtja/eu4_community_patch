@@ -165,7 +165,7 @@ std::string Config::Render() const {
         bool first = true;
         for (const Declared* d : keys) {
             // A blank line before each top-level setting (a patch's switch); its options follow it directly.
-            if (!first && d->fileKey.find('.') == std::string::npos)
+            if (!first && !d->fileKey.contains('.'))
                 out << '\n';
             first = false;
             if (!d->comment.empty())

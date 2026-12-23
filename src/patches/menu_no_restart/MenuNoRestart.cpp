@@ -164,7 +164,7 @@ void OnConsoleCommand(void* result, const void* args) {
     if (words[0] == words[1] || !g_consoleBlockedBy.empty())
         return;
     const std::string reply = reinterpret_cast<const game::GameString*>(static_cast<char*>(result) + 8)->Text();
-    if (reply.find("only for developers") != std::string::npos || reply.starts_with("Command not found"))
+    if (reply.contains("only for developers") || reply.starts_with("Command not found"))
         return;
     std::string name = words[0]->Text();
     for (char& c : name)
@@ -223,9 +223,9 @@ void* LocalizeDetour(game::GameString* result, const char* key, const void* pair
     if (text == "EU4CP_MP_LOCKED_CONSOLE") // not loaded: keep the game's text
         return g_localize(result, key, pairs, count);
     const std::string_view why = Blocking(g_consoleCommand);
-    const char* whyKey         = why.starts_with("reloads")                     ? "EU4CP_MP_WHY_RELOAD" :
-                                 why.find("database") != std::string_view::npos ? "EU4CP_MP_WHY_DATABASE" :
-                                                                                  "EU4CP_MP_WHY_UNCHECKED";
+    const char* whyKey         = why.starts_with("reloads") ? "EU4CP_MP_WHY_RELOAD" :
+                                 why.contains("database")   ? "EU4CP_MP_WHY_DATABASE" :
+                                                              "EU4CP_MP_WHY_UNCHECKED";
     ReplaceAll(text, "{CMD}", g_consoleCommand);
     ReplaceAll(text, "{WHY}", Text(whyKey));
     std::memset(static_cast<void*>(result), 0, sizeof(game::GameString)); // the caller's raw space for the result

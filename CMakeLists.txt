@@ -6,8 +6,9 @@ project(eu4cp VERSION 0.1.0 LANGUAGES C CXX)
 #   Windows: version.dll next to eu4.exe (a proxy of System32\version.dll); cross-compiled with
 #            cmake/mingw-w64.cmake.
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF) # no modules here, and clang-tidy does not know the flags
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # for clang-tidy, Cppcheck and editors
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

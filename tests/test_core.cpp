@@ -95,10 +95,9 @@ static void TestConfig() {
         CHECK(c.LoadAndWrite(file));
         CHECK(c.GetBool("general", "enabled") && !c.GetBool("patches", "measure"));
         const std::string text = ReadText(file);
-        CHECK(text.find("[startup]\n; loading\n\n; music\nmusic_parallel = 1\n; check\nmusic_parallel.verify = 0\n") !=
-              std::string::npos);
+        CHECK(text.contains("[startup]\n; loading\n\n; music\nmusic_parallel = 1\n; check\nmusic_parallel.verify = 0\n"));
         CHECK(text.find("[startup]") < text.find("[diagnostics]"));
-        CHECK(text.find("[patches]") == std::string::npos && text.find("[measure]") == std::string::npos);
+        CHECK(!text.contains("[patches]") && !text.contains("[measure]"));
     }
     // A number that does not parse whole (a decimal comma) gives the default, not 0.
     {
@@ -122,8 +121,8 @@ static void TestConfig() {
         CHECK(c.GetDouble("measure", "pause_gap") == 2.5);
         CHECK(c.GetInt("music_parallel", "workers") == 4);
         const std::string after = ReadText(file);
-        CHECK(after.find("measure = yes\n") != std::string::npos);
-        CHECK(after.find("music_parallel.verify = 0\n; threads\nmusic_parallel.workers = 4\n") != std::string::npos);
+        CHECK(after.contains("measure = yes\n"));
+        CHECK(after.contains("music_parallel.verify = 0\n; threads\nmusic_parallel.workers = 4\n"));
         // Loading again writes nothing new: the layout is stable.
         Config again;
         DeclareTestSettings(again, true);
@@ -142,10 +141,9 @@ static void TestConfig() {
         CHECK(c.GetBool("patches", "measure") && c.GetDouble("measure", "pause_gap") == 3.0);
         CHECK(!c.GetBool("patches", "music_parallel") && c.GetBool("music_parallel", "verify"));
         const std::string text = ReadText(file);
-        CHECK(text.find("music_parallel = 0\n") != std::string::npos &&
-              text.find("measure.pause_gap = 3\n") != std::string::npos);
-        CHECK(text.find("; [patches] old_patch = 1\n") != std::string::npos);
-        CHECK(text.find("[patches]\n") == std::string::npos);
+        CHECK(text.contains("music_parallel = 0\n") && text.contains("measure.pause_gap = 3\n"));
+        CHECK(text.contains("; [patches] old_patch = 1\n"));
+        CHECK(!text.contains("[patches]\n"));
     }
     // A patch that moves to another topic keeps the user's value.
     {
@@ -154,7 +152,7 @@ static void TestConfig() {
         DeclareTestSettings(c, false);
         CHECK(c.LoadAndWrite(file));
         CHECK(!c.GetBool("patches", "music_parallel"));
-        CHECK(ReadText(file).find("[performance]") == std::string::npos);
+        CHECK(!ReadText(file).contains("[performance]"));
     }
     fs::remove(file);
 }

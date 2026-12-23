@@ -147,7 +147,7 @@ void Dump(const std::string& filter) {
     for (auto* const* p = begin; p < end; ++p) {
         const GameString* objectName = NameOf(*p);
         const std::string name       = objectName ? objectName->Text() : std::string();
-        if (objectName && (filter.empty() || name.find(filter) != std::string::npos)) {
+        if (objectName && (filter.empty() || name.contains(filter))) {
             char where[64];
             std::snprintf(where, sizeof where, "@%p vt %p", *p, *static_cast<void* const*>(*p));
             names += (names.empty() ? "" : ", ") + name + where;

@@ -526,7 +526,7 @@ bool RunSelfTest(const std::filesystem::path& gameDir) {
 
 bool SelfTestRequested() {
     const char* env = std::getenv("EU4CP_SELFTEST");
-    return env && std::string_view(env).find("save") != std::string_view::npos;
+    return env && std::string_view(env).contains("save");
 }
 
 } // namespace

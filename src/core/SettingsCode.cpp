@@ -125,7 +125,7 @@ std::optional<std::vector<SettingValue>> ParseEverything(std::string_view text) 
 }
 
 std::optional<std::vector<SettingValue>> ParseMultiplayer(std::string_view text) {
-    if (text.find('-') != std::string_view::npos) {
+    if (text.contains('-')) {
         auto values = ParseEverything(text);
         if (values)
             std::erase_if(*values, [](const SettingValue& v) { return v.section != "multiplayer"; });

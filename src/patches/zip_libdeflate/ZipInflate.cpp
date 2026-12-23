@@ -584,7 +584,7 @@ bool RunSelfTest(const GameBinding& g, const std::filesystem::path& gameDir) {
 
 bool SelfTestRequested() {
     const char* env = std::getenv("EU4CP_SELFTEST");
-    return env && std::string_view(env).find("zip") != std::string_view::npos;
+    return env && std::string_view(env).contains("zip");
 }
 
 } // namespace

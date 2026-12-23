@@ -1,5 +1,5 @@
 # What package_in_docker.sh builds the Linux package in: Ubuntu 20.04 (glibc 2.31), so the library runs on that and
-# anything newer, with a compiler that knows C++20.
+# anything newer, with a compiler that knows C++23.
 FROM ubuntu:20.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && \
