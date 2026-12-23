@@ -62,6 +62,9 @@ HOST_LOG="$GAME_USER/eu4cp/eu4cp.log"
 S=$(mktemp -d)
 HS="$S"; [ -z "$GAME_WINE" ] || HS="Z:$S"  # the folder as the host sees it (Wine: Z: is /)
 
+# The desktop holds back a window behind another one, and with vsync the game waits for it: a day took over a minute.
+export vblank_mode=0 __GL_SYNC_TO_VBLANK=0
+
 if pgrep -x eu4 >/dev/null; then echo "EU4 is already running" >&2; exit 2; fi
 
 LOBBY=country_selection_panel/lobby/right
