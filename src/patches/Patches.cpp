@@ -113,22 +113,7 @@ constexpr GameField kTriggerFields[] = {GameField::CTrigger_Children,
                                         GameField::TriggerProfileNode_Key,
                                         GameField::TriggerProfileNode_Rank};
 
-constexpr GameFn kUpdateNoticeNeeds[] = {
-    GameFn::CFrontEnd_Idle,
-    GameFn::NDialog_ShowConfirm,
-    GameFn::CApplication_Restart,
-#ifndef _WIN32
-    GameFn::CApplication_AccessInstance,
-#endif
-    GameFn::PdxLocalizeAndReplace,
-#ifdef _WIN32 // the game's strings are freed on the game's heap
-    GameFn::Game_OperatorNewArray,
-    GameFn::Game_OperatorDeleteSized,
-#endif
-};
-#ifdef _WIN32 // AccessInstance is inlined there
-constexpr GameVar kUpdateNoticeVars[] = {GameVar::CApplication_pInstance};
-#endif
+constexpr GameFn kMenuDialogNeeds[]   = {GameFn::CFrontEnd_Idle}; // and game::dialog::Needs(): Install checks
 constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::VFSInit,
     GameFn::PHYSFS_mount,
@@ -141,6 +126,13 @@ constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::CEU3Dialog_Ctor,
     GameFn::CEU3Idler_AddUpdateable,
     GameFn::CFrontEndState_Show,
+    GameFn::CFrontEnd_Idle,
+    GameFn::CInGameIdler_Idle,
+    GameFn::CFixedWindow_GetEditBox,
+    GameFn::CTextBuffer_SetString,
+    GameFn::CEditBox_UpdateEditSprite,
+    GameFn::CTextBuffer_MoveToHome,
+    GameFn::CTextBuffer_SelectToEnd,
 #ifdef _WIN32 // the dialog is made, and the game's strings freed, on the game's heap
     GameFn::Game_OperatorNewArray,
     GameFn::Game_OperatorDeleteSized,
@@ -163,6 +155,10 @@ constexpr GameField kSettingsMenuFields[] = {GameField::CSettingsScreen_Idler,
                                              GameField::CButtonStandard_Position,
                                              GameField::CButtonStandard_vMoveTo,
                                              GameField::CCheckBox_State,
+                                             GameField::CEditBox_TextBuffer,
+                                             GameField::CEditBox_HasFocus,
+                                             GameField::CTextBuffer_Text,
+                                             GameField::CTextBuffer_SelectionMode,
 #ifdef _WIN32
                                              GameField::CGuiObject_vIsWindow,
                                              GameField::TWindow_GuiObject,
@@ -753,11 +749,19 @@ const PatchDef kPatches[] = {
             "online",
         .cls       = PatchClass::Local,
         .defaultOn = true,
-        .needs     = kUpdateNoticeNeeds,
-#ifdef _WIN32
-        .needsVars = kUpdateNoticeVars,
-#endif
-        .install = update_notice::Install,
+        .needs     = kMenuDialogNeeds,
+        .install   = update_notice::Install,
+    },
+    {
+        .key   = "join_settings",
+        .topic = "interface",
+        .description =
+            "When you cannot join a multiplayer game because the host has other multiplayer.* settings of this patch, shows "
+            "the host's settings code and offers to take the settings over",
+        .cls       = PatchClass::Local,
+        .defaultOn = true,
+        .needs     = kMenuDialogNeeds,
+        .install   = join_settings::Install,
     },
     {
         .key         = "settings_menu",

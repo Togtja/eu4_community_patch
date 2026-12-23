@@ -10,6 +10,7 @@
 // The session is set when the game builds its in-game idler (once per game started, single or multiplayer).
 
 #include <atomic>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,11 +41,25 @@ Kind Current();
 // multiplayer = 0, then get the game's own version-mismatch refusal, so every multiplayer game that starts has
 // matching settings. HandshakeOk() is true once the session's version carries the fingerprint.
 //
-// The fingerprint covers the patch version and the multiplayer.* switches as installed (a switch whose patch did
-// not install counts as off). Text form for tests: FingerprintText(); short form appended: Fingerprint().
-std::string FingerprintText(const std::string& version, const std::vector<std::string>& multiKeysOn);
-std::string Fingerprint(); // "+eu4cp-<12 hex>" from the current gates and EU4CP_VERSION
+// The fingerprint is "+eu4cp-<patch version>-<multiplayer code>" (core/SettingsCode.h), of the multiplayer.* switches as
+// installed (a switch whose patch did not install counts as off). It is readable, so a refused player's patch can say
+// what the host has.
+std::string Fingerprint();
 void SessionVersionStamped();
 bool HandshakeOk();
+
+// The strings CVersion::operator== compares.
+struct GameVersion {
+    std::string name, dataChecksum, exeChecksum;
+};
+// Why this player could not join, if it is about the patch; the game itself only knows "another version".
+struct Refusal {
+    std::string hostVersion, hostCode; // of the patch; empty: the host plays without the multiplayer switches
+    std::string ownVersion, ownCode;   // the same for this player
+};
+// None if the game itself differs too (its version, its files): then the game's own message is the right one.
+std::optional<Refusal> CompareVersions(const GameVersion& host, const GameVersion& own);
+void SetRefusal(Refusal refusal);
+std::optional<Refusal> TakeRefusal(); // the last one, once
 
 } // namespace eu4cp::session

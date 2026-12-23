@@ -86,3 +86,16 @@
  EU4CP_UPDATE_INSTALL_TEXT:0 "Version §Y{NEW}§! of the Community Patch is out. You have version §Y{OLD}§!.\n\nThe Community Patch mod has brought it along. Install it now?"
  EU4CP_UPDATE_DONE_TEXT:0 "Version §Y{NEW}§! of the Community Patch is installed. It takes effect the next time the game starts.\n\nRestart the game now?"
  EU4CP_UPDATE_FAILED_TEXT:0 "Version §Y{NEW}§! could not be installed; you still have version §Y{OLD}§!. The reason is in eu4cp.log.\n\nOpen the page that shows how to install it yourself?"
+
+ # Sharing settings as a code (settings window), and the message when a multiplayer game cannot be joined
+ EU4CP_CODE_MULTI:0 "Multiplayer code"
+ EU4CP_CODE_MULTI_TIP:0 "The multiplayer switches as a code: the §YMulti§! column and whether it is used. Players with the same code (and the same version of the patch) can play together.\nCopy it with §YCtrl+C§!, or enter another player's code here: the ticks above follow it. §YSave§! keeps them."
+ EU4CP_CODE_SETTINGS:0 "Settings code"
+ EU4CP_CODE_SETTINGS_TIP:0 "Every tick in this window as a code; the part after the - is the multiplayer code.\nCopy it with §YCtrl+C§!, or enter another one here: the ticks above follow it. §YSave§! keeps them."
+ EU4CP_NAME_join_settings:0 "Explain a refused join"
+ EU4CP_TIP_join_settings:0 "If you cannot join a multiplayer game because the host has other multiplayer switches of this patch, shows the host's code and offers to use the same settings."
+ EU4CP_JOIN_TITLE:0 "Not the same settings"
+ EU4CP_JOIN_SETTINGS_TEXT:0 "The host plays with other multiplayer settings of the Community Patch.\n\nHost: §Y{HOST}§!    You: §Y{OWN}§!\n\nUse the host's settings and restart the game now?"
+ EU4CP_JOIN_OFF:0 "off"
+ EU4CP_JOIN_WITHOUT_TEXT:0 "The host plays without the Community Patch's multiplayer switches; you have them on (§Y{OWN}§!).\n\nTurn them off and restart the game now?"
+ EU4CP_JOIN_VERSION_TEXT:0 "The host has version §Y{HOST}§! of the Community Patch, you have §Y{OWN}§!. Both need the same one.\n\nOpen the page that shows how to install it?"

@@ -1,11 +1,16 @@
 // Offline tests: no game process needed. Tests that read the game executable run when EU4CP_GAME_DIR is set
 // at configure time (-DEU4CP_GAME_DIR=...), and are skipped otherwise.
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
+#include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -15,6 +20,7 @@
 #include "core/Config.h"
 #include "core/Hook.h"
 #include "core/Session.h"
+#include "core/SettingsCode.h"
 #include "core/Sha256.h"
 #include "core/Svg.h"
 #include "core/Update.h"
@@ -166,11 +172,32 @@ static void TestSessionGates() {
                     CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
                     CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
                 }
-    using session::FingerprintText;
-    CHECK(FingerprintText("0.1.0", {"b", "a"}) == FingerprintText("0.1.0", {"a", "b"})); // order does not matter
-    CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.0", {"a", "b"}));
-    CHECK(FingerprintText("0.1.0", {"a"}) != FingerprintText("0.1.1", {"a"}));
-    CHECK(FingerprintText("0.1.0", {}) != FingerprintText("0.1.0", {""}));
+    // The fingerprint names the version and the switches of the gates.
+    const std::string none = session::Fingerprint();
+    CHECK(none == "+eu4cp-" EU4CP_VERSION "-0");
+    session::AddGate("tradition_refresh", true, false);
+    CHECK(session::Fingerprint() == none); // on in single player only
+    session::AddGate("monthly_skip_dead_tags", false, true);
+    CHECK(session::Fingerprint() != none);
+
+    // A refused join: about the patch only if the game itself is the same.
+    using session::CompareVersions;
+    const session::GameVersion plain{"EU4 v1.37.5", "491d", "abc"}, a{"EU4 v1.37.5", "491d", "abc+eu4cp-0.1.0-02df"},
+        b{"EU4 v1.37.5", "491d", "abc+eu4cp-0.1.0-0013"}, newer{"EU4 v1.37.5", "491d", "abc+eu4cp-0.2.0-beta-02df"},
+        modded{"EU4 v1.37.5", "0000", "abc+eu4cp-0.1.0-02df"}, otherExe{"EU4 v1.37.5", "491d", "abd+eu4cp-0.1.0-02df"};
+    const auto settings = CompareVersions(a, b);
+    CHECK(settings && settings->hostCode == "02df" && settings->ownCode == "0013" && settings->hostVersion == "0.1.0");
+    const auto withoutHost = CompareVersions(plain, a), withoutUs = CompareVersions(a, plain);
+    CHECK(withoutHost && withoutHost->hostCode.empty() && withoutHost->ownCode == "02df");
+    CHECK(withoutUs && withoutUs->ownCode.empty() && withoutUs->hostCode == "02df");
+    const auto version = CompareVersions(newer, a);
+    CHECK(version && version->hostVersion == "0.2.0-beta" && version->hostCode == "02df");
+    CHECK(!CompareVersions(a, a) && !CompareVersions(plain, plain));
+    CHECK(!CompareVersions(modded, b) && !CompareVersions(otherExe, b));
+    CHECK(!session::TakeRefusal());
+    if (settings)
+        session::SetRefusal(*settings);
+    CHECK(session::TakeRefusal() && !session::TakeRefusal());
 
     // A multiplayer game started with multiplayer = 1 and the handshake done opens the multiplayer gates (and logs the
     // fingerprint: this used to take the session lock twice and hang).
@@ -478,9 +505,82 @@ static void TestNeededPatches() {
     }
 }
 
+static void TestSettingsCode() {
+    using Switches  = std::set<std::string>; // "section.key" of what is on
+    const auto isOn = [](const Switches& on) {
+        return [&on](const std::string& section, const std::string& key) {
+            return on.contains(section + "." + key);
+        };
+    };
+    using Parser    = std::optional<std::vector<SettingValue>> (*)(std::string_view);
+    const auto read = [](Parser parse, const std::string& text) -> std::optional<Switches> {
+        const auto values = parse(text);
+        if (!values)
+            return std::nullopt;
+        Switches on;
+        for (const SettingValue& v : *values)
+            if (v.value == "1")
+                on.insert(v.section + "." + v.key);
+        return on;
+    };
+    const Switches nothing;
+    const auto everything = [](const std::string&, const std::string&) {
+        return true;
+    };
+    CHECK(code::Everything(isOn(nothing)) == "0-0" && code::Multiplayer(isOn(nothing)) == "0");
+    CHECK(read(&code::ParseEverything, "0-0") == nothing && read(&code::ParseMultiplayer, "0") == nothing);
+
+    // These stay as they are for good: players have written them down.
+    CHECK(code::Everything(isOn({"patches.speed5_frame_interval"})) == "10-0");
+    CHECK(code::Everything(isOn({"patches.borderless_fullscreen", "multiplayer.enabled"})) == "1-1");
+    CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
+    CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
+    CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
+    CHECK(code::Everything(everything) == "fzzz1-1z");
+    const auto byDefault = [](const std::string& section, const std::string& key) {
+        return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
+            return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
+        });
+    };
+    CHECK(code::Everything(
+              [&](const std::string& s, const std::string& k) { return code::OnlyElsewhere(k) || byDefault(s, k); }) == "7zz1-2");
+
+    // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        const auto pick = [bits](const std::string& section, const std::string& key) {
+            const size_t h = std::hash<std::string>{}(section + key);
+            return (h >> (bits % 32) & 1) != 0 && code::Has(section, key);
+        };
+        const std::string text = code::Everything(pick), multi = code::Multiplayer(pick);
+        const auto on = read(&code::ParseEverything, text), multiOn = read(&code::ParseMultiplayer, multi);
+        CHECK(on && code::Everything(isOn(*on)) == text && multiOn && code::Multiplayer(isOn(*multiOn)) == multi);
+        CHECK(text.ends_with("-" + multi) && read(&code::ParseMultiplayer, text) == multiOn);
+        std::string shouted = "00";
+        for (const char c : text)
+            shouted += std::string(" ") + char(std::toupper(c));
+        CHECK(read(&code::ParseEverything, shouted) == on && read(&code::ParseMultiplayer, "00" + multi) == multiOn);
+    }
+    CHECK(read(&code::ParseEverything, "7zzl-O") == read(&code::ParseEverything, "7zz1-0"));
+    CHECK(read(&code::ParseMultiplayer, "Iz") == read(&code::ParseMultiplayer, "1z"));
+    for (const char* wrong : {"", "-", "1-", "-1", "u", "1-u", "1-1-1", "zzz", "zzzzz1-0", "2-0", "zzzzzzzzzzzzzzzzzzzz"})
+        CHECK(!code::ParseEverything(wrong) && !code::ParseMultiplayer(wrong));
+    CHECK(!code::ParseEverything("7zz1") && !code::ParseEverything("2")); // the start of one, or the other code
+
+    // No patch is forgotten, except the one that shows the code.
+    for (const PatchDef& p : AllPatches()) {
+        const bool known = code::Has("patches", p.key) == (std::string_view(p.key) != "settings_menu") &&
+                           code::Has("multiplayer", p.key) == (p.cls == PatchClass::Simulation);
+        if (!known) {
+            std::printf("FAIL: %s has no bit in SettingsCode.cpp\n", p.key);
+            ++g_failures;
+        }
+    }
+}
+
 int main() {
     TestNeededPatches();
     TestIcons();
+    TestSettingsCode();
     TestCompanionMod();
     TestUpdate();
     TestSha256();

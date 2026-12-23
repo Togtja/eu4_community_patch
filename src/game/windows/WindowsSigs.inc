@@ -202,6 +202,11 @@ EU4CP_WINDOWS_FN(CButton_PressDown, "40 57 48 83 EC 20 48 8B 01 48 8B F9 FF 90 5
 EU4CP_WINDOWS_FN(CButton_Release, "48 89 5C 24 20 56 57 41 57 48 83 EC 40")
 EU4CP_WINDOWS_FN(CButton_IsDisabled, "48 83 EC 28 48 8B 01 FF 90 58 02 00 00")
 EU4CP_WINDOWS_FN(CTextBuffer_SetString, "48 89 5C 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 83 C1 30")
+EU4CP_WINDOWS_FN(CEditBox_UpdateEditSprite, "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC B0 00 00 00")
+EU4CP_WINDOWS_FN(CTextBuffer_MoveToHome, "40 53 48 83 EC 20 48 8B 01 48 8B D9 FF 90 08 01 00 00")
+EU4CP_WINDOWS_FN(CTextBuffer_SelectToEnd,
+                 "40 53 48 83 EC 20 48 8B 01 48 8B D9 FF 90 68 01 00 00 84 C0 75 ?? 8B 43 54 89 83 92 00 00 00 48 8B 03 48 8B CB FF 90 F0 01 "
+                 "00 00")
 // --- autotest multiplayer runs (role = host or guest; names from eu4.pdb). Not here: DoJoinDirect(address, password),
 // whose log reads a Linux offset. CSession::Connect is 19 bytes (the session's server, then a jump through its vtable):
 // funchook moves its first two instructions only.

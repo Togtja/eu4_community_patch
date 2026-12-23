@@ -72,11 +72,13 @@ set(EU4CP_SHARED_SOURCES
   src/core/Log.cpp
   src/core/Runtime.cpp
   src/core/Session.cpp
+  src/core/SettingsCode.cpp
   src/core/Sha256.cpp
   src/core/Svg.cpp
   src/core/Update.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp
+  src/game/Dialog.cpp
   src/game/GameTypes.cpp
   src/game/Gui.cpp
   src/patches/Patches.cpp
@@ -93,6 +95,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/fix_subject_modifier_leak/FixSubjectModifierLeak.cpp
   src/patches/settings_menu/MenuEntries.cpp
   src/patches/settings_menu/SettingsMenu.cpp
+  src/patches/join_settings/JoinSettings.cpp
   src/patches/update_notice/UpdateNotice.cpp
   src/patches/save_compress/SaveCompress.cpp
   src/patches/save_numbers/SaveNumbers.cpp

@@ -157,6 +157,9 @@ EU4CP_WINDOWS_FIELD(TWindow_GuiObject, 0x30)
 // GetGuiObject (a CGuiObject virtual) takes the window's CGuiObject part as this: its +0x768 is the window's +0x798.
 EU4CP_WINDOWS_FIELD(CFixedWindow_AttachedObjects, 0x768)
 EU4CP_WINDOWS_FIELD(CEditBox_TextBuffer, 0xc8)
+EU4CP_WINDOWS_FIELD(CEditBox_HasFocus, 0x260)
+EU4CP_WINDOWS_FIELD(CTextBuffer_Text, 0x30)
+EU4CP_WINDOWS_FIELD(CTextBuffer_SelectionMode, 0x90)
 
 // --- autotest desync: CCountry::_vPrestige (eu4.pdb).
 EU4CP_WINDOWS_FIELD(CCountry_Prestige, 0xcf8)
@@ -275,4 +278,7 @@ EU4CP_WINDOWS_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, 0x2d1a)
 EU4CP_WINDOWS_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, 0x2dc5)
 // The multiplayer handshake (eu4.pdb): CSession::_Version; CVersion::_HexExeDigest, which CVersion::operator== compares
 EU4CP_WINDOWS_FIELD(CSession_Version, 0x488)
+EU4CP_WINDOWS_FIELD(CSession_BadVersion, 0x620)
+EU4CP_WINDOWS_FIELD(CVersion_Name, 0xf0)
+EU4CP_WINDOWS_FIELD(CVersion_DataChecksum, 0x118)
 EU4CP_WINDOWS_FIELD(CVersion_ExeChecksum, 0x138)

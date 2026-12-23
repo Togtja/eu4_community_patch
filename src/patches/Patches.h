@@ -125,6 +125,9 @@ namespace tradition_refresh {
 bool Install(PatchContext& ctx);
 void Report();
 } // namespace tradition_refresh
+namespace join_settings {
+bool Install(PatchContext& ctx);
+} // namespace join_settings
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice

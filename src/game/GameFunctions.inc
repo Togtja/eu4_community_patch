@@ -106,6 +106,7 @@ EU4CP_GAME_FN(CWriter_WriteEndList, "void CWriter::WriteEndList()")
 
 // Session tracking (core).
 EU4CP_GAME_FN(CSession_SetVersion, "void CSession::SetVersion(const CVersion&) - the version exchanged when a player joins")
+EU4CP_GAME_FN(CSession_SetBadVersion, "void CSession::SetBadVersion(const CVersion&) - joining: the host has this other version")
 EU4CP_GAME_FN(CString_AppendCStr, "CString& CString::operator+=(const char*)")
 EU4CP_GAME_FN(CVersion_Assign,
               "CVersion& CVersion::operator=(const CVersion&) (Windows: what the inlined CSession::SetVersion calls)")
@@ -251,6 +252,10 @@ EU4CP_GAME_FN(CButton_PressDown, "void CButton::PressDown() - the button pressed
 EU4CP_GAME_FN(CButton_Release, "void CButton::Release(bool click, const CPoint<int>&) - released: notifies the click")
 EU4CP_GAME_FN(CButton_IsDisabled, "bool CButton::IsDisabled() const")
 EU4CP_GAME_FN(CTextBuffer_SetString, "void CTextBuffer::SetString(const CString&) - an edit box's text")
+EU4CP_GAME_FN(CEditBox_UpdateEditSprite,
+              "void CEditBox::UpdateEditSprite() - draws the edit box's text; the game calls it after every SetString")
+EU4CP_GAME_FN(CTextBuffer_MoveToHome, "void CTextBuffer::MoveToHome() - the Home key")
+EU4CP_GAME_FN(CTextBuffer_SelectToEnd, "void CTextBuffer::MoveToEnd(bool) - Shift+End: selects from the cursor to the end")
 EU4CP_GAME_FN(CClientWentOOSCommand_Execute, "void CClientWentOOSCommand::Execute() const - a player went out of sync")
 EU4CP_GAME_FN(CCheckSyncResponseCommand_Execute, "void CCheckSyncResponseCommand::Execute() const - a sync check answered")
 EU4CP_GAME_FN(CFrontendMultiplayerView_OnSessionChange,

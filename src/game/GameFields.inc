@@ -84,6 +84,9 @@ EU4CP_GAME_FIELD(CFile_Type, "EFileType CFile::type (0 = binary) (self-test)")
 
 // Session tracking (core).
 EU4CP_GAME_FIELD(CSession_Version, "CVersion CSession: the version compared when a player joins (CSession::GetVersion)")
+EU4CP_GAME_FIELD(CSession_BadVersion, "CVersion CSession: the host's version when it is another one (CSession::SetBadVersion)")
+EU4CP_GAME_FIELD(CVersion_Name, "CString CVersion: the game's name and version, compared too")
+EU4CP_GAME_FIELD(CVersion_DataChecksum, "CString CVersion: the game files' checksum, compared too")
 EU4CP_GAME_FIELD(CVersion_ExeChecksum, "CString CVersion: exe checksum, one of the three strings CVersion::operator== compares")
 EU4CP_GAME_FIELD(CInGameIdler_Multiplayer, "bool CInGameIdler: a multiplayer game (CInGameIdler::IsMultiplayer)")
 
@@ -226,6 +229,9 @@ EU4CP_GAME_FIELD(CGuiObject_vIsWindow, "CGuiObject vtable offset: bool IsWindow(
 EU4CP_GAME_FIELD(CFixedWindow_AttachedObjects, "CArray<CGuiObject*> CFixedWindow: what AttachObject added")
 EU4CP_GAME_FIELD(TWindow_GuiObject, "TWindow: its CGuiObject base (Windows; Linux finds it by the offset to the top)")
 EU4CP_GAME_FIELD(CEditBox_TextBuffer, "CTextBuffer inside a CEditBox (CFrontendMultiplayerView::Host reads its text)")
+EU4CP_GAME_FIELD(CEditBox_HasFocus, "bool of a CEditBox: the keyboard goes to it (CEditBox::GiveFocus sets it)")
+EU4CP_GAME_FIELD(CTextBuffer_Text, "CString CTextBuffer: its text (CTextBuffer::SetString clears it first)")
+EU4CP_GAME_FIELD(CTextBuffer_SelectionMode, "bool of a CTextBuffer: text is selected; typing and pasting end it")
 EU4CP_GAME_FIELD(CAchievementsManager_Completed, "std::vector<short> of the achievements this campaign unlocked")
 EU4CP_GAME_FIELD(CAchievementsManager_LastLoaded, "std::vector<short> of the achievements the last loaded save carried")
 EU4CP_GAME_FIELD(CCurrentGameState_CloudSave, "bool: the session saves to the cloud (an ironman start or a cloud load sets it)")

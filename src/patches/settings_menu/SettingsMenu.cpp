@@ -14,6 +14,10 @@
 // is taken from the settings screen each of them sets up at its start (CSettingsScreen::SetupGamePane). Its checkboxes
 // are set from eu4cp.ini, and its Save button writes them back (SaveSettings). The patches read their switches at
 // start-up, so changes apply the next time the game starts; the window says so.
+//
+// Under the switches are two text fields with the settings as codes to share (core/SettingsCode.h). While the window is
+// open every frame compares them with the checkboxes (SyncCodes): a click changes the codes, and a whole code entered
+// or pasted into a field changes the checkboxes.
 
 #include <algorithm>
 #include <cstring>
@@ -21,12 +25,15 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "core/CompanionMod.h"
 #include "core/Config.h"
 #include "core/Log.h"
 #include "core/Runtime.h"
+#include "core/SettingsCode.h"
 #include "game/GameTypes.h"
 #include "game/Gui.h"
 #include "patches/Patches.h"
@@ -58,8 +65,15 @@ using ActivateFn    = void (*)(void* checkbox, void* mouse);
 using DialogCtorFn =
     void (*)(void* dialog, void* idler, const GameName& name, const GameCallback& accept, const GameCallback& decline);
 using AddUpdateableFn = void (*)(void* idler, void* updateable);
+using GetEditBoxFn    = void* (*)(void* window, const char* name);
+using SetStringFn     = void (*)(void* textBuffer, const GameName& text);
+using RedrawFn        = void (*)(void* editBox);
+using MoveToHomeFn    = void (*)(void* textBuffer);
+using SelectToEndFn   = void (*)(void* textBuffer, bool);
+using IdleFn          = void (*)(void* idler, bool arg);
 struct Fields {
-    int32_t screenIdler, dialogWindow, dialogSize, vGetName, vTryGetTextBox, tooltipHandler, checkboxState;
+    int32_t screenIdler, dialogWindow, dialogSize, vGetName, vTryGetTextBox, tooltipHandler, checkboxState, editBuffer,
+        bufferText, editFocus, selecting;
 } f;
 
 VFSInitFn g_vfsInit             = nullptr;
@@ -71,6 +85,12 @@ GetCheckboxFn g_getCheckbox     = nullptr;
 ActivateFn g_activate           = nullptr;
 DialogCtorFn g_dialogCtor       = nullptr;
 AddUpdateableFn g_addUpdateable = nullptr;
+GetEditBoxFn g_getEditBox       = nullptr;
+SetStringFn g_setString         = nullptr;
+RedrawFn g_redrawEditBox        = nullptr;
+MoveToHomeFn g_moveToHome       = nullptr;
+SelectToEndFn g_selectToEnd     = nullptr;
+IdleFn g_frontIdle = nullptr, g_gameIdle = nullptr;
 
 // CCheckBox::SetCheckedWithoutNotify and IsDown, as the game has them (inlined on Windows): the state, then the
 // sprite for it.
@@ -135,8 +155,12 @@ void BuildRows() {
     }
 }
 
+// The checkbox of a setting: section "patches", or "multiplayer" for its switch there.
+std::string CheckboxName(const std::string& section, const std::string& key) {
+    return "eu4cp_" + section + "_" + key;
+}
 std::string CheckboxName(const Row& row, bool multi) {
-    return std::string(multi ? "eu4cp_mp_" : "eu4cp_") + row.section + "_" + row.key;
+    return CheckboxName(multi ? "multiplayer" : row.section, row.key);
 }
 
 // Element name -> tooltip key (see SetTooltipHandlers). Made on first use: Install runs
@@ -171,9 +195,33 @@ void Checkbox(std::string& out, const std::string& name, int x, int y) {
            " y = " + std::to_string(y) + " }\n\t\t\tquadTextureSprite = \"GFX_checkbox_gold_24\"\n\t\t}\n";
 }
 
+const char* const kDialog            = "eu4cp_settings_dialog"; // also in MakeGui
+constexpr const char* kMultiField    = "eu4cp_code_multi";
+constexpr const char* kSettingsField = "eu4cp_code_settings";
+
+// The frame picture is 317 x 33.
+constexpr int kCodeStep = 38, kCodeX = 330, kCodeWidth = 300;
+
+void CodeField(std::string& out, const char* name, const std::string& key, int y) {
+    const std::string label = std::string("eu4cp_row_") + name;
+    Text(out, label, kLeftLabel, y + 8, kCodeX - kLeftLabel - 10, key);
+    Tips()[label] = key + "_TIP";
+    // As in the game's own dialogs: the frame is a picture of its own, and the field inside it has no border (with one,
+    // the line of text does not fit and nothing is drawn).
+    const auto at = [](int px, int py) {
+        return "position = { x = " + std::to_string(px) + " y = " + std::to_string(py) + " }";
+    };
+    out += std::string("\t\ticonType = {\n\t\t\tname = \"") + name +
+           "_bg\"\n\t\t\tspriteType = \"GFX_popup_edittextbox_bg\"\n\t\t\t" + at(kCodeX, y) + "\n\t\t}\n";
+    out += std::string("\t\teditBoxType = {\n\t\t\tname = \"") + name + "\"\n\t\t\t" + at(kCodeX + 8, y + 9) +
+           "\n\t\t\tfont = \"vic_18\"\n\t\t\tborderSize = { x = 0 y = 0 }\n\t\t\tsize = { x = " + std::to_string(kCodeWidth) +
+           " y = 20 }\n\t\t\ttext = \"\"\n\t\t}\n";
+}
+
 std::string MakeGui() {
     const size_t rows = std::max(g_left.size(), g_right.size());
-    const int height  = kTop + int(rows) * kRowStep + 110;
+    const int codesY  = kTop + int(rows) * kRowStep + 12;
+    const int height  = codesY + 2 * kCodeStep + 110;
     std::string g = "# Written by the EU4 Community Patch at start-up (settings_menu); changes here are overwritten.\n"
                     "guiTypes = {\n" +
                     entries::GuiTypes() +
@@ -223,6 +271,8 @@ std::string MakeGui() {
                 Checkbox(g, CheckboxName(r, true), kRightMultiBox, y);
         }
     }
+    CodeField(g, kSettingsField, "EU4CP_CODE_SETTINGS", codesY);
+    CodeField(g, kMultiField, "EU4CP_CODE_MULTI", codesY + kCodeStep);
     Text(g,
          "eu4cp_note",
          60,
@@ -313,6 +363,103 @@ void* DialogWindow() {
     return g_dialog ? *reinterpret_cast<void**>(At(g_dialog, f.dialogWindow)) : nullptr;
 }
 
+// ---- the codes ---------------------------------------------------------------------------------------------------
+
+struct CodeText {
+    const char* name                                                         = nullptr;
+    std::string (*make)(const code::IsOn& on)                                = nullptr;
+    std::optional<std::vector<SettingValue>> (*parse)(std::string_view text) = nullptr;
+    std::string code; // of the checkboxes, as last written into the field or entered there
+    std::string text; // in the field
+    bool focus    = false;
+    bool selected = false; // the text, in the last frame
+};
+CodeText g_codes[] = {{kSettingsField, &code::Everything, &code::ParseEverything, {}, {}},
+                      {kMultiField, &code::Multiplayer, &code::ParseMultiplayer, {}, {}}};
+
+void SetText(CodeText& c, void* box, const std::string& text) {
+    g_setString(At(box, f.editBuffer), GameName(text));
+    g_redrawEditBox(box);
+    c.text = text;
+}
+
+// A player's code sets the checkboxes.
+void TakeCode(CodeText& c, void* window, void* box) {
+    char* buffer      = static_cast<char*>(At(box, f.editBuffer));
+    std::string typed = reinterpret_cast<const GameString*>(buffer + f.bufferText)->Text();
+    if (typed == c.text)
+        return;
+    // The game adds pasted text to the selected one instead of replacing it, as typing does.
+    if (c.selected && typed.starts_with(c.text))
+        SetText(c, box, typed = typed.substr(c.text.size()));
+    c.text              = typed;
+    const auto settings = c.parse(typed);
+    if (!settings)
+        return; // not a whole code yet
+    for (const SettingValue& v : *settings)
+        if (void* checkbox = GetCheckbox(window, CheckboxName(v.section, v.key)))
+            SetChecked(checkbox, v.value == "1");
+    log::Info("settings_menu: code {} entered", typed);
+    c.code = typed; // written again if the patch writes it in another way
+}
+
+// Clicking a field selects the whole code, as a browser's address bar does: Ctrl+C copies it, and typing or pasting
+// replaces it. The game's fields select only with Shift and the arrow keys. Leaving it with something that is not a
+// code puts the current one back.
+void FollowFocus(CodeText& c, void* box) {
+    const bool focus = *reinterpret_cast<bool*>(At(box, f.editFocus));
+    if (focus && !c.focus) {
+        g_moveToHome(At(box, f.editBuffer));
+        g_selectToEnd(At(box, f.editBuffer), true);
+        g_redrawEditBox(box);
+    }
+    if (!focus && c.focus && c.text != c.code)
+        SetText(c, box, c.code);
+    c.focus    = focus;
+    c.selected = focus && *reinterpret_cast<const bool*>(static_cast<char*>(At(box, f.editBuffer)) + f.selecting);
+}
+
+void SyncCodes(bool first) {
+    void* window = DialogWindow();
+    if (!window)
+        return;
+    const auto on = [window](const std::string& section, const std::string& key) {
+        void* box = GetCheckbox(window, CheckboxName(section, key));
+        return box ? IsDown(box) : code::OnlyElsewhere(key);
+    };
+    if (!first)
+        for (CodeText& c : g_codes)
+            if (void* box = g_getEditBox(window, c.name))
+                TakeCode(c, window, box);
+    for (CodeText& c : g_codes) {
+        void* box = g_getEditBox(window, c.name);
+        if (!box)
+            continue;
+        if (const std::string now = c.make(on); first || now != c.code) {
+            c.code = now;
+            SetText(c, box, now);
+        }
+        FollowFocus(c, box);
+    }
+}
+
+void EveryFrame() {
+    if (!g_dialog)
+        return;
+    if (game::gui::Find(kDialog))
+        SyncCodes(false);
+    else
+        g_dialog = nullptr; // the game removed it with everything else (a game was started or left)
+}
+void FrontIdleDetour(void* idler, bool arg) {
+    g_frontIdle(idler, arg);
+    EveryFrame();
+}
+void GameIdleDetour(void* idler, bool arg) {
+    g_gameIdle(idler, arg);
+    EveryFrame();
+}
+
 void OnSave() {
     void* window = DialogWindow();
     std::vector<SettingValue> values;
@@ -394,7 +541,7 @@ void OpenDialog() {
     void* dialog = game::Allocate(size_t(f.dialogSize)); // deleted by the game: made on its heap
     if (!dialog)
         return;
-    const std::string name = "eu4cp_settings_dialog";
+    const std::string name = kDialog;
     const GameCallback accept(&OnSave), decline(&OnCancel);
     g_dialogCtor(dialog, g_idler, GameName(name), accept, decline);
     g_dialog     = dialog;
@@ -413,12 +560,14 @@ void OpenDialog() {
             ++found;
             SetChecked(box, ValueOf(section, key) == "1");
         });
+        SyncCodes(true);
         const int tips = SetTooltipHandlers(window);
         log::Info("settings_menu: settings window opened ({} switches{}, {} of {} tooltips)",
                   found,
                   missing ? ", " + std::to_string(missing) + " missing" : std::string(),
                   tips,
                   Tips().size());
+        log::Info("settings_menu: codes: all {}, multiplayer {}", g_codes[0].code, g_codes[1].code);
     }
     g_addUpdateable(g_idler, dialog);
 }
@@ -463,7 +612,11 @@ bool Install(PatchContext& ctx) {
                      g.Offset(GameField::CGuiObject_vGetName),
                      g.Offset(GameField::TWindow_vTryGetInstantTextBox),
                      g.Offset(GameField::CGuiObject_TooltipHandler),
-                     g.Offset(GameField::CCheckBox_State)};
+                     g.Offset(GameField::CCheckBox_State),
+                     g.Offset(GameField::CEditBox_TextBuffer),
+                     g.Offset(GameField::CTextBuffer_Text),
+                     g.Offset(GameField::CEditBox_HasFocus),
+                     g.Offset(GameField::CTextBuffer_SelectionMode)};
     BuildRows();
     ForEachCheckbox([&](const std::string&, const std::string& section, const std::string& key) {
         g_values.push_back({section, key, ctx.config.GetString(section, key)});
@@ -484,6 +637,13 @@ bool Install(PatchContext& ctx) {
         return false;
     g_dialogCtor    = reinterpret_cast<DialogCtorFn>(g.Get(GameFn::CEU3Dialog_Ctor));
     g_addUpdateable = reinterpret_cast<AddUpdateableFn>(g.Get(GameFn::CEU3Idler_AddUpdateable));
+    g_getEditBox    = reinterpret_cast<GetEditBoxFn>(g.Get(GameFn::CFixedWindow_GetEditBox));
+    g_setString     = reinterpret_cast<SetStringFn>(g.Get(GameFn::CTextBuffer_SetString));
+    g_redrawEditBox = reinterpret_cast<RedrawFn>(g.Get(GameFn::CEditBox_UpdateEditSprite));
+    g_moveToHome    = reinterpret_cast<MoveToHomeFn>(g.Get(GameFn::CTextBuffer_MoveToHome));
+    g_selectToEnd   = reinterpret_cast<SelectToEndFn>(g.Get(GameFn::CTextBuffer_SelectToEnd));
+    ctx.hooks.Add(g.Get(GameFn::CFrontEnd_Idle), &FrontIdleDetour, &g_frontIdle, "CFrontEnd::Idle");
+    ctx.hooks.Add(g.Get(GameFn::CInGameIdler_Idle), &GameIdleDetour, &g_gameIdle, "CInGameIdler::Idle");
     ctx.hooks.Add(g.Get(GameFn::VFSInit), &VFSInitDetour, &g_vfsInit, "VFSInit");
     ctx.hooks.Add(g.Get(GameFn::CAchievementsManager_SetValidated),
                   &ValidatedDetour,

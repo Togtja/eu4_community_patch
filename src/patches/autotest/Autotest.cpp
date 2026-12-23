@@ -878,6 +878,13 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
                        &OnConnectDetour,
                        &g_onConnect,
                        "CNakamaClientListener::onConnect");
+        if (g.Has(GameFn::CMatchmakingGuiServerItem_SetServer) && g.Has(GameFn::CMatchmakingGuiServerItem_Select)) {
+            g_selectItem = reinterpret_cast<ItemFn>(g.Get(GameFn::CMatchmakingGuiServerItem_Select));
+            hooks->Add(g.Get(GameFn::CMatchmakingGuiServerItem_SetServer),
+                       &SetServerDetour,
+                       &g_setServer,
+                       "CMatchmakingGuiServerItem::SetServer");
+        }
     }
     if (g_role) {
         if (*g_role != "host" && *g_role != "guest")
@@ -894,13 +901,6 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
                        &JoinToDetour,
                        &g_joinTo,
                        "CFrontendMultiplayerView::DoJoinDirect(address, password)");
-        if (g.Has(GameFn::CMatchmakingGuiServerItem_SetServer) && g.Has(GameFn::CMatchmakingGuiServerItem_Select)) {
-            g_selectItem = reinterpret_cast<ItemFn>(g.Get(GameFn::CMatchmakingGuiServerItem_Select));
-            hooks->Add(g.Get(GameFn::CMatchmakingGuiServerItem_SetServer),
-                       &SetServerDetour,
-                       &g_setServer,
-                       "CMatchmakingGuiServerItem::SetServer");
-        }
         if (g.Has(GameFn::CFrontendMultiplayerView_OnSessionChange) && g.Has(GameFn::CSession_Connect)) {
             hooks->Add(g.Get(GameFn::CFrontendMultiplayerView_OnSessionChange),
                        &SessionChangeDetour,

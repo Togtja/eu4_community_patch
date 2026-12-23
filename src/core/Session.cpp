@@ -1,11 +1,13 @@
 #include "core/Session.h"
 
 #include <algorithm>
+#include <cstring>
 #include <deque>
 #include <mutex>
+#include <utility>
 
 #include "core/Log.h"
-#include "core/Sha256.h"
+#include "core/SettingsCode.h"
 
 namespace eu4cp::session {
 namespace {
@@ -15,6 +17,9 @@ std::deque<Gate>* g_gates = nullptr; // deque: gate addresses stay valid; alloca
 bool g_multiplayerMode    = false;
 std::atomic<Kind> g_kind{Kind::None};
 std::atomic<bool> g_stamped{false};
+std::optional<Refusal>* g_refusal = nullptr; // allocated once, never freed
+
+constexpr char kTag[] = "+eu4cp-";
 
 } // namespace
 
@@ -43,28 +48,47 @@ Gate* AddGate(const std::string& key, bool single, bool multi) {
     return &g;
 }
 
-std::string FingerprintText(const std::string& version, const std::vector<std::string>& multiKeysOn) {
-    std::vector<std::string> keys = multiKeysOn;
-    std::ranges::sort(keys);
-    std::string text = "eu4cp " + version + ";";
-    for (const std::string& k : keys)
-        text += k + ";";
-    return text;
+std::string Fingerprint() {
+    std::scoped_lock lock(g_lock);
+    return kTag + std::string(EU4CP_VERSION) + "-" + code::Multiplayer([](const std::string&, const std::string& key) {
+               if (key == "enabled")
+                   return g_multiplayerMode;
+               return g_gates && std::ranges::any_of(*g_gates, [&](const Gate& g) { return g.multi && g.key == key; });
+           });
 }
 
-std::string Fingerprint() {
-    std::vector<std::string> on;
-    {
-        std::scoped_lock lock(g_lock);
-        if (g_gates)
-            for (const Gate& g : *g_gates)
-                if (g.multi)
-                    on.push_back(g.key);
-    }
-    const std::string text = FingerprintText(EU4CP_VERSION, on);
-    Sha256 sha;
-    sha.Update(text.data(), text.size());
-    return "+eu4cp-" + Sha256::Hex(sha.Final()).substr(0, 12);
+std::optional<Refusal> CompareVersions(const GameVersion& host, const GameVersion& own) {
+    // Splits "<exe checksum>+eu4cp-<version>-<code>".
+    const auto split = [](const std::string& text, std::string& version, std::string& code) {
+        const auto tag = text.find(kTag);
+        if (tag == std::string::npos)
+            return text;
+        const std::string rest = text.substr(tag + std::strlen(kTag));
+        const auto dash        = rest.rfind('-');
+        version                = rest.substr(0, dash);
+        code                   = dash == std::string::npos ? "" : rest.substr(dash + 1);
+        return text.substr(0, tag);
+    };
+    Refusal r;
+    const std::string hostExe = split(host.exeChecksum, r.hostVersion, r.hostCode);
+    const std::string ownExe  = split(own.exeChecksum, r.ownVersion, r.ownCode);
+    if (host.name != own.name || host.dataChecksum != own.dataChecksum || hostExe != ownExe)
+        return std::nullopt;
+    if (r.hostVersion == r.ownVersion && r.hostCode == r.ownCode)
+        return std::nullopt;
+    return r;
+}
+
+void SetRefusal(Refusal refusal) {
+    std::scoped_lock lock(g_lock);
+    if (!g_refusal)
+        g_refusal = new std::optional<Refusal>();
+    *g_refusal = std::move(refusal);
+}
+
+std::optional<Refusal> TakeRefusal() {
+    std::scoped_lock lock(g_lock);
+    return g_refusal ? std::exchange(*g_refusal, std::nullopt) : std::nullopt;
 }
 
 void SessionVersionStamped() {
