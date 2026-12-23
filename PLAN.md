@@ -124,11 +124,11 @@ rely on Phase 1 startup gains.
 
 **4 — Easy installation (Linux and Windows):** a player should not have to edit launch options by hand.
 - Done (2026-12-22): one command in a terminal ([install.sh](install.sh), [install.ps1](install.ps1)) that installs,
-  updates and uninstalls, for Steam, GOG and Proton, and changes no game file; releases built by a workflow. Not yet:
-  a first release, a run on a real Windows computer.
+  updates and uninstalls, for Steam, GOG and Proton, and changes no game file; releases built by a workflow. 0.1.0 is out (2026-12-23).
+  Not yet: the game itself on a real Windows computer.
 - Done (2026-12-22): the companion mod ([mod/](mod/README.md)). It keeps the checksum; once it has been enabled,
-  disabling it switches the whole patch off; it names the newest version, so the patch can say it is outdated. Not yet:
-  uploading it to the Workshop.
+  disabling it switches the whole patch off; it names the newest version, so the patch can say it is outdated. On the
+  Workshop (2026-12-23), private for now.
 - Done (2026-12-23): the mod carries the patch itself (`src/core/Update.h`), installed after the player clicks the update
   icon in the main menu and says yes, and only with the author's Ed25519 signature. Tested on Linux and Windows (GOG):
   `tools/test/update_test.sh`, `update_win_test.sh`.
