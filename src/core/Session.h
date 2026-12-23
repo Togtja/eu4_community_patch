@@ -23,29 +23,38 @@ struct Gate {
     std::string key;
     bool single = false; // its single-player switch
     bool multi  = false; // its multiplayer switch
+    bool agreed = false; // that switch as in the fingerprint of the current multiplayer session
     std::atomic<bool> active{false};
 };
 
 // The pure rule (tested offline).
-bool GateOpen(Kind kind, bool single, bool multi, bool multiplayerMode, bool handshakeOk);
+bool GateOpen(Kind kind, bool single, bool agreed, bool handshakeOk);
 
 // Runtime side.
 void SetMultiplayerMode(bool on); // [multiplayer] multiplayer
 Gate* AddGate(const std::string& key, bool single, bool multi);
+// Changed settings, main thread. The single-player switch acts at once in a running single-player game; the multiplayer
+// ones from the next session on (see AgreeOnSwitches).
+void SetGate(Gate* gate, bool single, bool multi);
 void StartGame(bool multiplayer); // recomputes every gate and logs them
+void EndGame();                   // back in the main menu in the same process: every gate closed
 Kind Current();
 
 // The multiplayer handshake. With [multiplayer] multiplayer = 1 the patch appends a fingerprint to the version the
 // game exchanges when a player joins (the session's own copy of CVersion, compared with CVersion::operator== by
 // both sides). Players whose patch version or multiplayer.* settings differ, or who have no patch or
 // multiplayer = 0, then get the game's own version-mismatch refusal, so every multiplayer game that starts has
-// matching settings. HandshakeOk() is true once the session's version carries the fingerprint.
+// matching settings.
+//
+// The switches can change while the game runs, so a session keeps those it was made with: AgreeOnSwitches() is called
+// whenever a session takes its version, notes the multiplayer switches and returns the fingerprint for it (empty with
+// multiplayer = 0). During a multiplayer game it keeps what that game runs with. HandshakeOk(): the session has one.
 //
 // The fingerprint is "+eu4cp-<patch version>-<multiplayer code>" (core/SettingsCode.h), of the multiplayer.* switches as
 // installed (a switch whose patch did not install counts as off). It is readable, so a refused player's patch can say
 // what the host has.
-std::string Fingerprint();
-void SessionVersionStamped();
+std::string Fingerprint(); // of the switches as they are now
+std::string AgreeOnSwitches();
 bool HandshakeOk();
 
 // The strings CVersion::operator== compares.

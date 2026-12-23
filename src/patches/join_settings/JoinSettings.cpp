@@ -5,6 +5,7 @@
 // readable (session::Fingerprint), so the runtime compares the two there (Runtime.cpp, session::CompareVersions) and this
 // patch asks the player, with the next frame of the menu, whether to take over the host's multiplayer settings.
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <vector>
@@ -20,17 +21,23 @@
 namespace eu4cp::join_settings {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 using IdleFn                      = void (*)(void* frontEnd, bool arg);
 IdleFn g_idle                     = nullptr;
 std::vector<SettingValue>* g_take = nullptr; // what Yes saves; heap: no dynamic initialisers in this library
 
 constexpr char kHowToInstall[] = "https://github.com/Togtja/eu4_community_patch#install";
 
+// They count from the next session on, so the player only has to join again.
 void TakeOver() {
     if (SaveSettings(*g_take))
-        game::dialog::RestartGame();
+        log::Info("join_settings: the host's settings are taken over; the player can join again");
     else
-        log::Error("join_settings: the settings were not saved; the game is not restarted");
+        log::Error("join_settings: the settings were not saved; nothing is changed");
 }
 void OpenPage() {
     if (!platform::OpenWebPage(kHowToInstall))
@@ -57,7 +64,7 @@ void Explain(const session::Refusal& r) {
         return game::dialog::Ask(title,
                                  Text("EU4CP_JOIN_WITHOUT_TEXT",
                                       "The host plays without the Community Patch's multiplayer switches, and you have them on "
-                                      "({OWN}).\n\nTurn them off and restart the game now?",
+                                      "({OWN}).\n\nTurn them off? You can then join again.",
                                       {{"{OWN}", r.ownCode}}),
                                  &TakeOver);
     }
@@ -69,20 +76,21 @@ void Explain(const session::Refusal& r) {
         title,
         Text("EU4CP_JOIN_SETTINGS_TEXT",
              "The host plays with other multiplayer settings of the Community Patch.\n\nHost: {HOST}\nYou: {OWN}\n\n"
-             "Use the host's settings and restart the game now?",
+             "Use the host's settings? You can then join again.",
              {{"{HOST}", r.hostCode}, {"{OWN}", r.ownCode.empty() ? Text("EU4CP_JOIN_OFF", "off") : r.ownCode}}),
         &TakeOver);
 }
 
 void IdleDetour(void* frontEnd, bool arg) {
     g_idle(frontEnd, arg);
-    if (const auto refusal = session::TakeRefusal())
+    if (const auto refusal = session::TakeRefusal(); refusal && On()) // taken in any case: an old one must not wait
         Explain(*refusal);
 }
 
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    g_on = ctx.on;
     if (!game::dialog::Bind(ctx.game))
         return false;
     g_take = new std::vector<SettingValue>();

@@ -17,6 +17,7 @@
 // draws the frame, which handles the input. At most one such frame every 10 ms. Main thread only (the thread that
 // loaded the patch, the one that owns the window).
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -28,6 +29,11 @@
 
 namespace eu4cp::frame_interval {
 namespace {
+
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
 
 constexpr int kSpeed5          = 4;
 constexpr float kVanillaSpeed5 = 0.05f;
@@ -49,6 +55,7 @@ float* g_table        = nullptr;
 int32_t g_speedOffset = 0;
 pthread_t g_mainThread{};
 constinit std::chrono::steady_clock::time_point g_lastProbe{}, g_lastForced{};
+float g_seconds         = kVanillaSpeed5; // the table's value while the patch is on
 bool g_inputWaits       = false;
 uint64_t g_forcedFrames = 0;
 
@@ -64,7 +71,7 @@ bool InputWaits() {
 }
 
 void RenderDetour(void* gameState, bool force, const char* where, int line) {
-    if (!pthread_equal(pthread_self(), g_mainThread) ||
+    if (!On() || !pthread_equal(pthread_self(), g_mainThread) ||
         *reinterpret_cast<const int32_t*>(static_cast<const char*>(gameState) + g_speedOffset) != kSpeed5 || !InputWaits()) {
         g_render(gameState, force, where, line);
         return;
@@ -77,10 +84,9 @@ void RenderDetour(void* gameState, bool force, const char* where, int line) {
     g_lastForced = now;
     g_inputWaits = false; // the frame takes the input; probe again next time
     ++g_forcedFrames;
-    const float interval = g_table[kSpeed5];
-    g_table[kSpeed5]     = 0.0f;
+    g_table[kSpeed5] = 0.0f;
     g_render(gameState, force, where, line);
-    g_table[kSpeed5] = interval;
+    g_table[kSpeed5] = On() ? g_seconds : kVanillaSpeed5; // that frame's click may have switched the patch
 }
 
 } // namespace
@@ -94,6 +100,7 @@ void DeclareOptions(Config& config) {
 }
 
 bool Install(PatchContext& ctx) {
+    g_on         = ctx.on;
     float* table = ctx.game.As<float>(GameVar::gGameSpeedRenderInterval);
     // The vanilla value proves the address is the table we expect.
     if (table[kSpeed5] != kVanillaSpeed5) {
@@ -109,11 +116,10 @@ bool Install(PatchContext& ctx) {
     // In .rdata on Windows; RenderDetour writes to it too, so it has to stay writable.
     if (!platform::MakeWritable(&table[kSpeed5], sizeof value))
         return log::Error("speed5_frame_interval: the table could not be written"), false;
-    table[kSpeed5] = value;
-    log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, table[kSpeed5]);
+    g_table   = table;
+    g_seconds = value;
     if (ctx.config.GetBool("speed5_frame_interval", "input_draw")) {
         const auto& g = ctx.game;
-        g_table       = table;
         g_speedOffset = g.Offset(GameField::CGameState_GameSpeed);
         g_pump        = reinterpret_cast<PumpFn>(g.Get(GameFn::SDL_PumpEvents));
         g_peep        = reinterpret_cast<PeepFn>(g.Get(GameFn::SDL_PeepEvents));
@@ -122,6 +128,12 @@ bool Install(PatchContext& ctx) {
         log::Info("speed5_frame_interval: a waiting key press or click gets a frame at once");
     }
     return ctx.hooks.Ok();
+}
+
+void Switched(bool on) {
+    g_table[kSpeed5] = on ? g_seconds : kVanillaSpeed5;
+    if (on)
+        log::Info("speed5_frame_interval: speed 5 frame interval {} s -> {} s", kVanillaSpeed5, g_seconds);
 }
 
 void Report() {

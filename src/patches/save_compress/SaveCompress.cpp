@@ -64,6 +64,11 @@
 namespace eu4cp::save_compress {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 using Clock = std::chrono::steady_clock;
 double Ms(Clock::duration d) {
     return std::chrono::duration<double, std::milli>(d).count();
@@ -279,7 +284,7 @@ bool DirectSaveCall(const void* ret) {
 }
 
 unsigned WriteDetour(void* self, void* src, uint8_t* scratch, uint64_t scratchSize, uint32_t* crc, int level) {
-    if ((t_inSave == 0 && !DirectSaveCall(EU4CP_RETURN_ADDRESS())) || !src || !crc)
+    if ((t_inSave == 0 && !DirectSaveCall(EU4CP_RETURN_ADDRESS())) || !On() || !src || !crc)
         return g_write(self, src, scratch, scratchSize, crc, level);
     static std::vector<uint8_t> input, stream; // reused: an autosave every few seconds at speed 5
     static std::mutex busy;
@@ -560,6 +565,7 @@ void ReportLocked() {
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    g_on                   = ctx.on;
     const auto& g          = ctx.game;
     z.version              = reinterpret_cast<const char* (*)()>(g.Get(GameFn::zlib_zlibVersion));
     z.deflateInit2_        = reinterpret_cast<decltype(z.deflateInit2_)>(g.Get(GameFn::zlib_deflateInit2_));

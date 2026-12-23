@@ -165,13 +165,12 @@ static void TestSessionGates() {
     using session::GateOpen;
     using K = session::Kind;
     for (bool single : {false, true})
-        for (bool multi : {false, true})
-            for (bool mode : {false, true})
-                for (bool hs : {false, true}) {
-                    CHECK(GateOpen(K::None, single, multi, mode, hs) == false);
-                    CHECK(GateOpen(K::Single, single, multi, mode, hs) == single);
-                    CHECK(GateOpen(K::Multi, single, multi, mode, hs) == (multi && mode && hs));
-                }
+        for (bool agreed : {false, true})
+            for (bool hs : {false, true}) {
+                CHECK(GateOpen(K::None, single, agreed, hs) == false);
+                CHECK(GateOpen(K::Single, single, agreed, hs) == single);
+                CHECK(GateOpen(K::Multi, single, agreed, hs) == (agreed && hs));
+            }
     // The fingerprint names the version and the switches of the gates.
     const std::string none = session::Fingerprint();
     CHECK(none == "+eu4cp-" EU4CP_VERSION "-0");
@@ -201,13 +200,34 @@ static void TestSessionGates() {
 
     // A multiplayer game started with multiplayer = 1 and the handshake done opens the multiplayer gates (and logs the
     // fingerprint: this used to take the session lock twice and hang).
-    session::SetMultiplayerMode(true);
     session::Gate* gate = session::AddGate("test_gate", false, true);
-    session::SessionVersionStamped();
+    CHECK(session::AgreeOnSwitches().empty() && !session::HandshakeOk()); // multiplayer = 0
+    session::SetMultiplayerMode(true);
+    session::StartGame(true);
+    CHECK(!gate->active.load()); // the session was made before the switch
+    session::EndGame();
+    CHECK(session::Current() == K::None && !gate->active.load());
+    CHECK(session::AgreeOnSwitches() == session::Fingerprint() && session::HandshakeOk());
     session::StartGame(true);
     CHECK(gate->active.load() && session::Current() == K::Multi);
+
+    // Changed during a multiplayer game: that game, and whoever joins it later, keeps what it was made with.
+    const std::string before = session::AgreeOnSwitches();
+    session::SetGate(gate, true, false);
+    session::SetMultiplayerMode(false);
+    CHECK(gate->active.load() && session::AgreeOnSwitches() == before && session::HandshakeOk());
+    session::EndGame();
+    CHECK(session::AgreeOnSwitches().empty() && !session::HandshakeOk());
+    session::StartGame(true);
+    CHECK(!gate->active.load());
+
+    // In single player a change acts at once.
     session::StartGame(false);
-    CHECK(!gate->active.load() && session::Current() == K::Single);
+    CHECK(gate->active.load() && session::Current() == K::Single);
+    session::SetGate(gate, false, false);
+    CHECK(!gate->active.load());
+    session::SetGate(gate, true, true);
+    CHECK(gate->active.load());
 }
 
 // A function the hook test detours. noinline + an observable side effect so the call is not folded away.

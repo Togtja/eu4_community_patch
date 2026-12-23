@@ -10,7 +10,8 @@ namespace eu4cp {
 void Start();
 
 // Changes settings in eu4cp.ini (read again from the file first, so nothing else in it changes). Used by the in-game
-// settings window; the values apply at the next start. Returns false if the file cannot be written.
+// settings window, on the main thread. What can change while the game runs changes at once (PatchDef::live), the rest at
+// the next start. Returns false, and changes nothing, if the file cannot be written.
 struct SettingValue {
     std::string section, key, value;
 };

@@ -2,6 +2,7 @@
 // Patch registry. Every patch is one PatchDef in Patches.cpp; its code lives in its own folder, src/patches/<key>/
 // with a short README.md, and only uses core/ and game/ (never platform/<os>/).
 
+#include <atomic>
 #include <filesystem>
 #include <span>
 
@@ -30,6 +31,9 @@ struct PatchContext {
     // Simulation patches: their detours must act only while gate->active (see core/Session.h); null for the other
     // classes.
     const session::Gate* gate = nullptr;
+    // Patches with `live`: their detours must do what the game does while this is false (see On()); never null. True
+    // during install(); the setting's value follows before the hooks go in.
+    const std::atomic<bool>* on = nullptr;
 };
 
 struct PatchDef {
@@ -41,6 +45,10 @@ struct PatchDef {
     // A bug fix (Simulation class): written under [fixes]; defaultOn applies to its single-player switch and to its
     // multiplayer.<patch> switch (which acts only with multiplayer = 1, where every player has the same settings).
     bool bugFix = false;
+    // Can be switched while the game runs (PatchContext::on): installed at every start, on or off. Simulation patches
+    // always can (their gate). The others work only while the game starts, or change something once: they are installed
+    // if they are on at the start, and a change waits for the next one.
+    bool live = false;
     std::span<const GameFn> needs;          // game functions that must resolve, else the patch stays off
     std::span<const GameVar> needsVars;     // game variables that must resolve, else the patch stays off
     std::span<const GameField> needsFields; // field offsets that must be known, else the patch stays off
@@ -49,10 +57,14 @@ struct PatchDef {
     const char* needsPatch          = nullptr;
     void (*declareOptions)(Config&) = nullptr; // optional: options declared in section `key`, written as key.option
     bool (*install)(PatchContext&)  = nullptr;
+    void (*switched)(bool on)       = nullptr; // optional, live patches: called with every value of `on`, main thread
     void (*report)()                = nullptr; // optional: log a summary (called at the main menu, see ReportInstalledPatches)
 };
 
-// Logs the summary of every installed patch that has one. Called by measure when the main menu is first shown.
+// Whether a changed setting acts at once (a multiplayer.* switch: from the next multiplayer game).
+bool ActsAtOnce(const PatchDef& p);
+
+// Logs the summary of every installed patch that is on and has one. Called by measure when the main menu is first shown.
 void ReportInstalledPatches();
 
 namespace autotest {
@@ -76,6 +88,7 @@ void Report();
 namespace measure {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
+void Switched(bool on);
 } // namespace measure
 namespace modifiers_fast {
 void DeclareOptions(Config& config);
@@ -85,6 +98,7 @@ void Report();
 namespace frame_interval {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);
+void Switched(bool on);
 void Report();
 } // namespace frame_interval
 namespace music_parallel {
@@ -138,6 +152,7 @@ void Report();
 
 namespace menu_no_restart {
 bool Install(PatchContext& ctx);
+void Switched(bool on);
 } // namespace menu_no_restart
 namespace borderless_fullscreen {
 bool Install(PatchContext& ctx);

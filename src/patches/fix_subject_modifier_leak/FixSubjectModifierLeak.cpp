@@ -32,6 +32,11 @@
 namespace eu4cp::fix_subject_modifier_leak {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 using DestructorFn                 = void (*)(void* modifiers);
 DestructorFn g_destructor          = nullptr;
 int32_t g_vectorOffset             = 0;
@@ -58,6 +63,8 @@ void DeleteModifier(void* modifier) {
 }
 
 void DestructorDetour(void* modifiers) {
+    if (!On())
+        return g_destructor(modifiers);
     auto* base     = static_cast<char*>(modifiers);
     void** begin   = *reinterpret_cast<void***>(base + g_vectorOffset);
     void** end     = *reinterpret_cast<void***>(base + g_vectorOffset + 8);
@@ -84,6 +91,7 @@ void DestructorDetour(void* modifiers) {
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    g_on                   = ctx.on;
     const auto& g          = ctx.game;
     g_vectorOffset         = g.Offset(GameField::CCountryModifiers_SubjectModifiers);
     g_staticModifierVtable = static_cast<const char*>(g.Get(GameVar::CStaticModifier_vtable)) + kVtablePoint;

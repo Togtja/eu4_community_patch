@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests the join_settings patch: the GOG copy hosts a multiplayer game with other multiplayer.* switches than a second
-# copy that joins. The second one must be told, take over the host's switches on Yes, restart and then get in.
+# copy that joins. The second one must be told, take over the host's switches on Ok and then get in, without a restart.
 # Needs what mp_test.sh needs: a Paradox login in each copy. About two minutes.
 #
 #   tools/test/headless.sh tools/test/join_test.sh [steam|win|steamwin] [host settings] [guest settings]
@@ -33,27 +33,23 @@ touch "$T/hosting"
 HOST_CODE=$(host_log | grep -oE "settings code [0-9a-z]+-[0-9a-z]+" | tail -1 | sed 's/.*-//')
 
 stop_guest() { if [ -n "$GAME_WINE" ]; then wine_kill; else pkill -x -f -- ".*eu4 .*-userdir=$U.*"; fi; sleep 2; }
-play() { # ui steps after the join, more options for autotest.sh
-  ALLOW_RUNNING=1 tools/test/autotest.sh "${USERDIR[@]}" "${@:2}" --copy "$GUEST" --menu --args "-nakamamp" --ui "online; click multi_player_button; \
-wait 3; click refresh_internet; select $NAME; wait 1; click join; wait 3; type connect_window/password eu4cp; click connect_window/ok_join_button; $1" 220 >> "$T/guest.out" 2>&1
-}
+JOIN="click join; wait 3; type connect_window/password eu4cp; click connect_window/ok_join_button; "
 INI="$U/eu4cp/eu4cp.ini"; [ ! -f "$INI" ] || cp "$INI" "$T/before.ini"
-play "wait 4; click DefaultConfirm/AgreeButton" "${GSETS[@]}" &
+ALLOW_RUNNING=1 tools/test/autotest.sh "${USERDIR[@]}" "${GSETS[@]}" --copy "$GUEST" --menu --args "-nakamamp" --ui "online; click multi_player_button; \
+wait 3; click refresh_internet; select $NAME; wait 1; ${JOIN}wait 4; click DefaultConfirm/AgreeButton; wait 2; ${JOIN}wait 5; \
+click country_selection_panel/lobby/right/random_country_button" 260 > "$T/guest.out" 2>&1 & # that button is there once it is in the host's lobby
 G=$!
 until_log 320 "join_settings: refused|autotest: (error|timeout)"; ok "the player is told why" 1 "$(since | grep -c 'join_settings: refused')"
 if [ $FAILED = 0 ]; then
   sleep 1.5; [ -z "${SHOT:-}" ] || $SHOT
-  until_log 60 "restarting the game"; ok "Yes restarts the game" 1 "$(since | grep -c 'restarting the game')"
-  FROM=$((FROM + $(since | sed '/restarting the game/q' | wc -l)))
-  until_log 120 "settings code"
-  ok "with the host's switches" "$HOST_CODE" "$(since | grep -oE 'settings code [0-9a-z]+-[0-9a-z]+' | sed 's/.*-//')"
-  cp "$INI" "$T/after.ini"; stop_guest; wait $G # the run's end puts the old eu4cp.ini back
-  cp "$T/after.ini" "$INI"; FROM=$( (wc -l < "$L") 2> /dev/null || echo 0)
-  play "wait 5; click country_selection_panel/lobby/right/random_country_button" # there once it is in the host's lobby
-  ok "and then it gets in" 1 "$(since | grep -c 'done: click country_selection_panel/lobby/right/random_country_button')"
-  ok "without another word" 0 "$(since | grep -c 'join_settings: refused')"
+  until_log 180 "autotest: (ok|error|timeout)"
+  ok "Ok takes over the host's settings" 1 "$(since | grep -c "the host's settings are taken over")"
+  ok "the game joins with the host's switches" "$HOST_CODE" "$(since | grep -oE 'fingerprint \+eu4cp-[^ ]+' | tail -1 | sed 's/.*-//')"
+  ok "and gets in" 1 "$(since | grep -c 'done: click country_selection_panel/lobby/right/random_country_button')"
+  ok "without another word" 1 "$(since | grep -c 'join_settings: refused')"
+  ok "or a restart" 1 "$(since | grep -c 'starting, pid')"
 fi
-stop_guest; touch "$T/done"; wait
+stop_guest; touch "$T/done"; wait $G; wait
 [ -z "${KEEP:-}" ] || cp "$L" "$KEEP"
 if [ -f "$T/before.ini" ]; then cp "$T/before.ini" "$INI"; fi
 [ $FAILED = 0 ] || { tail -n 4 "$T/host.out" "$T/guest.out"; since | grep -E "join_settings|settings code|session|ERROR|WARN|autotest" | tail -25 | cut -c1-200; }

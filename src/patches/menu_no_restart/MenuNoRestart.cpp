@@ -49,6 +49,7 @@
 // (it is, apart from the save's id and campaign_length, the real time played). Six exits in one process add about
 // 9 MB of memory each.
 
+#include <atomic>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -68,6 +69,11 @@
 
 namespace eu4cp::menu_no_restart {
 namespace {
+
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
 
 using UpdateTIFn        = void (*)(void* idler);
 UpdateTIFn g_updateTI   = nullptr;
@@ -168,7 +174,8 @@ void OnConsoleCommand(void* result, const void* args) {
         return;
     g_consoleBlockedBy = name + ": " + std::string(why);
     g_consoleCommand   = name;
-    log::Info("menu_no_restart: console command {}; multiplayer will need a restart", g_consoleBlockedBy);
+    if (On()) // noted in any case: the patch may be switched on later
+        log::Info("menu_no_restart: console command {}; multiplayer will need a restart", g_consoleBlockedBy);
 }
 
 #ifdef _WIN32
@@ -210,7 +217,7 @@ std::string Text(const char* key) {
 }
 
 void* LocalizeDetour(game::GameString* result, const char* key, const void* pairs, int count) {
-    if (g_consoleBlockedBy.empty() || !key || key[0] != 'M' || std::strcmp(key, "MUST_RESTART_TO_PLAY_MP") != 0)
+    if (g_consoleBlockedBy.empty() || !On() || !key || key[0] != 'M' || std::strcmp(key, "MUST_RESTART_TO_PLAY_MP") != 0)
         return g_localize(result, key, pairs, count);
     std::string text = Text("EU4CP_MP_LOCKED_CONSOLE");
     if (text == "EU4CP_MP_LOCKED_CONSOLE") // not loaded: keep the game's text
@@ -270,7 +277,7 @@ void RestartForMultiplayer() {
 void Nothing() {}
 
 bool OnlyConsoleLocks() {
-    if (g_consoleBlockedBy.empty() || *g_blockMultiplayer)
+    if (!On() || g_consoleBlockedBy.empty() || *g_blockMultiplayer)
         return false;
     auto* gs = static_cast<char*>(*g_gameState);
     return gs && *reinterpret_cast<int32_t*>(gs + g_lockOffset) == 1;
@@ -313,7 +320,8 @@ void KeepNullCharacters() {
         c.religion = Pointer(o, g_character.religion);
         c.culture  = Pointer(o, g_character.culture);
         c.dynasty  = Pointer(o, g_character.dynasty);
-        log::Info("menu_no_restart: null {} kept", c.name);
+        if (On())
+            log::Info("menu_no_restart: null {} kept", c.name);
     }
 }
 
@@ -446,6 +454,11 @@ void ClearStrengthCaches() {
 }
 
 void ResetGameDetour(void* app, bool arg) {
+    if (!On()) {
+        g_resetGame(app, arg);
+        g_resetSeen = true;
+        return;
+    }
     ResetSwitches();
     RestoreDebugSwitches();
     auto* before               = static_cast<char*>(*g_gameState);
@@ -480,6 +493,9 @@ void ResetGameDetour(void* app, bool arg) {
 
 using AppFn = void* (*)();
 AppFn g_app = nullptr;
+#ifndef _WIN32
+unsigned char* g_canRestart = nullptr; // the value CApplication::CanRestart returns, in its code
+#endif
 struct Offsets {
     int32_t session, server, pending, vUpdate, vCollect, vAsync;
 } o{};
@@ -613,6 +629,7 @@ std::string FindContinueSaveAgain(char* manager) {
 }
 
 void ForgetCampaignState() {
+    session::EndGame();
     auto* manager = static_cast<char*>(g_achievements());
     auto clear    = [manager](int32_t offset) {
         auto* v      = reinterpret_cast<short**>(manager + offset); // std::vector<short>: begin, end, capacity
@@ -792,7 +809,7 @@ void RestoreRandomNewWorld(void* gameState) {
 void BackDetour(void* setup) {
     f.back(setup);
     void* app = App();
-    if (!app)
+    if (!app || !On())
         return;
     auto& flags = Field<uint16_t>(app, o.quitFlags);
     if (flags != 0x0101)
@@ -812,7 +829,7 @@ void BackDetour(void* setup) {
 }
 
 void RestartDetour(void* app, const void* args) {
-    if (__builtin_return_address(0) != g_exitSite || session::Current() == session::Kind::Multi)
+    if (!On() || __builtin_return_address(0) != g_exitSite || session::Current() == session::Kind::Multi)
         return f.restart(app, args);
     void* idler = Field<void*>(app, o.appIdler);
     if (!idler)
@@ -907,6 +924,7 @@ bool Install(PatchContext& ctx) {
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    g_on          = ctx.on;
     const auto& g = ctx.game;
 #ifdef _WIN32
     if (!win::Install(ctx))
@@ -918,6 +936,7 @@ bool Install(PatchContext& ctx) {
         log::Error("menu_no_restart: CApplication::CanRestart is not the expected `mov $1,%al; ret`; not patched");
         return false;
     }
+    g_canRestart          = code + 1;
     g_staleSite           = static_cast<const char*>(ctx.game.Get(GameFn::CInGameIdler_Idle)) +
                             ctx.game.Offset(GameField::CInGameIdler_Idle_UpdateTIReturn);
     g_ownerOffset         = size_t(ctx.game.Offset(GameField::CGameState_GraphicsOwner));
@@ -1023,20 +1042,24 @@ bool Install(PatchContext& ctx) {
         g_debugSwitches[k++] = {g.As<char>(GameVar::g_bLogAllBudgets), 1, {}, "debug_budgetall"};
     if (g.Has(GameVar::g_bAddToHistory))
         g_debugSwitches[k++] = {g.As<char>(GameVar::g_bAddToHistory), 1, {}, "run_commands"};
-    // Last, once the fixes are ready: without them the in-process path crashes.
-    if (!ctx.hooks.Ok())
-        return false;
+    return ctx.hooks.Ok();
+}
+
+// Called once the hooks are in: without them the in-process path crashes.
+void Switched(bool on) {
 #ifdef _WIN32
-    log::Info("menu_no_restart: exit to menu stays in this process (the patch's own exit; this build has none)");
-    return true;
+    if (on)
+        log::Info("menu_no_restart: exit to menu stays in this process (the patch's own exit; this build has none)");
 #else
-    const unsigned char falseByte = 0x00;
-    if (!platform::PatchCode(code + 1, &falseByte, 1)) {
+    const unsigned char canRestart = on ? 0x00 : 0x01;
+    if (*g_canRestart == canRestart)
+        return;
+    if (!platform::PatchCode(g_canRestart, &canRestart, 1))
         log::Error("menu_no_restart: cannot write CApplication::CanRestart");
-        return false;
-    }
-    log::Info("menu_no_restart: exit to menu stays in this process (CApplication::CanRestart returns false)");
-    return true;
+    else
+        log::Info("menu_no_restart: exit to menu {} (CApplication::CanRestart returns {})",
+                  on ? "stays in this process" : "restarts the game again",
+                  on ? "false" : "true");
 #endif
 }
 

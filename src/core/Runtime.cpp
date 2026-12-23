@@ -1,6 +1,7 @@
 #include "core/Runtime.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -39,8 +40,15 @@
 namespace eu4cp {
 namespace {
 
-// Patches installed in this process, for ReportInstalledPatches(). Written once during Start(), before the game runs.
-std::vector<const PatchDef*> g_installed;
+// Patches installed in this process. Written once during Start(), before the game runs.
+struct InstalledPatch {
+    const PatchDef* def   = nullptr;
+    std::atomic<bool>* on = nullptr;
+    session::Gate* gate   = nullptr; // simulation patches
+};
+std::vector<InstalledPatch> g_installed;
+// The switches this process started with, by AllPatches() index: those of patches that act only at the start.
+std::vector<bool> g_startedWith;
 
 bool ChangesGame(const PatchDef& p) {
     return p.cls == PatchClass::Simulation;
@@ -103,89 +111,147 @@ void DeclareSettings(Config& config) {
     }
 }
 
+// Each patch's switch, by AllPatches() index. A patch another enabled patch needs (PatchDef::needsPatch) is on whatever
+// its own setting.
+std::vector<bool> SwitchedOn(const Config& config, bool logNeeded) {
+    const std::span<const PatchDef> all = AllPatches();
+    std::vector<bool> on;
+    on.reserve(all.size());
+    for (const PatchDef& p : all)
+        on.push_back(config.GetBool("patches", p.key));
+    for (size_t k = 0; k < all.size(); ++k)
+        for (size_t i = 0; on[k] && all[k].needsPatch && i < all.size(); ++i)
+            if (!on[i] && std::string_view(all[i].key) == all[k].needsPatch) {
+                on[i] = true;
+                if (logNeeded)
+                    log::Info("patch {}: turned on, as {} needs it", all[i].key, all[k].key);
+            }
+    return on;
+}
+
+bool Resolvable(const GameBinding& game, const PatchDef& p) {
+    bool resolvable = true;
+    for (GameFn fn : p.needs)
+        if (!game.Has(fn)) {
+            log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameFnId(fn));
+            resolvable = false;
+        }
+    for (GameVar var : p.needsVars)
+        if (!game.Has(var)) {
+            log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameVarId(var));
+            resolvable = false;
+        }
+    for (GameField field : p.needsFields)
+        if (!game.Has(field)) {
+            log::Warn("patch {}: needs field {} which is not known; skipped", p.key, GameFieldId(field));
+            resolvable = false;
+        }
+    return resolvable;
+}
+
 void InstallPatches(const GameBinding& game,
                     const Config& config,
                     const std::filesystem::path& dataDir,
                     const std::filesystem::path& gameDir) {
     size_t installed = 0, enabled = 0;
+    std::string ready;
     const bool multiplayerMode = config.GetBool("multiplayer", "enabled");
     session::SetMultiplayerMode(multiplayerMode);
     const std::span<const PatchDef> all = AllPatches();
-    // A patch another enabled patch needs (PatchDef::needsPatch) is on whatever its own setting.
-    std::vector<const char*> neededBy(all.size(), nullptr);
-    for (const PatchDef& p : all) {
-        if (!p.needsPatch || !config.GetBool("patches", p.key))
-            continue;
-        for (size_t i = 0; i < all.size(); ++i)
-            if (std::string_view(all[i].key) == p.needsPatch)
-                neededBy[i] = p.key;
-    }
+    g_startedWith                       = SwitchedOn(config, true);
     for (size_t i = 0; i < all.size(); ++i) {
         const PatchDef& p = all[i];
-        bool single       = config.GetBool("patches", p.key);
-        const bool multi  = p.cls == PatchClass::Simulation && multiplayerMode && config.GetBool("multiplayer", p.key);
-        if (!single && !multi && neededBy[i]) {
-            log::Info("patch {}: turned on, as {} needs it", p.key, neededBy[i]);
-            single = true;
-        }
-        if (!single && !multi)
+        const bool single = g_startedWith[i];
+        const bool multi  = ChangesGame(p) && config.GetBool("multiplayer", p.key);
+        const bool on     = single || (multi && multiplayerMode);
+        if (!on && !ActsAtOnce(p))
             continue;
-        ++enabled;
-        if (p.needsPatch &&
-            std::ranges::none_of(g_installed, [&](const PatchDef* q) { return std::string_view(q->key) == p.needsPatch; })) {
+        enabled += on;
+        if (p.needsPatch && std::ranges::none_of(g_installed, [&](const InstalledPatch& q) {
+                return std::string_view(q.def->key) == p.needsPatch;
+            })) {
             log::Warn("patch {}: needs patch {}, which is not installed; skipped", p.key, p.needsPatch);
             continue;
         }
-
-        bool resolvable = true;
-        for (GameFn fn : p.needs) {
-            if (!game.Has(fn)) {
-                log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameFnId(fn));
-                resolvable = false;
-            }
-        }
-        for (GameVar var : p.needsVars) {
-            if (!game.Has(var)) {
-                log::Warn("patch {}: needs {} which was not found; skipped", p.key, GameVarId(var));
-                resolvable = false;
-            }
-        }
-        for (GameField field : p.needsFields) {
-            if (!game.Has(field)) {
-                log::Warn("patch {}: needs field {} which is not known; skipped", p.key, GameFieldId(field));
-                resolvable = false;
-            }
-        }
-        if (!resolvable)
+        if (!Resolvable(game, p))
             continue;
 
         // A patch's hooks are only installed if its Install() succeeded and all its hooks prepared; otherwise its
         // HookSet is discarded and the game code stays untouched for that patch. The set is kept alive (leaked) once
         // installed: its trampolines must outlive every call into them.
-        auto hooks = std::make_unique<HookSet>();
+        auto hooks    = std::make_unique<HookSet>();
+        auto onSwitch = std::make_unique<std::atomic<bool>>(true);
         PatchContext ctx{game, config, *hooks, dataDir, gameDir};
+        ctx.on              = onSwitch.get();
         session::Gate* gate = nullptr;
         if (ChangesGame(p))
             ctx.gate = gate = session::AddGate(p.key, single, multi);
         bool ok = false;
         try {
-            ok = p.install(ctx) && hooks->Install();
+            ok = p.install(ctx);
+            onSwitch->store(on);
+            ok = ok && hooks->Install();
         }
         catch (const std::exception& e) {
             log::Error("patch {}: {}", p.key, e.what());
         }
         if (!ok) {
             if (gate)
-                gate->single = gate->multi = false; // never opens
+                session::SetGate(gate, false, false); // never opens
             log::Error("patch {}: not installed", p.key);
+            (void)onSwitch.release(); // NOLINT(bugprone-unused-return-value): the patch keeps its address
             continue;
         }
-        log::Info("patch {}: installed ({}, {} hook(s))", p.key, PatchClassName(p.cls), hooks->Count());
+        if (on)
+            log::Info("patch {}: installed ({}, {} hook(s))", p.key, PatchClassName(p.cls), hooks->Count());
+        else
+            ready += (ready.empty() ? "" : ", ") + std::string(p.key);
         (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
-        g_installed.push_back(&p);
-        ++installed;
+        g_installed.push_back({&p, onSwitch.release(), gate});
+        if (p.switched)
+            p.switched(on);
+        installed += on;
     }
     log::Info("eu4cp: {} of {} enabled patch(es) installed", installed, enabled);
+    if (!ready.empty())
+        log::Info("eu4cp: off, but can be switched on while the game runs: {}", ready);
+}
+
+// Settings changed while the game runs: what can act at once does (PatchDef::live), the rest is logged.
+void ApplySettings(const Config& config) {
+    const std::span<const PatchDef> all = AllPatches();
+    const std::vector<bool> wanted      = SwitchedOn(config, false);
+    session::SetMultiplayerMode(config.GetBool("multiplayer", "enabled"));
+    for (size_t i = 0; i < all.size(); ++i) {
+        const PatchDef& p = all[i];
+        if (!ActsAtOnce(p)) {
+            if (wanted[i] != g_startedWith[i])
+                log::Info("patch {}: {} from the next start of the game", p.key, wanted[i] ? "on" : "off");
+            continue;
+        }
+        const auto it = std::ranges::find(g_installed, &p, &InstalledPatch::def);
+        if (it == g_installed.end())
+            continue;
+        if (it->gate) {
+            const bool multi = config.GetBool("multiplayer", p.key);
+            if (it->gate->single != wanted[i] || it->gate->multi != multi)
+                log::Info("patch {}: now {} in single player, {} in the next multiplayer game",
+                          p.key,
+                          wanted[i] ? "on" : "off",
+                          multi && config.GetBool("multiplayer", "enabled") ? "on" : "off");
+            const bool ends = it->gate->single && !wanted[i];
+            session::SetGate(it->gate, wanted[i], multi);
+            if (ends && p.report)
+                p.report();
+        }
+        else if (it->on->exchange(wanted[i]) != wanted[i]) {
+            log::Info("patch {}: now {}", p.key, wanted[i] ? "on" : "off");
+            if (p.switched)
+                p.switched(wanted[i]);
+            if (!wanted[i] && p.report)
+                p.report();
+        }
+    }
 }
 
 // The kind of each game started (single or multiplayer): opens or closes the simulation patches' gates. Always
@@ -214,22 +280,26 @@ void InstallSessionTracking(const GameBinding& game) {
     log::Info("session: tracking installed (single player / multiplayer per game started)");
 }
 
-// The multiplayer handshake (see session::Fingerprint): with multiplayer = 1, every version the session takes is
+// The multiplayer handshake (see session::AgreeOnSwitches): with multiplayer = 1, every version the session takes is
 // stamped with the fingerprint of this patch's version and multiplayer settings. Only the session's own copy is
 // changed: the game's version (shown in the menu, behind the ironman checksum) is untouched. The joining player's game
 // compares the host's version with its own; one that differs is looked at here, for the join_settings patch.
 using AppendFn          = void* (*)(void* str, const char* text);
 AppendFn g_append       = nullptr;
 size_t g_sessionVersion = 0, g_sessionBadVersion = 0, g_versionName = 0, g_versionDataChecksum = 0, g_versionExeChecksum = 0;
-std::string* g_fingerprint = nullptr; // null with multiplayer = 0; heap: no dynamic initialisers in this library
+std::string* g_lastStamp = nullptr; // for the log; heap: no dynamic initialisers in this library
 void Stamp(void* session) {
-    if (!g_fingerprint)
+    const std::string fingerprint = session::AgreeOnSwitches();
+    if (!fingerprint.empty())
+        g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, fingerprint.c_str());
+    if (*g_lastStamp == fingerprint)
         return;
-    g_append(static_cast<uint8_t*>(session) + g_sessionVersion + g_versionExeChecksum, g_fingerprint->c_str());
-    const bool first = !session::HandshakeOk();
-    session::SessionVersionStamped();
-    if (first)
-        log::Info("session: multiplayer version stamped with eu4cp fingerprint {}", *g_fingerprint);
+    *g_lastStamp = fingerprint;
+    if (fingerprint.empty())
+        log::Info("session: multiplayer version without eu4cp fingerprint again");
+    else
+        log::Info("session: multiplayer version stamped with eu4cp fingerprint {} (only players with the same one can join)",
+                  fingerprint);
 }
 session::GameVersion VersionAt(const uint8_t* version) {
     const auto text = [version](size_t offset) {
@@ -295,10 +365,7 @@ constexpr GameField kHandshakeFields[] = {GameField::CSession_Version,
                                           GameField::CVersion_DataChecksum,
                                           GameField::CVersion_ExeChecksum};
 
-void InstallHandshake(const GameBinding& game, const Config& config) {
-    const bool stamp = config.GetBool("multiplayer", "enabled");
-    if (!stamp && !config.GetBool("patches", "join_settings"))
-        return; // nobody would use it
+void InstallHandshake(const GameBinding& game) {
     const auto known = [&game](auto id) {
         return game.Has(id);
     };
@@ -312,23 +379,18 @@ void InstallHandshake(const GameBinding& game, const Config& config) {
     g_versionName         = size_t(game.Offset(GameField::CVersion_Name));
     g_versionDataChecksum = size_t(game.Offset(GameField::CVersion_DataChecksum));
     g_versionExeChecksum  = size_t(game.Offset(GameField::CVersion_ExeChecksum));
-    if (stamp)
-        g_fingerprint = new std::string(session::Fingerprint());
-    auto hooks = std::make_unique<HookSet>();
+    g_lastStamp           = new std::string();
+    auto hooks            = std::make_unique<HookSet>();
 #ifdef _WIN32
     hooks->Add(game.Get(GameFn::CVersion_Assign), &AssignDetour, &g_assign, "CVersion::operator=");
 #else
-    if (stamp)
-        hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
+    hooks->Add(game.Get(GameFn::CSession_SetVersion), &SetVersionDetour, &g_setVersion, "CSession::SetVersion");
     hooks->Add(game.Get(GameFn::CSession_SetBadVersion), &SetBadVersionDetour, &g_setBadVersion, "CSession::SetBadVersion");
 #endif
     if (!hooks->Ok() || !hooks->Install())
         return log::Error("session: handshake not installed; gameplay patches stay off in multiplayer");
     (void)hooks.release(); // NOLINT(bugprone-unused-return-value): hooks stay installed until the process ends
-    if (stamp)
-        log::Info("session: multiplayer = 1, handshake installed; fingerprint {} (only players with the same one can "
-                  "join)",
-                  *g_fingerprint);
+    log::Info("session: multiplayer handshake installed");
 }
 
 // The companion mod says in the main menu that the patch is not running. The patch runs, so it hides that: once the game
@@ -363,10 +425,14 @@ void QuietTheMod(const GameBinding& game, const companion::Mod& mod, const std::
 
 } // namespace
 
+bool ActsAtOnce(const PatchDef& p) {
+    return p.live || ChangesGame(p);
+}
+
 void ReportInstalledPatches() {
-    for (const PatchDef* p : g_installed)
-        if (p->report)
-            p->report();
+    for (const InstalledPatch& p : g_installed)
+        if (p.def->report && (p.on->load() || p.gate))
+            p.def->report();
 }
 
 bool SaveSettings(const std::vector<SettingValue>& values) {
@@ -386,6 +452,7 @@ bool SaveSettings(const std::vector<SettingValue>& values) {
     if (!config.Write(file))
         return false;
     log::Info("config: settings saved to {}", file.string());
+    ApplySettings(config);
     return true;
 }
 
@@ -446,7 +513,7 @@ void Start() {
 
         InstallSessionTracking(game);
         InstallPatches(game, config, dir, exe.parent_path());
-        InstallHandshake(game, config); // after the gates: the fingerprint is made from them
+        InstallHandshake(game);
         QuietTheMod(game, mod, dir);
         autotest::InstallIfRequested(game, dir);
     }

@@ -12,8 +12,8 @@
 // The window: a CEU3Dialog of the type eu4cp_settings_dialog, the game's own dialog (it pauses, draws and closes
 // itself), opened from the game's menus (MenuEntries.h). It belongs to the idler that runs (main menu or game), which
 // is taken from the settings screen each of them sets up at its start (CSettingsScreen::SetupGamePane). Its checkboxes
-// are set from eu4cp.ini, and its Save button writes them back (SaveSettings). The patches read their switches at
-// start-up, so changes apply the next time the game starts; the window says so.
+// are set from eu4cp.ini, and its Save button writes them back (SaveSettings), which also switches every patch that can
+// change while the game runs. The others are marked with a * and say in their tooltip that they wait for the next start.
 //
 // Under the switches are two text fields with the settings as codes to share (core/SettingsCode.h). While the window is
 // open every frame compares them with the checkboxes (SyncCodes): a click changes the codes, and a whole code entered
@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -169,6 +170,11 @@ std::map<std::string, std::string>& Tips() {
     static std::map<std::string, std::string> tips;
     return tips;
 }
+// The elements of settings that act from the next start of the game (ActsAtOnce); their tooltip says so.
+std::set<std::string>& NextStart() {
+    static std::set<std::string> names;
+    return names;
+}
 
 constexpr int kRowStep = 28, kTop = 110, kWidth = 820;
 // GFX_message_band (the title band) is 530 px wide; centred in the window.
@@ -216,6 +222,10 @@ void CodeField(std::string& out, const char* name, const std::string& key, int y
     out += std::string("\t\teditBoxType = {\n\t\t\tname = \"") + name + "\"\n\t\t\t" + at(kCodeX + 8, y + 9) +
            "\n\t\t\tfont = \"vic_18\"\n\t\t\tborderSize = { x = 0 y = 0 }\n\t\t\tsize = { x = " + std::to_string(kCodeWidth) +
            " y = 20 }\n\t\t\ttext = \"\"\n\t\t}\n";
+}
+
+bool WaitsForStart(const Row& row) {
+    return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) { return row.key == p.key && !ActsAtOnce(p); });
 }
 
 std::string MakeGui() {
@@ -269,6 +279,10 @@ std::string MakeGui() {
             Checkbox(g, CheckboxName(r, false), side == 0 ? kLeftBox : kRightBox, y);
             if (r.hasMulti)
                 Checkbox(g, CheckboxName(r, true), kRightMultiBox, y);
+            if (WaitsForStart(r)) {
+                NextStart().insert({id, CheckboxName(r, false)});
+                Text(g, "eu4cp_star_" + std::to_string(side) + "_" + std::to_string(i), kLeftBox - 14, y + 4, 12, "*");
+            }
         }
     }
     CodeField(g, kSettingsField, "EU4CP_CODE_SETTINGS", codesY);
@@ -502,6 +516,12 @@ bool HandlerGetTooltip(const void*, void* object, void* tooltip) {
     auto* text = static_cast<GameString*>(tooltip);
     GameString localised{};
     g_localize(&localised, it->second.c_str(), nullptr, 0);
+    if (NextStart().contains(it->first)) {
+        GameString more{};
+        g_localize(&more, "EU4CP_NEXT_START", nullptr, 0);
+        localised.Assign(localised.Text() + "\n" + more.Text());
+        more.Free();
+    }
     text->MoveFrom(localised);
     return true;
 }

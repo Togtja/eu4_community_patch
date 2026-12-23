@@ -65,6 +65,11 @@
 namespace eu4cp::modifiers_fast {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 constexpr int32_t kNone      = 0x286;   // _MODIFIER_NONE_
 constexpr int32_t kDenseSize = 0x287;   // slots in a dense modifier (CModifier::Clear: SetSize(0x287, NONE))
 constexpr int32_t kIndexMax  = 1 << 14; // types indexed; larger ones (none in vanilla) are searched linearly
@@ -249,7 +254,7 @@ constexpr int32_t kCalculating        = 1;
 
 void* GetModifiersDetour(const void* self) {
     char* modifiers = static_cast<char*>(const_cast<void*>(self)) + g_cachedModifiers;
-    if (*reinterpret_cast<const int32_t*>(modifiers + g_modifiersState) != kCalculating)
+    if (On() && *reinterpret_cast<const int32_t*>(modifiers + g_modifiersState) != kCalculating)
         return modifiers;
     return g_getModifiersOriginal(self);
 }
@@ -344,7 +349,7 @@ bool CannonAddAssign(void* dst, const void* src) {
 }
 
 void* GetAllModifiersDetour(void* result, const void* subUnit, bool a, bool b) {
-    if (__builtin_return_address(0) != g_cannonsReturn || g_cannonOff.load(std::memory_order_relaxed))
+    if (__builtin_return_address(0) != g_cannonsReturn || !On() || g_cannonOff.load(std::memory_order_relaxed))
         return g_getAllModifiers(result, subUnit, a, b);
     g_cannonCalls.fetch_add(1, std::memory_order_relaxed);
     if (!CannonTypesPlain()) {
@@ -407,6 +412,8 @@ int TotalCannonsVerifyDetour(const void* unit) {
 }
 
 void* AddAssignDetour(void* self, const void* other) {
+    if (!On())
+        return g_original(self, other);
     if (__builtin_return_address(0) == g_countryMergeReturn && CannonMerge(self, other))
         return self;
     if (FastAddAssign(self, other))
@@ -754,6 +761,7 @@ static void InstallCannonCount(PatchContext& ctx) {
 }
 
 bool Install(PatchContext& ctx) {
+    g_on = ctx.on;
     static_assert(sizeof(Element) == 8);
     const auto& g = ctx.game;
     L             = {g.Offset(GameField::CModifier_bDense),

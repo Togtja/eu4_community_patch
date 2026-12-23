@@ -117,6 +117,11 @@
 namespace eu4cp::fix_reset_leaks {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 // A deleting destructor, as each ABI calls it: Itanium slot 1 (this); MSVC slot 0, the scalar deleting destructor
 // (this, flags 1).
 #ifdef _WIN32
@@ -273,6 +278,8 @@ std::atomic<uint64_t> g_masksFreed{0};
 
 void UnloadTextureDetour(void* handler, int slot, void* iterator) {
     g_unloadTexture(handler, slot, iterator);
+    if (!On())
+        return;
     auto* h = static_cast<char*>(handler);
     if (slot < 0 || slot >= *reinterpret_cast<int32_t*>(h + g_maskSize))
         return;
@@ -311,7 +318,7 @@ void DeleteOldTradeNodes() {
 }
 
 void InitTradeNodesDetour() {
-    if (g_inLoadAfterReset) {
+    if (g_inLoadAfterReset && On()) {
         DeleteOldTradeNodes(); // from an earlier reset whose ReSetupPorts did not run
         if (auto* old = static_cast<void***>(g_tradeNodeDatabase()))
             g_oldTradeNodes.assign(old[0], old[1]);
@@ -350,7 +357,7 @@ void* AddTemporaryModifierDetour(void* country,
                                  bool b3,
                                  bool b4) {
     const auto caller = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
-    if (modifier && caller >= g_cotBegin && caller < g_cotEnd) {
+    if (modifier && On() && caller >= g_cotBegin && caller < g_cotEnd) {
         std::scoped_lock lock(g_cotMutex);
         g_cotModifiers.emplace_back(const_cast<void*>(modifier), g_world);
     }
@@ -383,7 +390,7 @@ T& At(void* object, size_t offset) {
 
 void TextBoxDestructorDetour(void* box) {
     void* gesture = At<void*>(box, g_boxGesture);
-    if (gesture) {
+    if (gesture && On()) {
         bool listed = false;
         struct Proxy {
             void* recognizer;
@@ -415,18 +422,22 @@ void NoteOldFactions();
 
 template<class F>
 void InRecreateWindow(F&& recreate) {
-    NoteOldFactions();
-    {
+    const bool on = On();
+    if (on) {
+        NoteOldFactions();
         ResetWindow window;
         g_inRecreate = true;
         recreate();
         g_inRecreate = false;
     }
+    else {
+        recreate();
+    }
     {
         std::scoped_lock lock(g_cotMutex);
         ++g_world;
     }
-    g_gameStateGone = true;
+    g_gameStateGone = on;
 }
 
 void RecreateGameStateDetour() {
@@ -447,6 +458,8 @@ void* GameStateDeleteDetour(void* gameState, unsigned flags) {
 #endif
 
 void DestroyHistoryDetour(void* database) {
+    if (!On())
+        return g_destroyHistory(database);
     {
         ResetWindow window;
         g_destroyHistory(database);
@@ -648,11 +661,14 @@ using CountryFn          = void (*)(void* country);
 CountryFn g_countryClear = nullptr;
 
 void CountryClearDetour(void* country) {
-    DeleteEstateValues(static_cast<char*>(country));
+    if (On())
+        DeleteEstateValues(static_cast<char*>(country));
     g_countryClear(country);
 }
 
 void CountryDestructorDetour(void* country) {
+    if (!On())
+        return g_countryDestructor(country);
     DeleteEstateValues(static_cast<char*>(country));
     auto*& table = *reinterpret_cast<bool**>(static_cast<char*>(country) + g_ideaTableOffset);
     if (table) {
@@ -666,6 +682,7 @@ void CountryDestructorDetour(void* country) {
 } // namespace
 
 bool Install(PatchContext& ctx) {
+    g_on          = ctx.on;
     const auto& g = ctx.game;
     if (!game::BindHeap(g))
         return false;

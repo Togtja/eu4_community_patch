@@ -12,10 +12,12 @@
 // Start-up: seconds from the library's load (process start) to the start and end of the big loading phases, and to
 // the first time the main menu is shown. Phases can nest (the log shows each one's start and duration).
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <format>
 #include <type_traits>
+#include <utility>
 
 #include "core/Log.h"
 #include "patches/Patches.h"
@@ -23,6 +25,11 @@
 
 namespace eu4cp::measure {
 namespace {
+
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
 
 using Clock     = std::chrono::steady_clock;
 using TickFn    = void (*)(void* gameState);
@@ -97,6 +104,8 @@ void ReportMonth() {
 }
 
 void TickDetour(void* gameState) {
+    if (!On())
+        return g_tickOriginal(gameState);
     const auto start = Clock::now();
     if (g_haveLastTickEnd) {
         const double gapS = std::chrono::duration<double>(start - g_lastTickEnd).count();
@@ -143,6 +152,8 @@ struct Phase {
     static inline R (*original)(Args...) = nullptr;
     static inline const char* name       = nullptr;
     static R Detour(Args... args) {
+        if (!On())
+            return original(args...);
         const auto start = Clock::now();
         log::Info("measure: startup: {} begins at {:.2f} s", name, SinceLoad(start));
         if constexpr (std::is_void_v<R>) {
@@ -169,6 +180,8 @@ SaveTaskFn g_saveOriginal = nullptr;
 uint64_t g_saves          = 0;
 double g_saveMsTotal      = 0;
 void SaveDetour(const void* task) {
+    if (!On())
+        return g_saveOriginal(task);
     const auto start = Clock::now();
     g_saveOriginal(task);
     const double ms = Ms(Clock::now() - start);
@@ -180,8 +193,7 @@ void SaveDetour(const void* task) {
 using FrontEndShowFn          = void (*)(void*);
 FrontEndShowFn g_showOriginal = nullptr;
 void ShowDetour(void* self) {
-    if (!g_menuShown) {
-        g_menuShown = true;
+    if (!std::exchange(g_menuShown, true) && On()) {
         log::Info("measure: startup: main menu shown {:.2f} s after process start", SinceLoad(Clock::now()));
         ReportInstalledPatches();
     }
@@ -195,17 +207,11 @@ void DeclareOptions(Config& config) {
 }
 
 bool Install(PatchContext& ctx) {
+    g_on        = ctx.on;
     g_loadTime  = Clock::now();
     g_pauseGapS = ctx.config.GetDouble("measure", "pause_gap");
     if (g_pauseGapS <= 0)
         g_pauseGapS = 1.0;
-
-    const auto csvPath = ctx.dataDir / "eu4cp_measure.csv";
-    g_csv              = platform::OpenFile(csvPath, "wb");
-    if (g_csv)
-        std::fputs("month,days,active_wall_s,days_per_s,tick_ms_avg,tick_ms_max,monthly_ms\n", g_csv);
-    else
-        log::Warn("measure: cannot write {}", csvPath.string());
 
     ctx.hooks.Add(ctx.game.Get(GameFn::CGameState_HandleDailyTick), &TickDetour, &g_tickOriginal, "CGameState::HandleDailyTick");
     ctx.hooks.Add(ctx.game.Get(GameFn::CGameState_MonthlyUpdate),
@@ -229,6 +235,19 @@ bool Install(PatchContext& ctx) {
     if (ctx.game.Has(GameFn::CFrontEndState_Show))
         ctx.hooks.Add(ctx.game.Get(GameFn::CFrontEndState_Show), &ShowDetour, &g_showOriginal, "CFrontEndState::Show");
     return ctx.hooks.Ok();
+}
+
+void Switched(bool on) {
+    g_month           = {};
+    g_haveLastTickEnd = false;
+    if (!on || g_csv)
+        return;
+    const auto csvPath = platform::DataDirectory() / "eu4cp_measure.csv";
+    g_csv              = platform::OpenFile(csvPath, "wb");
+    if (g_csv)
+        std::fputs("month,days,active_wall_s,days_per_s,tick_ms_avg,tick_ms_max,monthly_ms\n", g_csv);
+    else
+        log::Warn("measure: cannot write {}", csvPath.string());
 }
 
 } // namespace eu4cp::measure

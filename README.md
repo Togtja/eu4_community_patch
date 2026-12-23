@@ -106,6 +106,9 @@ an on/off line (`music_parallel = 1`), followed by its own options (`music_paral
 the file in this layout when the game starts: your values are kept (also from the older layout), comments you add are
 not. Settings this version does not know are kept as comments at the end.
 
+The settings window in the game (main menu, or the menu while playing) changes most of them at once, without a restart;
+the few that only work while the game starts are marked `*`. A change to the file itself counts from the next start.
+
 If the game binary is not the exact build the patch was made for, nothing is installed and the log says so.
 
 ## Credits

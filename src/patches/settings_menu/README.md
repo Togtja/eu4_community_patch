@@ -13,4 +13,7 @@ the settings. Another picture takes its place when there is an update ([update_n
 The two fields at the bottom show the ticks as [codes](../../core/SettingsCode.h): everything (`7zz1-2`), and
 the multiplayer switches alone (`2`). A click selects the code for Ctrl+C; another player's code typed or pasted there sets the ticks.
 
-- Results: interface only; changes apply at the next start. Default on.
+Save switches the patches at once, also in a running game. Those that only work while the game starts are marked `*` and
+wait for the next start (`PatchDef::live`).
+
+- Results: interface only. Default on.

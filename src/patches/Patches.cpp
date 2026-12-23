@@ -496,9 +496,11 @@ const PatchDef kPatches[] = {
         .description    = "Log game speed per month and loading times to eu4cp.log and eu4cp_measure.csv",
         .cls            = PatchClass::Diagnostic,
         .defaultOn      = false,
+        .live           = true,
         .needs          = kMeasureNeeds,
         .declareOptions = measure::DeclareOptions,
         .install        = measure::Install,
+        .switched       = measure::Switched,
     },
     {
         // From EU4Perf (neonbones52): speed5_frame_interval.
@@ -508,11 +510,13 @@ const PatchDef kPatches[] = {
         // Render cadence only: the simulation is untouched, so it is safe in multiplayer.
         .cls            = PatchClass::Local,
         .defaultOn      = true,
+        .live           = true,
         .needs          = kFrameIntervalNeeds,
         .needsVars      = kFrameIntervalVars,
         .needsFields    = kFrameIntervalFields,
         .declareOptions = frame_interval::DeclareOptions,
         .install        = frame_interval::Install,
+        .switched       = frame_interval::Switched,
         .report         = frame_interval::Report,
     },
     {
@@ -521,6 +525,7 @@ const PatchDef kPatches[] = {
         .description    = "Faster adding up of modifiers (the bonuses and maluses on countries and provinces); same results",
         .cls            = PatchClass::Local,
         .defaultOn      = true,
+        .live           = true,
         .needs          = kModifiersNeeds,
         .needsVars      = kModifiersVars,
         .needsFields    = kModifiersFields,
@@ -576,6 +581,7 @@ const PatchDef kPatches[] = {
         .cls         = PatchClass::Local,
         // On since 2026-12-07: ironman saves written with it loaded in the unpatched game and back (user's round trip).
         .defaultOn      = true,
+        .live           = true,
         .needs          = kSaveNeeds,
         .needsFields    = kSaveFields,
         .declareOptions = save_compress::DeclareOptions,
@@ -590,6 +596,7 @@ const PatchDef kPatches[] = {
                           "save file is byte for byte the same",
         .cls            = PatchClass::Local,
         .defaultOn      = true,
+        .live           = true,
         .needs          = kNumbersNeeds,
         .needsFields    = kNumbersFields,
         .declareOptions = save_numbers::DeclareOptions,
@@ -647,6 +654,7 @@ const PatchDef kPatches[] = {
                        "results. Always on while menu_no_restart is on",
         .cls         = PatchClass::Local,
         .defaultOn   = true,
+        .live        = true,
         .needs       = kResetLeakNeeds,
         .needsVars   = kResetLeakVars,
         .needsFields = kResetLeakFields,
@@ -662,6 +670,7 @@ const PatchDef kPatches[] = {
                        "drops them. Memory only: the game computes the same results",
         .cls         = PatchClass::Local,
         .defaultOn   = true,
+        .live        = true,
         .needs       = kSubjectLeakNeeds,
         .needsVars   = kSubjectLeakVars,
         .needsFields = kSubjectLeakFields,
@@ -734,11 +743,13 @@ const PatchDef kPatches[] = {
                        "in-process path, instead of restarting the game",
         // No rule changes: which path the game takes to its main menu. Off until checked in more games.
         .cls         = PatchClass::Local,
+        .live        = true,
         .needs       = kMenuNoRestartNeeds,
         .needsVars   = kMenuNoRestartVars,
         .needsFields = kMenuNoRestartFields,
         .needsPatch  = "fix_reset_leaks", // each exit would otherwise keep about 18 MB of the old campaign
         .install     = menu_no_restart::Install,
+        .switched    = menu_no_restart::Switched,
     },
     {
         .key   = "update_notice",
@@ -760,6 +771,7 @@ const PatchDef kPatches[] = {
             "the host's settings code and offers to take the settings over",
         .cls       = PatchClass::Local,
         .defaultOn = true,
+        .live      = true,
         .needs     = kMenuDialogNeeds,
         .install   = join_settings::Install,
     },

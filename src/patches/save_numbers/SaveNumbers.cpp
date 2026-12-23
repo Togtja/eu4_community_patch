@@ -49,6 +49,11 @@
 namespace eu4cp::save_numbers {
 namespace {
 
+const std::atomic<bool>* g_on = nullptr; // PatchContext::on
+bool On() {
+    return g_on->load(std::memory_order_relaxed);
+}
+
 using Clock = std::chrono::steady_clock;
 double Ms(Clock::duration d) {
     return std::chrono::duration<double, std::milli>(d).count();
@@ -118,7 +123,10 @@ char* PutSigned(char* p, int64_t v) {
     return PutUnsigned(p, uint64_t(v));
 }
 
+// The two int constructors are also called from WriteShortsFast, on Windows without a hook (no original).
 void* CtorIntDetour(void* token, int value) {
+    if (g_ctorInt && !On())
+        return g_ctorInt(token, value);
     char* text              = &At<char>(token, g_text);
     *PutSigned(text, value) = '\0'; // "%d"
     At<int>(token, 0)       = kInt;
@@ -127,6 +135,8 @@ void* CtorIntDetour(void* token, int value) {
 }
 
 void* CtorUIntDetour(void* token, unsigned value) {
+    if (g_ctorUInt && !On())
+        return g_ctorUInt(token, value);
     char* text                = &At<char>(token, g_text);
     *PutUnsigned(text, value) = '\0'; // "%u"
     At<int>(token, 0)         = kUInt;
@@ -135,6 +145,8 @@ void* CtorUIntDetour(void* token, unsigned value) {
 }
 
 void* CtorFixedDetour(void* token, const int32_t* value) {
+    if (!On())
+        return g_ctorFixed(token, value);
     const int32_t v = *value;
     const int32_t q = v / 1000; // truncated, as the game's multiply-shift
     int32_t r       = v - q * 1000;
@@ -292,7 +304,7 @@ void PutNumber(uint8_t* p, int type, uint32_t value) {
 void WriteDetour(void* writer, const void* token) {
     const int type = At<int>(token, 0);
     uint32_t value;
-    if (!At<bool>(writer, g_writerBinary)) // a text save: nothing to gain here, so no work at all
+    if (!At<bool>(writer, g_writerBinary) || !On()) // a text save: nothing to gain here, so no work at all
         return g_write(writer, token);
     if ((type != kInt && type != kFixed && type != kUInt) || IsDynamic(type) ||
         !GameValue(type, &At<char>(token, g_text), value)) {
@@ -323,6 +335,8 @@ void WriteFixedFast(void* writer, const int32_t* value) {
 }
 
 void WriteFixedDetour(void* writer, const int32_t* value) {
+    if (!On())
+        return g_writeFixed(writer, value);
     if (g_verify) {
         const auto game = Capture(writer, [&](void* w) { g_writeFixed(w, value); });
         const auto ours = Capture(writer, [&](void* w) { WriteFixedFast(w, value); });
@@ -361,7 +375,7 @@ void WriteShortsFast(void* writer, int label, const int16_t* first, const int16_
 // array: CArray<short>, a std::vector: first, last.
 void WriteShortsDetour(void* writer, int label, const int16_t* const* array) {
     const int16_t *first = array[0], *last = array[1];
-    if (first == last)
+    if (first == last || !On())
         return g_writeShorts(writer, label, array); // writes nothing
     const uint64_t n = uint64_t(last - first);
     if (g_verify) {
@@ -610,6 +624,7 @@ void Report() {
 }
 
 bool Install(PatchContext& ctx) {
+    g_on              = ctx.on;
     const auto& g     = ctx.game;
     g_ctorInt         = reinterpret_cast<CtorIntFn>(g.Get(GameFn::CToken_CtorInt));
     g_ctorUInt        = reinterpret_cast<CtorUIntFn>(g.Get(GameFn::CToken_CtorUInt));
