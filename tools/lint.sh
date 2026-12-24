@@ -20,9 +20,11 @@ if [ "${1:-}" = "--fix" ]; then
 fi
 
 echo "== clang-format"
-if ! clang-format --dry-run --Werror "${FILES[@]}" 2>&1 | grep -E 'warning|error' | sed -E 's/^/   /' | head -40; then
+style=$(clang-format --dry-run --Werror "${FILES[@]}" 2>&1 | grep -E 'warning|error' | sed -E 's/^/   /')
+if [ -z "$style" ]; then
   echo "   ok"
 else
+  head -40 <<< "$style"
   echo "   run tools/lint.sh --fix to reformat"
   failed=1
 fi
