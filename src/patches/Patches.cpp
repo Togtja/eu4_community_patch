@@ -485,9 +485,29 @@ constexpr GameField kMenuNoRestartFields[] = {GameField::CMonarch_Religion,
 #ifndef _WIN32
 constexpr GameFn kBorderlessNeeds[] = {GameFn::SDL_CreateWindow_REAL, GameFn::SDL_SetHintWithPriority_REAL};
 #endif
-constexpr GameVar kMenuIntroVars[] = {GameVar::NFrontend_TIME_FROZEN,
-                                      GameVar::NFrontend_GUI_START_MOVE_TIME,
-                                      GameVar::NFrontend_FADE_IN_DONE_TIME};
+constexpr GameFn kChooseScreenNeeds[]     = {GameFn::SDL_CreateWindow_REAL,
+                                             GameFn::SDL_GetDesktopDisplayMode_REAL,
+                                             GameFn::SDL_GetNumVideoDisplays_REAL,
+                                             GameFn::SDL_GetDisplayName_REAL,
+                                             GameFn::CSettingsScreen_SetupVideoPane,
+                                             GameFn::CSettingsScreen_Apply,
+                                             GameFn::CSettingsItem_Ctor,
+                                             GameFn::CSettingsItem_Store,
+                                             GameFn::CSettingsItem_GetToolTip,
+                                             GameFn::CInstantTextBox_ChangeString};
+constexpr GameField kChooseScreenFields[] = {GameField::CSettingsScreen_Window,
+                                             GameField::TWindow_vGetWindow,
+                                             GameField::TWindow_vGetListbox,
+                                             GameField::CListbox_vAddItem,
+                                             GameField::CSettingsItem_Size,
+                                             GameField::CSettingsItem_Window,
+                                             GameField::CSettingsItem_Value,
+                                             GameField::CSettingsItem_Type,
+                                             GameField::CSettingsItem_TooltipHandler,
+                                             GameField::TWindow_vTryGetInstantTextBox};
+constexpr GameVar kMenuIntroVars[]        = {GameVar::NFrontend_TIME_FROZEN,
+                                             GameVar::NFrontend_GUI_START_MOVE_TIME,
+                                             GameVar::NFrontend_FADE_IN_DONE_TIME};
 
 // zlibVersion, deflateSetDictionary and crc32 too where the game has them (not Windows): save_compress::Install.
 constexpr GameFn kSaveNeeds[]     = {GameFn::CZipArchive_WriteDeflateCompressed,
@@ -766,6 +786,17 @@ const PatchDef kPatches[] = {
         .install   = borderless_fullscreen::Install,
     },
 #endif
+    {
+        .key            = "choose_screen",
+        .topic          = "interface",
+        .description    = "A choice in the game's video settings: the screen the game opens on, instead of always the main one",
+        .cls            = PatchClass::Local,
+        .defaultOn      = true,
+        .needs          = kChooseScreenNeeds,
+        .needsFields    = kChooseScreenFields,
+        .declareOptions = choose_screen::DeclareOptions,
+        .install        = choose_screen::Install,
+    },
     {
         .key         = "menu_no_restart",
         .topic       = "interface",

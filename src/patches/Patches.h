@@ -158,6 +158,10 @@ bool Install(PatchContext& ctx);
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice
+namespace choose_screen {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+} // namespace choose_screen
 namespace settings_menu {
 bool Install(PatchContext& ctx);
 void Report();

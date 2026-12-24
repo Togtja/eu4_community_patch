@@ -141,6 +141,15 @@ EU4CP_GAME_FIELD(
 EU4CP_GAME_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn,
                  "code offset in CCountry::MonthlyUpdateSerial just after the CalculateModifier call that follows the decay")
 EU4CP_GAME_FIELD(CSettingsScreen_Idler, "CSettingsScreen: its CEU3Idler* (constructor argument)")
+EU4CP_GAME_FIELD(CSettingsScreen_Window, "CSettingsScreen: its TWindow*")
+EU4CP_GAME_FIELD(TWindow_vGetWindow, "TWindow vtable offset: a child window (const CString&, bool), as SetupVideoPane calls it")
+EU4CP_GAME_FIELD(TWindow_vGetListbox, "TWindow vtable offset: a listbox (const CString&), as SetupVideoPane calls it")
+EU4CP_GAME_FIELD(CListbox_vAddItem, "listbox vtable offset: adds an item (item, true), as SetupVideoPane calls it")
+EU4CP_GAME_FIELD(CSettingsItem_Size, "sizeof(CSettingsItem) (operator new in SetupVideoPane)")
+EU4CP_GAME_FIELD(CSettingsItem_Window, "CSettingsItem: the TWindow* with its label and value")
+EU4CP_GAME_FIELD(CSettingsItem_Value, "int CSettingsItem: the value shown, an index; the stored one follows")
+EU4CP_GAME_FIELD(CSettingsItem_Type, "int CSettingsItem: which setting it is; 0 to 15 in the game")
+EU4CP_GAME_FIELD(CSettingsItem_TooltipHandler, "CSettingsItem: from the item to the object GetToolTip is called with")
 EU4CP_GAME_FIELD(CGui_TypeMap, "CGui: the gui-type map (CGuiTypeMap_vFind finds a type by name)")
 EU4CP_GAME_FIELD(CGuiTypeMap_vFind,
                  "gui-type map vtable offset: the type of a name (Linux: const char*; Windows: const CString&)")

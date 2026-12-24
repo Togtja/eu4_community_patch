@@ -362,3 +362,24 @@ EU4CP_WINDOWS_FN(GfxGetTextureDescription, "0F 10 41 28 0F 11 02 F2 0F 10 49 38"
 EU4CP_WINDOWS_FN(GfxCreateRenderTargetTextureDX9, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 50 4C 8B F1 41 8B F9 B9 28 00 00 00")
 EU4CP_WINDOWS_FN(GfxGetTextureDescriptionDX9, "48 85 C9 0F 84 ?? ?? ?? ?? 53 48 83 EC 40")
 // clang-format on
+// --- choose_screen (names from eu4.pdb)
+EU4CP_WINDOWS_FN(CSettingsScreen_SetupVideoPane,
+                 "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC E8 00 00 00 48 8B F1")
+EU4CP_WINDOWS_FN(CSettingsScreen_Apply, "48 89 4C 24 08 53 56 57 41 56 41 57 48 81 EC D0 00 00 00")
+EU4CP_WINDOWS_FN(
+    CSettingsItem_Ctor,
+    "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 48 89 4C 24 08 55 41 56 41 57 48 8D 6C 24 B9 48 81 EC 00 01 00 00 41 8B D9")
+EU4CP_WINDOWS_FN(CSettingsItem_Store, "40 57 48 83 EC 40 44 8B 49 58 48 8B F9")
+EU4CP_WINDOWS_FN(CSettingsItem_GetToolTip, "40 53 48 83 EC 40 83 79 10 0F 49 8B D8")
+EU4CP_WINDOWS_FN(CInstantTextBox_ChangeString, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 83 7A 18 10 41 0F B6 F0")
+EU4CP_WINDOWS_FN(SDL_CreateWindow_REAL, "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 55 41 57 48 83 EC 30")
+EU4CP_WINDOWS_FN(
+    SDL_GetNumVideoDisplays_REAL,
+    "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 28 C3 8B 80 DC 01 00 00")
+EU4CP_WINDOWS_FN(SDL_GetDisplayName_REAL,
+                 "48 83 EC 28 48 8B 15 ?? ?? ?? ?? 48 85 D2 75 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 28 C3 85 C9 "
+                 "78 ?? 3B 8A DC 01 00 00 7D ?? 48 63 C1 48 8D 0C 40 48 8B 82 E0 01 00 00 48 C1 E1 05 48 8B 04 01")
+EU4CP_WINDOWS_FN(
+    SDL_GetDesktopDisplayMode_REAL,
+    "48 83 EC 28 4C 8B 05 ?? ?? ?? ?? 4D 85 C0 75 ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? B8 FF FF FF FF 48 83 C4 28 C3 85 C9 78 "
+    "?? 41 3B 88 DC 01 00 00 7D ?? 48 85 D2 74 ?? 48 63 C1 48 8D 0C 40 49 8B 80 E0 01 00 00 48 C1 E1 05 0F 10 44 01 18")

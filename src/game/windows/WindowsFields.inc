@@ -129,6 +129,17 @@ EU4CP_WINDOWS_FIELD(CCountryModifiers_SubjectModifiers, 0x6440)
 // *(*(gui+0xc0)+0x490)). CEU3Dialog::Recreate: TryGetButton (0x78), then button+0xc8 vtable[0x8] attaches the
 // observer. sizeof(CEU3Dialog) 0x1b8. CCheckBox::SetDown writes the state at +0x100.
 EU4CP_WINDOWS_FIELD(CSettingsScreen_Idler, 0x408)
+// SetupVideoPane, as on Linux: vtable[0x180], vtable[0x1a8], new(0x240), listbox->vtable[0x20](item, true).
+// CSettingsItem: _nValue +0x58, _nOriginalValue, _Type +0x60; its CTooltipHandler base +0x50.
+EU4CP_WINDOWS_FIELD(CSettingsScreen_Window, 0x8e8)
+EU4CP_WINDOWS_FIELD(TWindow_vGetWindow, 0x180)
+EU4CP_WINDOWS_FIELD(TWindow_vGetListbox, 0x1a8)
+EU4CP_WINDOWS_FIELD(CListbox_vAddItem, 0x20)
+EU4CP_WINDOWS_FIELD(CSettingsItem_Size, 0x240)
+EU4CP_WINDOWS_FIELD(CSettingsItem_Window, 0x40)
+EU4CP_WINDOWS_FIELD(CSettingsItem_Value, 0x58)
+EU4CP_WINDOWS_FIELD(CSettingsItem_Type, 0x60)
+EU4CP_WINDOWS_FIELD(CSettingsItem_TooltipHandler, 0x50)
 EU4CP_WINDOWS_FIELD(CGui_TypeMap, 0xc8)
 EU4CP_WINDOWS_FIELD(CGuiTypeMap_vFind, 0x08)
 EU4CP_WINDOWS_FIELD(CGui_Graphics, 0xc0)

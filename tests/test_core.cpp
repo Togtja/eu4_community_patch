@@ -680,7 +680,7 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "7zzzz1-1z");
+    CHECK(code::Everything(everything) == "fzzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
@@ -688,7 +688,7 @@ static void TestSettingsCode() {
     };
     CHECK(code::Everything([&](const std::string& s, const std::string& k) {
               return code::OnlyElsewhere(k) || byDefault(s, k);
-          }) == "7gfzz1-2");
+          }) == "fgfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {

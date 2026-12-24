@@ -104,6 +104,17 @@ EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_ArmyTraditionReturn, 0x2ab1)
 EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_NavyTraditionReturn, 0x2aee)
 EU4CP_LINUX_FIELD(CCountry_MonthlyUpdate_CalculateModifierReturn, 0x2bb4)
 // CSettingsScreen(CEU3Idler*, ...): idler at +0x748; SetupGamePane: (*(this+0xff8))->vtable[0x1a8]("menu_settings_GAME", 1).
+// SetupVideoPane: vtable[0x1a8]("menu_settings_VIDEO", 1)->vtable[0x1e0]("settings_listbox"); new(0x238), CSettingsItem(..),
+// listbox->vtable[0x28](item, 1). CSettingsItem::Store: 0x54 = 0x50, switch on 0x58.
+EU4CP_LINUX_FIELD(CSettingsScreen_Window, 0xff8)
+EU4CP_LINUX_FIELD(TWindow_vGetWindow, 0x1a8)
+EU4CP_LINUX_FIELD(TWindow_vGetListbox, 0x1e0)
+EU4CP_LINUX_FIELD(CListbox_vAddItem, 0x28)
+EU4CP_LINUX_FIELD(CSettingsItem_Size, 0x238)
+EU4CP_LINUX_FIELD(CSettingsItem_Window, 0x38)
+EU4CP_LINUX_FIELD(CSettingsItem_Value, 0x50)
+EU4CP_LINUX_FIELD(CSettingsItem_Type, 0x58)
+EU4CP_LINUX_FIELD(CSettingsItem_TooltipHandler, 0)
 // CGui::CreateButtonStandard: type = (gui+0xc8)->vtable[0x10](name); type->vtable[0x78](*(gui+0xc0), gui, 0,
 // *(*(gui+0xc0)+0x468)). CEU3Dialog::Recreate: window at +8, button->+0xc8 vtable[0x10] attaches an observer;
 // new(0x248) in CInGameIdler::Idle.
