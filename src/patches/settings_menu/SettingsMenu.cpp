@@ -121,32 +121,35 @@ struct Row {
     std::string section, key; // the setting (single-player / always switch)
     bool hasMulti = false;    // also a multiplayer.<key> switch
 };
-std::vector<Row> g_left, g_right; // left: same results as vanilla; right: fixes, gameplay, multiplayer
+std::vector<Row> g_left, g_right; // right: the interface's, and those that change the game; left: the rest
 
-// Right: the switches that change the game (fixes, gameplay), which have a multiplayer switch too; left: the rest,
-// by topic.
-bool RightSide(const PatchDef& p) {
+// The switches that change the game (fixes, gameplay) have a multiplayer switch too, and headings of their own.
+bool ChangesGame(const PatchDef& p) {
     return p.bugFix || p.cls == PatchClass::Simulation;
 }
 
-void BuildRows() {
-    for (const char* topic : {"performance", "startup", "saves", "memory", "interface", "diagnostics"}) {
-        bool any = false;
-        for (const PatchDef& p : AllPatches()) {
-            if (RightSide(p) || std::strcmp(p.topic, topic) != 0)
-                continue;
-            if (!any)
-                g_left.push_back({.heading = topic});
-            any = true;
-            g_left.push_back({.id = p.key, .section = "patches", .key = p.key});
-        }
+void AddTopic(std::vector<Row>& rows, const char* topic) {
+    bool any = false;
+    for (const PatchDef& p : AllPatches()) {
+        if (ChangesGame(p) || std::strcmp(p.topic, topic) != 0)
+            continue;
+        if (!any)
+            rows.push_back({.heading = topic});
+        any = true;
+        rows.push_back({.id = p.key, .section = "patches", .key = p.key});
     }
+}
+
+void BuildRows() {
+    for (const char* topic : {"performance", "startup", "saves", "memory", "diagnostics"})
+        AddTopic(g_left, topic);
+    AddTopic(g_right, "interface");
     g_right.push_back({.heading = "multiplayer"});
     g_right.push_back({.id = "multiplayer_enabled", .section = "multiplayer", .key = "enabled"});
     for (bool fixes : {true, false}) {
         bool any = false;
         for (const PatchDef& p : AllPatches()) {
-            if (!RightSide(p) || p.bugFix != fixes)
+            if (!ChangesGame(p) || p.bugFix != fixes)
                 continue;
             if (!any)
                 g_right.push_back({.heading = fixes ? "fixes" : "gameplay"});
@@ -255,8 +258,11 @@ std::string MakeGui() {
          "\t\t\tfont = \"vic_22\"\n\t\t\tborderSize = { x = 0 y = 0 }\n\t\t\tmaxWidth = " +
          std::to_string(kBandWidth) +
          "\n\t\t\tmaxHeight = 24\n\t\t\tfixedsize = yes\n\t\t\tformat = centre\n\t\t\ttext = \"EU4CP_SETTINGS_TITLE\"\n\t\t}\n";
-    Text(g, "eu4cp_head_single", kRightBox - 20, kTop - kRowStep, 70, "EU4CP_COLUMN_SINGLE");
-    Text(g, "eu4cp_head_multi", kRightMultiBox - 10, kTop - kRowStep, 70, "EU4CP_COLUMN_MULTI");
+    // The columns' titles stand in the row before the first setting with both.
+    const auto firstMulti = std::ranges::find_if(g_right, &Row::hasMulti);
+    const int columnsY    = kTop + (static_cast<int>(firstMulti - g_right.begin()) - 1) * kRowStep + 4;
+    Text(g, "eu4cp_head_single", kRightBox - 20, columnsY, 70, "EU4CP_COLUMN_SINGLE");
+    Text(g, "eu4cp_head_multi", kRightMultiBox - 10, columnsY, 70, "EU4CP_COLUMN_MULTI");
     Tips()["eu4cp_head_single"] = "EU4CP_COLUMN_SINGLE_TIP";
     Tips()["eu4cp_head_multi"]  = "EU4CP_COLUMN_MULTI_TIP";
     for (int side = 0; side < 2; ++side) {
@@ -281,7 +287,12 @@ std::string MakeGui() {
                 Checkbox(g, CheckboxName(r, true), kRightMultiBox, y);
             if (WaitsForStart(r)) {
                 NextStart().insert({id, CheckboxName(r, false)});
-                Text(g, "eu4cp_star_" + std::to_string(side) + "_" + std::to_string(i), kLeftBox - 14, y + 4, 12, "*");
+                Text(g,
+                     "eu4cp_star_" + std::to_string(side) + "_" + std::to_string(i),
+                     (side == 0 ? kLeftBox : kRightBox) - 14,
+                     y + 4,
+                     12,
+                     "*");
             }
         }
     }
