@@ -22,12 +22,12 @@ void* WholeObject(void* part);
 // The first widget of that name that is not being deleted, as CGui::FindObject finds it (inlined on Windows), or null.
 void* Find(const std::string& name);
 
-// The widget of that name that was added to a window with CFixedWindow::AttachObject, or null. Find does not see one that
-// Make made.
+// The widget of that name that was added to a window with CFixedWindow::AttachObject, or null.
 void* Attached(void* window, const std::string& name);
 
 // A new widget of a type from an interface file, as CGui::CreateButtonStandard makes one, or null if there is no such
-// type. It belongs to nothing yet (CFixedWindow::AttachObject). Needs BindMake.
+// type. It is in CGui's list, so the game updates it (a button lights up under the mouse) and deletes it with its window,
+// but it belongs to no window yet (CFixedWindow::AttachObject). Needs BindMake.
 bool BindMake(const GameBinding& game);
 void* Make(const std::string& type);
 

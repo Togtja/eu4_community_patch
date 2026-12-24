@@ -121,6 +121,7 @@ constexpr GameFn kSettingsMenuNeeds[] = {
     GameFn::PdxLocalizeAndReplace,
     GameFn::CSettingsScreen_SetupGamePane,
     GameFn::CFixedWindow_AttachObject,
+    GameFn::CGui_AddGuiObject,
     GameFn::CFixedWindow_GetCheckbox,
     GameFn::CCheckBox_ActivateCurrentState,
     GameFn::CEU3Dialog_Ctor,

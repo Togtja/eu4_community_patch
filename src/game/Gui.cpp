@@ -13,6 +13,7 @@ using FindTypeFn = void* (*)(void* typeMap, const GameName& name);
 using FindTypeFn = void* (*)(void* typeMap, const char* name);
 #endif
 using InstantiateFn = void* (*)(void* type, void* graphics, void* gui, void* parent, void* arg);
+using AddObjectFn   = void (*)(void* gui, void* object);
 
 void** g_gui = nullptr; // &CGui::_pGui
 int32_t g_objects, g_vGetName, g_toBeKilled, g_attached;
@@ -20,6 +21,7 @@ int32_t g_objects, g_vGetName, g_toBeKilled, g_attached;
 int32_t g_vIsWindow, g_windowGuiObject;
 #endif
 int32_t g_typeMap, g_vFindType, g_graphics, g_graphicsArg, g_vInstantiate;
+AddObjectFn g_addObject = nullptr;
 
 template<class Fn>
 Fn Virtual(const void* object, int32_t offset) {
@@ -100,8 +102,8 @@ void* Attached(void* window, const std::string& name) {
 }
 
 bool BindMake(const GameBinding& g) {
-    if (!g.Has(GameVar::CGui_pGui) || !g.Has(GameField::CGui_TypeMap) || !g.Has(GameField::CGuiTypeMap_vFind) ||
-        !g.Has(GameField::CGui_Graphics) || !g.Has(GameField::CGraphics_InstantiateArg) ||
+    if (!g.Has(GameFn::CGui_AddGuiObject) || !g.Has(GameVar::CGui_pGui) || !g.Has(GameField::CGui_TypeMap) ||
+        !g.Has(GameField::CGuiTypeMap_vFind) || !g.Has(GameField::CGui_Graphics) || !g.Has(GameField::CGraphics_InstantiateArg) ||
         !g.Has(GameField::CGuiType_vInstantiate))
         return false;
     g_gui          = g.As<void*>(GameVar::CGui_pGui);
@@ -110,6 +112,7 @@ bool BindMake(const GameBinding& g) {
     g_graphics     = g.Offset(GameField::CGui_Graphics);
     g_graphicsArg  = g.Offset(GameField::CGraphics_InstantiateArg);
     g_vInstantiate = g.Offset(GameField::CGuiType_vInstantiate);
+    g_addObject    = reinterpret_cast<AddObjectFn>(g.Get(GameFn::CGui_AddGuiObject));
     return true;
 }
 
@@ -127,7 +130,10 @@ void* Make(const std::string& typeName) {
         return nullptr;
     char* graphics = *reinterpret_cast<char**>(gui + g_graphics);
     void* arg      = *reinterpret_cast<void**>(graphics + g_graphicsArg);
-    return Virtual<InstantiateFn>(type, g_vInstantiate)(type, graphics, gui, nullptr, arg);
+    void* object   = Virtual<InstantiateFn>(type, g_vInstantiate)(type, graphics, gui, nullptr, arg);
+    if (object)
+        g_addObject(gui, object);
+    return object;
 }
 
 } // namespace eu4cp::game::gui

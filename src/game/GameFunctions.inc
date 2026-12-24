@@ -172,6 +172,7 @@ EU4CP_GAME_FN(CAchievementsManager_SetValidated,
 EU4CP_GAME_FN(PdxLocalizeAndReplace, "CString PdxLocalizeAndReplace(const char*, const CPdxLocalizeKeyValuePair*, int)")
 EU4CP_GAME_FN(CSettingsScreen_SetupGamePane, "void CSettingsScreen::SetupGamePane()")
 EU4CP_GAME_FN(CFixedWindow_AttachObject, "void CFixedWindow::AttachObject(const CString&, CGuiObject*)")
+EU4CP_GAME_FN(CGui_AddGuiObject, "void CGui::AddGuiObject(CGuiObject*) - from then on the object is updated every frame")
 EU4CP_GAME_FN(CFixedWindow_GetCheckbox, "CCheckBox* CFixedWindow::GetCheckbox(const CString&)")
 EU4CP_GAME_FN(CCheckBox_ActivateCurrentState,
               "void CCheckBox::ActivateCurrentState(CMouse*) - shows the state at CCheckBox_State (null: no mouse)")
