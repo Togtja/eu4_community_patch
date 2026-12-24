@@ -217,16 +217,25 @@ void InstallPatches(const GameBinding& game,
         log::Info("eu4cp: off, but can be switched on while the game runs: {}", ready);
 }
 
+// The patches whose changed setting waits for the next start, and whether the last change added one.
+std::vector<bool> g_waiting;
+bool g_restartWanted = false;
+
 // Settings changed while the game runs: what can act at once does (PatchDef::live), the rest is logged.
 void ApplySettings(const Config& config) {
     const std::span<const PatchDef> all = AllPatches();
     const std::vector<bool> wanted      = SwitchedOn(config, false);
     session::SetMultiplayerMode(config.GetBool("multiplayer", "enabled"));
+    g_restartWanted = false;
+    g_waiting.resize(all.size());
     for (size_t i = 0; i < all.size(); ++i) {
         const PatchDef& p = all[i];
         if (!ActsAtOnce(p)) {
-            if (wanted[i] != g_startedWith[i])
+            const bool waits = wanted[i] != g_startedWith[i];
+            if (waits)
                 log::Info("patch {}: {} from the next start of the game", p.key, wanted[i] ? "on" : "off");
+            g_restartWanted = g_restartWanted || (waits && !g_waiting[i]);
+            g_waiting[i]    = waits;
             continue;
         }
         const auto it = std::ranges::find(g_installed, &p, &InstalledPatch::def);
@@ -433,6 +442,10 @@ void ReportInstalledPatches() {
     for (const InstalledPatch& p : g_installed)
         if (p.def->report && (p.on->load() || p.gate))
             p.def->report();
+}
+
+bool RestartWanted() {
+    return g_restartWanted;
 }
 
 bool SaveSettings(const std::vector<SettingValue>& values) {

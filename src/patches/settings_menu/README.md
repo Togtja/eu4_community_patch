@@ -14,6 +14,6 @@ The two fields at the bottom show the ticks as [codes](../../core/SettingsCode.h
 the multiplayer switches alone (`2`). A click selects the code for Ctrl+C; another player's code typed or pasted there sets the ticks.
 
 Save switches the patches at once, also in a running game. Those that only work while the game starts are marked `*` and
-wait for the next start (`PatchDef::live`).
+wait for the next start (`PatchDef::live`); after changing one, a dialog offers to restart now.
 
 - Results: interface only. Default on.

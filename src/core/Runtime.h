@@ -16,5 +16,7 @@ struct SettingValue {
     std::string section, key, value;
 };
 bool SaveSettings(const std::vector<SettingValue>& values);
+// Whether the last SaveSettings changed something that acts from the next start of the game only.
+bool RestartWanted();
 
 } // namespace eu4cp

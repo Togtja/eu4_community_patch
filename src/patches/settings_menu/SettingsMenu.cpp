@@ -13,7 +13,8 @@
 // itself), opened from the game's menus (MenuEntries.h). It belongs to the idler that runs (main menu or game), which
 // is taken from the settings screen each of them sets up at its start (CSettingsScreen::SetupGamePane). Its checkboxes
 // are set from eu4cp.ini, and its Save button writes them back (SaveSettings), which also switches every patch that can
-// change while the game runs. The others are marked with a * and say in their tooltip that they wait for the next start.
+// change while the game runs. The others are marked with a * and say in their tooltip that they wait for the next start;
+// when one of them was changed, the game's yes/no dialog offers to restart now.
 //
 // Under the switches are two text fields with the settings as codes to share (core/SettingsCode.h). While the window is
 // open every frame compares them with the checkboxes (SyncCodes): a click changes the codes, and a whole code entered
@@ -34,11 +35,14 @@
 #include "core/Config.h"
 #include "core/Log.h"
 #include "core/Runtime.h"
+#include "core/Session.h"
 #include "core/SettingsCode.h"
+#include "game/Dialog.h"
 #include "game/GameTypes.h"
 #include "game/Gui.h"
 #include "patches/Patches.h"
 #include "patches/settings_menu/MenuEntries.h"
+#include "patches/settings_menu/Restart.h"
 #include "platform/Platform.h"
 
 namespace eu4cp::settings_menu {
@@ -468,7 +472,23 @@ void SyncCodes(bool first) {
     }
 }
 
-void EveryFrame() {
+// Set by AskToRestart.
+bool g_askRestart = false;
+
+void AskRestartNow(bool inGame) {
+    if (session::Current() == session::Kind::Multi)
+        return log::Info("settings_menu: a restart is needed; not asked in a multiplayer game");
+    log::Info("settings_menu: asks whether to restart the game now");
+    std::string text = game::dialog::Text("EU4CP_RESTART_TEXT",
+                                          "What you changed takes effect the next time the game starts.\n\nRestart it now?");
+    if (inGame)
+        text += "\n\n" + game::dialog::Text("EU4CP_RESTART_UNSAVED", "Progress you have not saved is lost.");
+    game::dialog::Ask(game::dialog::Text("EU4CP_RESTART_TITLE", "Restart the game?"), text, &game::dialog::RestartGame);
+}
+
+void EveryFrame(bool inGame) {
+    if (std::exchange(g_askRestart, false))
+        AskRestartNow(inGame);
     if (!g_dialog)
         return;
     if (game::gui::Find(kDialog))
@@ -478,11 +498,11 @@ void EveryFrame() {
 }
 void FrontIdleDetour(void* idler, bool arg) {
     g_frontIdle(idler, arg);
-    EveryFrame();
+    EveryFrame(false);
 }
 void GameIdleDetour(void* idler, bool arg) {
     g_gameIdle(idler, arg);
-    EveryFrame();
+    EveryFrame(true);
 }
 
 void OnSave() {
@@ -498,9 +518,12 @@ void OnSave() {
         log::Warn("settings_menu: no checkbox found; nothing saved");
         return;
     }
-    if (SaveSettings(values))
-        for (const SettingValue& v : values)
-            Remember(v);
+    if (!SaveSettings(values))
+        return;
+    for (const SettingValue& v : values)
+        Remember(v);
+    if (RestartWanted())
+        AskToRestart();
 }
 
 void OnCancel() {
@@ -635,6 +658,10 @@ void ValidatedDetour(void* manager, bool valid) {
 
 } // namespace
 
+void AskToRestart() {
+    g_askRestart = true;
+}
+
 bool Install(PatchContext& ctx) {
     const auto& g = ctx.game;
     f             = {g.Offset(GameField::CSettingsScreen_Idler),
@@ -664,7 +691,7 @@ bool Install(PatchContext& ctx) {
     g_localize    = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
     g_getCheckbox = reinterpret_cast<GetCheckboxFn>(g.Get(GameFn::CFixedWindow_GetCheckbox));
     g_activate    = reinterpret_cast<ActivateFn>(g.Get(GameFn::CCheckBox_ActivateCurrentState));
-    if (!game::BindHeap(g))
+    if (!game::BindHeap(g) || !game::dialog::Bind(g))
         return false;
     g_dialogCtor    = reinterpret_cast<DialogCtorFn>(g.Get(GameFn::CEU3Dialog_Ctor));
     g_addUpdateable = reinterpret_cast<AddUpdateableFn>(g.Get(GameFn::CEU3Idler_AddUpdateable));
