@@ -82,6 +82,8 @@
  EU4CP_TIP_ui_scale:0 "Makes the whole interface larger on 2K and 4K screens, also that of mods, by setting the game's own §YGUI Scale§! to suit your resolution. If you choose another scale than 1 in the video settings, that one is kept."
  EU4CP_NAME_tall_windows:0 "Taller windows"
  EU4CP_TIP_tall_windows:0 "On 2K and 4K screens, windows with lists use the height of the screen, also those of mods. The peace window, for example, shows about 16 provinces at a time instead of 5, and the Holy Roman Empire's shows all of its princes."
+ EU4CP_NAME_sharp_pictures:0 "Clean pictures when scaled"
+ EU4CP_TIP_sharp_pictures:0 "When §YGUI Scale§! in the video settings is above 1, the unpatched game draws icons, frames and flags with jagged edges. This draws them smooth and sharp, also those of your mods."
  EU4CP_NAME_sharp_text:0 "Sharp text when scaled"
  EU4CP_TIP_sharp_text:0 "When §YGUI Scale§! in the video settings is above 1, the unpatched game stretches its text, which makes it soft. This draws it from larger letters instead, with the fonts of the game or of your mods. Text keeps its size and place."
  EU4CP_NAME_update_notice:0 "Tell about new versions"

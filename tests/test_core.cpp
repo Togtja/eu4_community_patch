@@ -27,6 +27,7 @@
 #include "core/Session.h"
 #include "core/SettingsCode.h"
 #include "core/Sha256.h"
+#include "core/Shaders.h"
 #include "core/Svg.h"
 #include "core/Update.h"
 #include "core/Version.h"
@@ -679,7 +680,7 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "3zzzz1-1z");
+    CHECK(code::Everything(everything) == "7zzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
@@ -687,7 +688,7 @@ static void TestSettingsCode() {
     };
     CHECK(code::Everything([&](const std::string& s, const std::string& k) {
               return code::OnlyElsewhere(k) || byDefault(s, k);
-          }) == "3gfzz1-2");
+          }) == "7gfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -725,6 +726,32 @@ static void TestSettingsCode() {
 static int NumberAfter(const std::string& text, const std::string& name, const std::string& key) {
     const size_t at = text.find(key, text.find("\"" + name + "\""));
     return at == std::string::npos ? -9999 : static_cast<int>(std::strtol(text.c_str() + at + key.size(), nullptr, 10));
+}
+
+static void TestSharpPictures() {
+    const std::string shader = R"(Samplers = { MapTexture = { MagFilter = "Point" MipFilter = "None" MinFilter = "Point" } }
+VertexShader = { MainCode VertexShader [[ VS_OUTPUT main() { } ]] }
+PixelShader = {
+	MainCode PixelUp
+	[[
+		float4 main( VS_OUTPUT v ) : PDX_COLOR { return tex2D( MapTexture, v.vTexCoord ) * tex2D(Mask,v.zw) * mytex2D( A, b ); }
+	]]
+	MainCode PixelPlain [[ float4 main() : PDX_COLOR { return tex2D; } ]]
+}
+Effect Up { PixelShader = "PixelUp" })";
+    const std::string sharp  = WithSharpPictures(shader);
+    CHECK(sharp.contains("return Eu4cpSharpMapTexture( v.vTexCoord ) * Eu4cpSharpMask(v.zw) * mytex2D( A, b ); }"));
+    CHECK(sharp.contains("float4 Eu4cpSharpMapTexture( float2 uv )") && sharp.contains("tex2D( Mask, uv - dx )"));
+    CHECK(sharp.contains("MagFilter = \"Linear\" MipFilter = \"None\" MinFilter = \"Linear\""));
+    // The rest stays as it is, and one shader has each function once.
+    CHECK(sharp.contains("[[ VS_OUTPUT main() { } ]]") && sharp.contains("[[ float4 main() : PDX_COLOR { return tex2D; } ]]"));
+    CHECK(sharp.ends_with("Effect Up { PixelShader = \"PixelUp\" }"));
+    CHECK(sharp.find("float4 Eu4cpSharpMask(") == sharp.rfind("float4 Eu4cpSharpMask("));
+    CHECK(WithSharpPictures("PixelShader = { MainCode A [[ return Color; ]] }").empty());
+    CHECK(WithSharpPictures("MainCode A [[ tex2D( B, c )").empty()); // cut off
+    CHECK(WithSmoothPictures(R"(MagFilter = "Linear" MinFilter = "Point" [[ tex2D( A, b ) ]])") ==
+          R"(MagFilter = "Linear" MinFilter = "Linear" [[ tex2D( A, b ) ]])");
+    CHECK(WithSmoothPictures(R"(MinFilter = "Linear")").empty());
 }
 
 static void TestTallWindows() {
@@ -861,6 +888,7 @@ int main() {
     TestGuiScale();
     TestFontSheet();
     TestTallWindows();
+    TestSharpPictures();
     TestSettingsCode();
     TestCompanionMod();
     TestUpdate();

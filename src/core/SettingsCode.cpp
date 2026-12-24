@@ -44,6 +44,7 @@ constexpr const char* kPatches[] = {
     "sharp_text",
     "ui_scale",
     "tall_windows",
+    "sharp_pictures",
 };
 // Only on one system: the last character before the dash.
 constexpr const char* kOneSystem[] = {

@@ -91,12 +91,14 @@ set(EU4CP_SHARED_SOURCES
   src/core/Session.cpp
   src/core/SettingsCode.cpp
   src/core/Sha256.cpp
+  src/core/Shaders.cpp
   src/core/Svg.cpp
   src/core/Update.cpp
   src/core/Version.cpp
   src/game/GameBinding.cpp
   src/game/Dialog.cpp
   src/game/GameTypes.cpp
+  src/game/GameFiles.cpp
   src/game/Gui.cpp
   src/patches/Patches.cpp
   src/patches/speed5_frame_interval/FrameInterval.cpp
@@ -114,6 +116,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/settings_menu/SettingsMenu.cpp
   src/patches/join_settings/JoinSettings.cpp
   src/patches/sharp_text/SharpText.cpp
+  src/patches/sharp_pictures/SharpPictures.cpp
   src/patches/tall_windows/TallWindows.cpp
   src/patches/ui_scale/UiScale.cpp
   src/patches/update_notice/UpdateNotice.cpp

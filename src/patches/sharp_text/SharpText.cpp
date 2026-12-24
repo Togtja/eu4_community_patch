@@ -11,6 +11,10 @@
 // Text boxes draw their letters straight to the screen. Buttons draw theirs into a texture once (RenderToTexture), of
 // the size the text has before the stretching. The patch makes that texture as many times larger; the game's drawing
 // into it and from it goes by the size it asked for, and the viewport by the texture's own, so nothing else changes.
+//
+// At a scale between two whole numbers the larger letters are made a little smaller again on the screen. The game's
+// shader for text (gfx/FX/text.shader) then takes the nearest pixel and so leaves out whole columns of a letter. The
+// patch has it sample smoothly: a copy of that shader, the game's or a mod's, is mounted in front of it.
 
 #include <algorithm>
 #include <atomic>
@@ -26,6 +30,8 @@
 #include "core/FontSheet.h"
 #include "core/Log.h"
 #include "core/Sha256.h"
+#include "core/Shaders.h"
+#include "game/GameFiles.h"
 #include "game/GameTypes.h"
 #include "patches/Patches.h"
 
@@ -39,22 +45,13 @@ constexpr int kMostTimes    = 4;
 // Larger fonts than this have detail enough (the map's 100-pixel one); their pictures would get too large.
 constexpr int kLargestFont = 60;
 // Part of the file names: raise it when EnlargeFont draws differently.
-constexpr int kDrawing          = 1;
-constexpr const char* kFolder   = "eu4cp_fonts"; // in the game's file system
-constexpr int64_t kLargestInput = int64_t{64} << 20;
+constexpr int kDrawing        = 1;
+constexpr const char* kFolder = "eu4cp_fonts"; // in the game's file system
+constexpr const char* kShader = "gfx/FX/text.shader";
 
 struct {
-    ptrdiff_t graphics, scaledPath, path, characterScale, guiScale;
+    ptrdiff_t graphics, scaledPath, path, characterScale, guiScale, settingsGuiScale;
 } f;
-
-using MountFn      = int (*)(const char* dir, const char* mountPoint, int append);
-using OpenReadFn   = void* (*)(const char* path);
-using ReadBytesFn  = int64_t (*)(void* file, void* to, uint64_t size);
-using CloseFn      = int (*)(void* file);
-MountFn g_mount    = nullptr;
-OpenReadFn g_open  = nullptr;
-ReadBytesFn g_read = nullptr;
-CloseFn g_close    = nullptr;
 
 using InitPostReadFn                = void (*)(void* font);
 InitPostReadFn g_initPostRead       = nullptr;
@@ -84,43 +81,20 @@ CreateTargetFn g_createTargetDx9 = nullptr;
 DescribeFn g_describeDx9         = nullptr;
 #endif
 
+void (*g_settingsRead)(void* settings)                           = nullptr;
+void (*g_mountGameVfs)(void* dlcManager, const void* path, bool) = nullptr;
+const char* g_settings                                           = nullptr; // the game's CGraphicsSettings
+
 // Where the larger fonts are written; mounted as "/". A std::string: Install runs before this library's globals that
 // need a constructor (a std::filesystem::path does) are made.
 constinit std::string g_folder;
+constinit std::string g_shaderFolder;
 std::atomic<int> g_fonts{0};
 std::atomic<int> g_times{1}; // how much larger the letters are; 1 before the first one
 
 template<class T>
 T& At(void* object, ptrdiff_t offset) {
     return *reinterpret_cast<T*>(static_cast<char*>(object) + offset);
-}
-
-// A file as the game sees it (a mod's in place of the game's); empty if there is none.
-std::string ReadGameFile(const std::string& path) {
-    void* file = g_open(path.c_str());
-    if (!file)
-        return {};
-    std::string text;
-    char block[16384];
-    for (int64_t n = g_read(file, block, sizeof block); n > 0 && std::ssize(text) < kLargestInput;
-         n         = g_read(file, block, sizeof block))
-        text.append(block, static_cast<size_t>(n));
-    g_close(file);
-    return text;
-}
-
-bool Write(const std::filesystem::path& file, const std::string& text) {
-    // Under another name first: a second game may be reading the folder.
-    auto part = file;
-    part += std::format(".{:x}", reinterpret_cast<uintptr_t>(&part));
-    {
-        std::ofstream out(part, std::ios::binary | std::ios::trunc);
-        if (!(out && (out << text) && out.flush()))
-            return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(part, file, ec);
-    return !ec;
 }
 
 std::string Fingerprint(const std::string& fnt, const std::string& picture) {
@@ -133,14 +107,14 @@ std::string Fingerprint(const std::string& fnt, const std::string& picture) {
 // The path (without extension) of the larger copy of a font, written if it is not there yet. Empty if the font stays
 // as it is.
 std::string LargerFont(const std::string& path, int times) {
-    const std::string fnt = ReadGameFile(path + ".fnt");
+    const std::string fnt = files::Read(path + ".fnt");
     const int lineHeight  = FontLineHeight(fnt);
     if (lineHeight <= 0 || lineHeight > kLargestFont)
         return {};
     // CTextureHandler takes a .dds if there is one, whatever the name asked for.
-    std::string picture = ReadGameFile(path + ".dds");
+    std::string picture = files::Read(path + ".dds");
     if (picture.empty())
-        picture = ReadGameFile(path + ".tga");
+        picture = files::Read(path + ".tga");
     std::string name = std::format("{}/{}_{}_{}", kFolder, Fingerprint(fnt, picture), times, kDrawing);
     const auto file  = std::filesystem::path(g_folder) / name;
     std::error_code ec;
@@ -152,7 +126,7 @@ std::string LargerFont(const std::string& path, int times) {
         return {};
     }
     std::filesystem::create_directories(file.parent_path(), ec);
-    if (!Write(file.string() + ".tga", larger->tga) || !Write(file.string() + ".fnt", larger->fnt)) {
+    if (!files::Write(file.string() + ".tga", larger->tga) || !files::Write(file.string() + ".fnt", larger->fnt)) {
         log::Warn("sharp_text: {} stays as it is: cannot write in {}", path, file.parent_path().string());
         return {};
     }
@@ -163,7 +137,7 @@ bool Mounted() {
     static const bool s_mounted = [] {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(g_folder) / kFolder, ec);
-        const bool mounted = g_mount(g_folder.c_str(), "/", 1) != 0;
+        const bool mounted = files::Mount(g_folder, false);
         if (!mounted)
             log::Error("sharp_text: cannot mount {}", g_folder);
         return mounted;
@@ -192,6 +166,27 @@ void InitPostReadDetour(void* font) {
         g_times = times;
         log::Info("sharp_text: GUI scale {:.1f}, letters {} times as large", scale, times);
     }
+}
+
+void SettingsReadDetour(void* settings) {
+    g_settingsRead(settings);
+    g_settings = static_cast<const char*>(settings);
+}
+
+void MountSmoothShader() {
+    const std::string shader = WithSmoothPictures(files::Read(kShader));
+    if (shader.empty())
+        return;
+    if (!files::Write(std::filesystem::path(g_shaderFolder) / kShader, shader) || !files::Mount(g_shaderFolder, true))
+        log::Warn("sharp_text: cannot mount {}, some letters will miss a column", g_shaderFolder);
+}
+
+void MountGameVfsDetour(void* dlcManager, const void* path, bool arg) {
+    g_mountGameVfs(dlcManager, path, arg);
+    // Only now, with the game's window made, is the scale final (ui_scale). In thousandths.
+    if (g_settings != nullptr &&
+        static_cast<float>(*reinterpret_cast<const int*>(g_settings + f.settingsGuiScale)) >= kScaledFrom * 1000)
+        MountSmoothShader();
 }
 
 // While this thread is in RenderToTexture of a font with larger letters: how many times larger its texture is.
@@ -271,14 +266,13 @@ bool Install(PatchContext& ctx) {
                      g.Offset(GameField::CBitmapFont_ScaledAssetPath),
                      g.Offset(GameField::CBitmapFont_AssetPath),
                      g.Offset(GameField::CBitmapFont_CharacterScale),
-                     g.Offset(GameField::CGraphics_GuiScale)};
+                     g.Offset(GameField::CGraphics_GuiScale),
+                     g.Offset(GameField::CGraphicsSettings_GuiScale)};
     if (!game::BindHeap(g))
         return false;
-    g_folder = (ctx.dataDir / "fonts").string();
-    g_mount  = reinterpret_cast<MountFn>(g.Get(GameFn::PHYSFS_mount));
-    g_open   = reinterpret_cast<OpenReadFn>(g.Get(GameFn::PHYSFS_openRead));
-    g_read   = reinterpret_cast<ReadBytesFn>(g.Get(GameFn::PHYSFS_readBytes));
-    g_close  = reinterpret_cast<CloseFn>(g.Get(GameFn::PHYSFS_close));
+    g_folder       = (ctx.dataDir / "fonts").string();
+    g_shaderFolder = (ctx.dataDir / "sharp_text").string();
+    files::Init(g);
     ctx.hooks.Add(g.Get(GameFn::CBitmapFont_InitPostRead), &InitPostReadDetour, &g_initPostRead, "CBitmapFont::InitPostRead");
     ctx.hooks.Add(g.Get(GameFn::CBitmapFont_RenderToTexture),
                   &RenderToTextureDetour,
@@ -289,6 +283,11 @@ bool Install(PatchContext& ctx) {
                   &g_createTarget,
                   "GfxCreateRenderTargetTexture");
     ctx.hooks.Add(g.Get(GameFn::GfxGetTextureDescription), &DescribeDetour<&g_describe>, &g_describe, "GfxGetTextureDescription");
+    ctx.hooks.Add(g.Get(GameFn::CGraphicsSettings_InitPostRead),
+                  &SettingsReadDetour,
+                  &g_settingsRead,
+                  "CGraphicsSettings::InitPostRead");
+    ctx.hooks.Add(g.Get(GameFn::MountGameVFS), &MountGameVfsDetour, &g_mountGameVfs, "MountGameVFS");
 #ifdef _WIN32
     // The Windows game picks OpenGL's or DirectX's when it starts.
     ctx.hooks.Add(g.Get(GameFn::GfxCreateRenderTargetTextureDX9),

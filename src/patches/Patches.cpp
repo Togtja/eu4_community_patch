@@ -1,5 +1,7 @@
 #include "patches/Patches.h"
 
+#include "game/GameFiles.h"
+
 namespace eu4cp {
 
 const char* PatchClassName(PatchClass cls) {
@@ -118,27 +120,19 @@ constexpr GameFn kUiScaleNeeds[]     = {GameFn::CGraphicsSettings_InitPostRead,
                                         GameFn::CTooltipViewController_GetAdjustedTooltipPosition};
 constexpr GameVar kUiScaleVars[]     = {GameVar::CTooltipViewController_Offset, GameVar::CTooltipViewController_BigOffsetAbove};
 constexpr GameField kUiScaleFields[] = {GameField::CGraphicsSettings_Resolution, GameField::CGraphicsSettings_GuiScale};
-constexpr GameFn kTallWindowsNeeds[] = {GameFn::CGraphicsSettings_InitPostRead,
-                                        GameFn::MountGameVFS,
-                                        GameFn::PHYSFS_mount,
-                                        GameFn::PHYSFS_openRead,
-                                        GameFn::PHYSFS_readBytes,
-                                        GameFn::PHYSFS_close,
-                                        GameFn::PHYSFS_enumerateFiles,
-                                        GameFn::PHYSFS_freeList};
+constexpr GameFn kTallWindowsNeeds[] = {GameFn::CGraphicsSettings_InitPostRead, GameFn::MountGameVFS, EU4CP_GAME_FILES_NEEDS};
 constexpr GameFn kSharpTextNeeds[]   = {
     GameFn::CBitmapFont_InitPostRead,
     GameFn::CBitmapFont_RenderToTexture,
     GameFn::GfxCreateRenderTargetTexture,
     GameFn::GfxGetTextureDescription,
+    GameFn::CGraphicsSettings_InitPostRead,
+    GameFn::MountGameVFS,
 #ifdef _WIN32
     GameFn::GfxCreateRenderTargetTextureDX9,
     GameFn::GfxGetTextureDescriptionDX9,
 #endif
-    GameFn::PHYSFS_mount,
-    GameFn::PHYSFS_openRead,
-    GameFn::PHYSFS_readBytes,
-    GameFn::PHYSFS_close,
+    EU4CP_GAME_FILES_NEEDS,
 };
 constexpr GameField kSharpTextFields[] = {
     GameField::CBitmapFont_Graphics,
@@ -146,6 +140,7 @@ constexpr GameField kSharpTextFields[] = {
     GameField::CBitmapFont_ScaledAssetPath,
     GameField::CBitmapFont_CharacterScale,
     GameField::CGraphics_GuiScale,
+    GameField::CGraphicsSettings_GuiScale,
 };
 constexpr GameFn kMenuDialogNeeds[]   = {GameFn::CFrontEnd_Idle}; // and game::dialog::Needs(): Install checks
 constexpr GameFn kSettingsMenuNeeds[] = {
@@ -812,6 +807,18 @@ const PatchDef kPatches[] = {
         .needsFields = kSharpTextFields,
         .install     = sharp_text::Install,
         .report      = sharp_text::Report,
+    },
+    {
+        .key   = "sharp_pictures",
+        .topic = "interface",
+        .description =
+            "Clean icons, frames and flags when the game's GUI scale (video settings) is above 1, instead of jagged ones: "
+            "changes how the game's or a mod's interface shaders sample pictures",
+        .cls         = PatchClass::Local,
+        .defaultOn   = true,
+        .needs       = kTallWindowsNeeds,
+        .needsFields = kUiScaleFields,
+        .install     = sharp_pictures::Install,
     },
     {
         .key   = "tall_windows",

@@ -29,6 +29,7 @@
 #include "core/Log.h"
 #include "core/Picture.h"
 #include "core/Sha256.h"
+#include "game/GameFiles.h"
 #include "patches/Patches.h"
 
 namespace eu4cp::tall_windows {
@@ -104,7 +105,6 @@ constexpr int kVersion = 2;
 // height needs a try.
 constexpr float kWorstSeam      = 0.08F;
 constexpr float kGoodSeam       = 0.015F;
-constexpr int64_t kLargestInput = int64_t{64} << 20;
 constexpr const char* kPictures = "gfx/interface/eu4cp_tall";
 // Screens of this height or less keep the game's windows.
 constexpr int kNormalHeight = 1080;
@@ -115,40 +115,14 @@ struct {
 
 using InitPostReadFn          = void (*)(void* settings);
 using MountGameVfsFn          = void (*)(void* dlcManager, const void* path, bool);
-using MountFn                 = int (*)(const char* dir, const char* mountPoint, int append);
-using OpenReadFn              = void* (*)(const char* path);
-using ReadBytesFn             = int64_t (*)(void* file, void* to, uint64_t size);
-using CloseFn                 = int (*)(void* file);
-using EnumerateFn             = char** (*)(const char* dir);
-using FreeListFn              = void (*)(void* list);
 InitPostReadFn g_initPostRead = nullptr;
 MountGameVfsFn g_mountGameVfs = nullptr;
-MountFn g_mount               = nullptr;
-OpenReadFn g_open             = nullptr;
-ReadBytesFn g_read            = nullptr;
-CloseFn g_close               = nullptr;
-EnumerateFn g_enumerate       = nullptr;
-FreeListFn g_freeList         = nullptr;
 
 // A std::string: Install runs before globals that need a constructor are made.
 constinit std::string g_folder;
 const char* g_settings = nullptr; // the game's CGraphicsSettings
 int g_screenHeight     = 0;       // in the interface's units
 int g_grown            = 0;
-
-// A file as the game sees it (a mod's in place of the game's); empty if there is none.
-std::string ReadGameFile(const std::string& path) {
-    void* file = g_open(path.c_str());
-    if (!file)
-        return {};
-    std::string text;
-    std::array<char, 16384> block{};
-    for (int64_t n = g_read(file, block.data(), block.size()); n > 0 && std::ssize(text) < kLargestInput;
-         n         = g_read(file, block.data(), block.size()))
-        text.append(block.data(), static_cast<size_t>(n));
-    g_close(file);
-    return text;
-}
 
 struct GameFile {
     std::string path;
@@ -157,17 +131,11 @@ struct GameFile {
 
 // The interface's files of one kind, in the order the game reads them (by name).
 std::vector<GameFile> InterfaceFiles(std::string_view extension) {
-    std::vector<GameFile> files;
-    char** names = g_enumerate("interface");
-    for (char** name = names; name && *name; ++name)
-        if (std::string_view(*name).ends_with(extension))
-            files.push_back({.path = std::string("interface/") + *name, .text = {}});
-    if (names)
-        g_freeList(static_cast<void*>(names));
-    std::ranges::sort(files, {}, &GameFile::path);
-    for (GameFile& file : files)
-        file.text = ReadGameFile(file.path);
-    return files;
+    std::vector<GameFile> found;
+    for (const std::string& name : files::Names("interface"))
+        if (name.ends_with(extension))
+            found.push_back({.path = "interface/" + name, .text = files::Read("interface/" + name)});
+    return found;
 }
 
 // The file with a sprite's picture. The game takes a .dds if there is one, whatever the name asked for, and allows // in
@@ -176,15 +144,8 @@ std::string ReadPictureFile(std::string path) {
     for (size_t at = path.find("//"); at != std::string::npos; at = path.find("//", at))
         path.erase(at, 1);
     std::ranges::replace(path, '\\', '/');
-    std::string file = ReadGameFile(path.substr(0, path.rfind('.')) + ".dds");
-    return file.empty() ? ReadGameFile(path) : file;
-}
-
-bool Write(const std::filesystem::path& file, std::string_view text) {
-    std::error_code ec;
-    std::filesystem::create_directories(file.parent_path(), ec);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    return out && (out << text) && out.flush();
+    std::string file = files::Read(path.substr(0, path.rfind('.')) + ".dds");
+    return file.empty() ? files::Read(path) : file;
 }
 
 struct Interface {
@@ -348,7 +309,7 @@ bool WriteSwapped(const Job& job, const WindowPlan& plan, Interface& files, cons
         const std::string to = std::format("{}/{}.tga", kPictures, job.window.swapped[i]);
         GameFile& gfx        = files.gfx[job.swapped[i].gfx];
         gfx.text             = WithPicture(gfx.text, job.window.swapped[i], to);
-        if (!Write(folder / to, WriteTga(*picture)) || !Write(folder / gfx.path, gfx.text))
+        if (!files::Write(folder / to, WriteTga(*picture)) || !files::Write(folder / gfx.path, gfx.text))
             return false;
     }
     return true;
@@ -389,7 +350,7 @@ bool WriteWindow(const Job& job, Interface& files, const std::filesystem::path& 
             continue;
         sprites[i]           = std::format("GFX_eu4cp_{}_{}", window.name, i);
         const std::string to = std::format("{}/{}_{}.tga", kPictures, window.name, i);
-        if (!Write(folder / to, WriteTga(*picture)))
+        if (!files::Write(folder / to, WriteTga(*picture)))
             return false;
         definitions += "\t" + RenamedSprite(job.backgrounds[i].sprite, sprites[i], to) + "\n";
     }
@@ -402,7 +363,7 @@ bool WriteWindow(const Job& job, Interface& files, const std::filesystem::path& 
             file.text = WithSprite(file.text, window.chart, name);
         }
     }
-    return Write(folder / file.path, file.text);
+    return files::Write(folder / file.path, file.text);
 }
 
 // Writes the taller windows into the folder; how many there are.
@@ -411,7 +372,9 @@ int WriteWindows(const std::vector<Job>& jobs, Interface& files, const std::file
     // A file may hold several of the windows.
     const auto windows =
         std::ranges::count_if(jobs, [&](const Job& job) { return WriteWindow(job, files, folder, definitions); });
-    return Write(folder / "interface/eu4cp_tall.gfx", "spriteTypes = {\n" + definitions + "}\n") ? static_cast<int>(windows) : 0;
+    return files::Write(folder / "interface/eu4cp_tall.gfx", "spriteTypes = {\n" + definitions + "}\n") ?
+               static_cast<int>(windows) :
+               0;
 }
 
 std::string Fingerprint(const std::vector<Job>& jobs, const Interface& files) {
@@ -446,7 +409,7 @@ std::string TallWindowsFolder() {
         std::error_code ec;
         std::filesystem::remove_all(g_folder, ec); // those for other files or another screen
         g_grown = WriteWindows(jobs, files, folder);
-        if (!Write(done, std::to_string(g_grown) + "\n"))
+        if (!files::Write(done, std::to_string(g_grown) + "\n"))
             log::Warn("tall_windows: cannot write in {}", g_folder);
     }
     return g_grown > 0 ? folder.string() : std::string{};
@@ -476,7 +439,7 @@ void MountGameVfsDetour(void* dlcManager, const void* path, bool arg) {
     const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
     if (folder.empty())
         return;
-    if (g_mount(folder.c_str(), nullptr, 0) == 0) // 0: in front
+    if (!files::Mount(folder, true))
         log::Error("tall_windows: cannot mount {}", folder);
     else
         log::Info("tall_windows: {} windows made taller for a height of {} ({:.2f} s)", g_grown, g_screenHeight, took.count());
@@ -488,12 +451,7 @@ bool Install(PatchContext& ctx) {
     const auto& g = ctx.game;
     f             = {g.Offset(GameField::CGraphicsSettings_Resolution), g.Offset(GameField::CGraphicsSettings_GuiScale)};
     g_folder      = (ctx.dataDir / "tall_windows").string();
-    g_mount       = reinterpret_cast<MountFn>(g.Get(GameFn::PHYSFS_mount));
-    g_open        = reinterpret_cast<OpenReadFn>(g.Get(GameFn::PHYSFS_openRead));
-    g_read        = reinterpret_cast<ReadBytesFn>(g.Get(GameFn::PHYSFS_readBytes));
-    g_close       = reinterpret_cast<CloseFn>(g.Get(GameFn::PHYSFS_close));
-    g_enumerate   = reinterpret_cast<EnumerateFn>(g.Get(GameFn::PHYSFS_enumerateFiles));
-    g_freeList    = reinterpret_cast<FreeListFn>(g.Get(GameFn::PHYSFS_freeList));
+    files::Init(g);
     ctx.hooks.Add(g.Get(GameFn::CGraphicsSettings_InitPostRead),
                   &InitPostReadDetour,
                   &g_initPostRead,
