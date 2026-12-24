@@ -16,6 +16,9 @@
 //   online            waits until the game has connected to Paradox's multiplayer service (-nakamamp), plus 2 s:
 //                     before that the Multiplayer button does nothing
 //   pause             the game stays paused from here on (single player), e.g. to look at its windows
+//   console COMMAND   one console command (a game must be running)
+//   follow FILE       runs the steps written to FILE, one in a line, as they come, until the line "end": to look around in
+//                     a running game from outside. One that fails, after 3 s, is logged and does not end the run.
 //   dump [TEXT]       logs the names in CGui's object list (those containing TEXT), to find paths
 // Each step is tried every frame until it succeeds; a step that cannot succeed within 60 s fails the run.
 
@@ -27,6 +30,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,8 +44,9 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr double kStepTimeout = 60.0;
-constexpr double kFileTimeout = 300.0; // another game has to start and join first
+constexpr double kStepTimeout   = 60.0;
+constexpr double kFileTimeout   = 300.0; // another game has to start and join first
+constexpr double kFollowTimeout = 3.0;
 
 struct Step {
     std::string verb, path, text;
@@ -86,6 +92,8 @@ std::vector<Step>* g_steps = nullptr;
 bool g_hold                = false; // after a "pause" step
 std::string* g_failure     = nullptr;
 size_t g_next              = 0;
+ConsoleFn g_console        = nullptr;
+size_t g_followed          = 0; // lines of the file of a "follow" step that are done
 std::atomic<bool> g_online{false};
 bool g_selected   = false;
 const char* g_why = ""; // why the current step could not run yet
@@ -158,8 +166,18 @@ void Dump(const std::string& filter) {
     log::Info("autotest: ui dump{}: {} objects; {}", filter.empty() ? "" : " \"" + filter + "\"", end - begin, names);
 }
 
+bool Follow(const std::string& file);
+
 // True when the step is done.
 bool Run(const Step& s) {
+    if (s.verb == "follow")
+        return Follow(s.path);
+    if (s.verb == "console") {
+        g_why = "no console";
+        if (g_console)
+            g_console(s.text);
+        return g_console != nullptr;
+    }
     if (s.verb == "wait")
         return SinceStepStart() >= s.seconds;
     if (s.verb == "file") {
@@ -224,9 +242,57 @@ bool Run(const Step& s) {
     return false;
 }
 
+// Nothing (logged) if there is no such step.
+std::optional<Step> Parse(const std::string& one) {
+    Step s;
+    const size_t sp1       = std::min(one.find(' '), one.size());
+    s.verb                 = one.substr(0, sp1);
+    const std::string rest = Trim(one.substr(std::min(sp1 + 1, one.size())));
+    if (s.verb == "wait") {
+        s.seconds = std::strtod(rest.c_str(), nullptr);
+    }
+    else if (s.verb == "click" || s.verb == "file" || s.verb == "follow") {
+        s.path = rest;
+    }
+    else if (s.verb == "type") {
+        const size_t sp2 = std::min(rest.find(' '), rest.size());
+        s.path           = rest.substr(0, sp2);
+        s.text           = rest.substr(std::min(sp2 + 1, rest.size()));
+    }
+    else if (s.verb == "select" || s.verb == "dump" || s.verb == "console") {
+        s.text = rest;
+    }
+    else if (s.verb != "online" && s.verb != "pause") {
+        log::Error("autotest: ui: unknown step \"{}\"", one);
+        return std::nullopt;
+    }
+    return s;
+}
+
+// Runs the next line of the file, if there is one. True after "end".
+bool Follow(const std::string& file) {
+    std::ifstream in(file);
+    std::string line;
+    for (size_t i = 0; i <= g_followed; ++i)
+        if (!std::getline(in, line) || in.eof()) // the last line counts once its end is written
+            return false;
+    line = Trim(line);
+    if (line == "end")
+        return true;
+    const auto step = line.empty() || line.starts_with("follow") ? std::nullopt : Parse(line);
+    const bool done = step && Run(*step);
+    if (!done && step && SinceStepStart() < std::max(kFollowTimeout, step->seconds + 1))
+        return false;
+    ++g_followed;
+    log::Info("autotest: line {} {}: {}{}{}", g_followed, done ? "done" : "failed", line, done ? "" : ": ", done ? "" : g_why);
+    g_stepStart = Clock::now();
+    return false;
+}
+
 } // namespace
 
-bool Configure(const std::string& steps, const GameBinding& g) {
+bool Configure(const std::string& steps, const GameBinding& g, ConsoleFn console) {
+    g_console = console;
     for (GameFn fn : {GameFn::CFixedWindow_GetFixedWindow,
                       GameFn::CFixedWindow_GetButton,
                       GameFn::CFixedWindow_GetEditBox,
@@ -268,29 +334,12 @@ bool Configure(const std::string& steps, const GameBinding& g) {
         start                 = end + 1;
         if (one.empty())
             continue;
-        Step s;
-        const size_t sp1       = std::min(one.find(' '), one.size());
-        s.verb                 = one.substr(0, sp1);
-        const std::string rest = Trim(one.substr(std::min(sp1 + 1, one.size())));
-        if (s.verb == "wait") {
-            s.seconds = std::strtod(rest.c_str(), nullptr);
-        }
-        else if (s.verb == "click" || s.verb == "file") {
-            s.path = rest;
-        }
-        else if (s.verb == "type") {
-            const size_t sp2 = std::min(rest.find(' '), rest.size());
-            s.path           = rest.substr(0, sp2);
-            s.text           = rest.substr(std::min(sp2 + 1, rest.size()));
-        }
-        else if (s.verb == "select" || s.verb == "dump") {
-            s.text = rest;
-        }
-        else if (s.verb != "online" && s.verb != "pause") {
-            log::Error("autotest: ui: unknown step \"{}\"; no ui steps", one);
+        const auto s = Parse(one);
+        if (!s) {
+            log::Error("autotest: ui: no ui steps");
             return false;
         }
-        g_steps->push_back(s);
+        g_steps->push_back(*s);
     }
     log::Info("autotest: ui: {} step(s)", g_steps->size());
     return true;
@@ -318,6 +367,8 @@ void Tick() {
         g_stepStarted = false;
         return;
     }
+    if (s.verb == "follow")
+        return;
     const double limit = s.verb == "file" ? kFileTimeout : kStepTimeout;
     if (SinceStepStart() > limit)
         *g_failure = "ui step " + std::to_string(g_next + 1) + " (" + s.verb + " " + s.path + ") not possible within " +

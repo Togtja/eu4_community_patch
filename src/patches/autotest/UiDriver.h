@@ -7,8 +7,11 @@
 
 namespace eu4cp::autotest::ui {
 
-// Parses the steps (separated by ';') and binds what they need; false (logged) when the game lacks a function.
-bool Configure(const std::string& steps, const GameBinding& g);
+using ConsoleFn = void (*)(const std::string& command);
+
+// Parses the steps (separated by ';') and binds what they need; false (logged) when the game lacks a function. `console`
+// runs a console command, for the steps that do; null if that is not possible.
+bool Configure(const std::string& steps, const GameBinding& g, ConsoleFn console);
 bool Configured();
 // Runs the next step if it can, on the main thread (from the menu's and the game's idle). Each step is retried every
 // frame until it succeeds or its time runs out.

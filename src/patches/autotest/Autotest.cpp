@@ -107,19 +107,14 @@ using ConsoleExecuteFn = void* (*)(void* result, void* manager, const void* word
 ConsoleExecuteFn g_consoleExecute = nullptr;
 void** g_consoleManager           = nullptr;
 
-// Runs the commands (separated by ';') once per process: in the first game, not in a game continued after a return
-// to the menu.
-void RunConsole() {
-    static bool done = false;
-    if (done)
-        return;
-    done = true;
+// Runs the commands (separated by ';').
+void RunCommands(const std::string& commands) {
     if (!*g_consoleManager)
         return log::Error("autotest: no console manager; no console command run");
     size_t start = 0;
-    while (start <= g_console->size()) {
-        const size_t end          = std::min(g_console->find(';', start), g_console->size());
-        const std::string command = g_console->substr(start, end - start);
+    while (start <= commands.size()) {
+        const size_t end          = std::min(commands.find(';', start), commands.size());
+        const std::string command = commands.substr(start, end - start);
         start                     = end + 1;
         std::vector<std::string> words;
         for (size_t i = 0; i < command.size();) {
@@ -145,6 +140,13 @@ void RunConsole() {
         log::Info("autotest: console \"{}\" ran: \"{}\"", command.substr(command.find_first_not_of(' ')), text->Text());
         text->Free();
     }
+}
+
+// Once per process: in the first game, not in a game continued after a return to the menu.
+void RunConsole() {
+    static bool done = false;
+    if (!std::exchange(done, true))
+        RunCommands(*g_console);
 }
 std::string* g_save     = nullptr; // save = (file name in "save games")
 bool g_menuOnly         = false;   // menu_only = 1: only the ui steps, in the main menu
@@ -850,14 +852,13 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
 
     if (g_scenario)
         SetScenario(*g_scenario, g);
-    if (g_console) {
-        if (!g.Has(GameFn::CConsoleCmdManager_Execute) || !g.Has(GameVar::CConsoleCmdManager_pInstance))
-            return Refuse("cannot run console commands");
-        if (!game::BindHeap(g)) // the reply is freed on the game's heap
-            return Refuse("cannot run console commands");
+    // The reply is freed on the game's heap.
+    if (g.Has(GameFn::CConsoleCmdManager_Execute) && g.Has(GameVar::CConsoleCmdManager_pInstance) && game::BindHeap(g)) {
         g_consoleExecute = reinterpret_cast<ConsoleExecuteFn>(g.Get(GameFn::CConsoleCmdManager_Execute));
         g_consoleManager = g.As<void*>(GameVar::CConsoleCmdManager_pInstance);
     }
+    if (g_console && !g_consoleExecute)
+        return Refuse("cannot run console commands");
 
     auto* hooks = new HookSet(); // kept for the life of the process
     hooks->Add(g.Get(GameFn::CInGameIdler_Idle), &IdleDetour, &g_idle, "CInGameIdler::Idle");
@@ -876,7 +877,7 @@ void InstallIfRequested(const GameBinding& g, const std::filesystem::path& dataD
                    "CFrontEndState::TryContinueGame");
     }
     if (g_ui) {
-        if (!g.Has(GameFn::CFrontEnd_Idle) || !ui::Configure(*g_ui, g))
+        if (!g.Has(GameFn::CFrontEnd_Idle) || !ui::Configure(*g_ui, g, g_consoleExecute ? &RunCommands : nullptr))
             return Refuse("ui steps not available");
         if (g.Has(GameFn::CNakamaClientListener_onConnect))
             hooks->Add(g.Get(GameFn::CNakamaClientListener_onConnect),
