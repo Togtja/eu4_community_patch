@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -634,6 +635,50 @@ static void TestFontSheet() {
     CHECK(!EnlargeFont(fnt, tga + bgra.substr(0, 100), 2) && !EnlargeFont(fnt, dxt3.substr(0, 150), 2));
     CHECK(!EnlargeFont("common lineHeight=6 base=5\nchar id=65 x=6 y=1 width=4 height=4\n", tga + bgra, 2)); // outside
 }
+// Letters drawn anew: a font of solid blocks, 6 wide and 8 high, every letter 8 on.
+static void TestRedrawFont() {
+    std::string tga(18, '\0');
+    tga[2]  = 2; // plain
+    tga[12] = tga[14] = 16;
+    tga[16]           = 32;
+    tga[17]           = 0x28;
+    tga.append(size_t(16) * 16 * 4, '\xFF');
+    const auto fnt = [](const std::string& face, int from, int to) {
+        std::string text =
+            "info face=\"" + face + "\" size=16 bold=0\ncommon lineHeight=16 base=11 scaleW=16 scaleH=16 pages=1\n";
+        for (int id = from; id <= to; ++id)
+            text += "char id=" + std::to_string(id) + " x=0 y=0 width=6 height=8 xoffset=1 yoffset=3 xadvance=8 page=0\n";
+        return text;
+    };
+    const auto sizeOf = [](const FontFiles& font, char letter, const std::string& key) {
+        const std::string text = font.fnt.substr(font.fnt.find("char id=" + std::to_string(int(letter)) + " "));
+        return std::strtol(text.c_str() + text.find(" " + key + "=") + key.size() + 2, nullptr, 10);
+    };
+    const std::string english = fnt("Adobe Garamond Pro", 32, 126);
+    for (const Typeface& typeface : Typefaces()) {
+        const int times = typeface.key == "noto_serif" ? 1 : 2;
+        const auto font = RedrawFont(english, tga, times, typeface);
+        CHECK(font.has_value());
+        if (!font)
+            return;
+        CHECK(font->fnt.contains("common lineHeight=" + std::to_string(16 * times) + " base=11 "));
+        // Real letters now, about as wide as the old ones together, on their baseline (11).
+        CHECK(sizeOf(*font, 'i', "xadvance") < 8 * times && sizeOf(*font, 'm', "xadvance") > 8 * times);
+        CHECK(std::abs(sizeOf(*font, 'n', "xadvance") - 8 * times) <= 3 * times);
+        CHECK(std::abs(sizeOf(*font, 'H', "yoffset") + sizeOf(*font, 'H', "height") - 1 - 11 * times) <= 1);
+        CHECK(sizeOf(*font, 'p', "yoffset") + sizeOf(*font, 'p', "height") > 12 * times); // below the line
+        CHECK(sizeOf(*font, ' ', "width") == 0 && sizeOf(*font, ' ', "xadvance") > 0);
+    }
+    // Another typeface, too few letters, and another alphabet in place of the accented letters stay.
+    const auto typefaces       = Typefaces();
+    const Typeface& first      = typefaces.front();
+    const std::string gothic   = fnt("Century Gothic", 32, 126);
+    const std::string digits   = fnt("Garamond", 48, 57);
+    const std::string cyrillic = fnt("Garamond", 32, 255);
+    CHECK(!RedrawFont(gothic, tga, 2, first) && !RedrawFont(digits, tga, 2, first));
+    CHECK(!RedrawFont(cyrillic, tga, 2, first) && EnlargeFont(cyrillic, tga, 2));
+}
+
 static void TestNeededPatches() {
     const auto all = AllPatches();
     for (size_t i = 0; i < all.size(); ++i) {
@@ -680,7 +725,7 @@ static void TestSettingsCode() {
     CHECK(code::Everything(isOn({"patches.measure", "patches.borderless_fullscreen"})) == "80001-0");
     CHECK(code::Multiplayer(isOn({"multiplayer.fix_support_independence_crash"})) == "2");
     CHECK(code::Multiplayer(isOn({"multiplayer.enabled", "multiplayer.tradition_refresh"})) == "11");
-    CHECK(code::Everything(everything) == "fzzzz1-1z");
+    CHECK(code::Everything(everything) == "zzzzz1-1z");
     const auto byDefault = [](const std::string& section, const std::string& key) {
         return std::ranges::any_of(AllPatches(), [&](const PatchDef& p) {
             return key == p.key && p.defaultOn && (section == "patches" || p.bugFix);
@@ -688,7 +733,7 @@ static void TestSettingsCode() {
     };
     CHECK(code::Everything([&](const std::string& s, const std::string& k) {
               return code::OnlyElsewhere(k) || byDefault(s, k);
-          }) == "fgfzz1-2");
+          }) == "zgfzz1-2");
 
     // Every code reads back as what it was made of, also in capitals, with spaces and with zeros in front.
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -707,7 +752,7 @@ static void TestSettingsCode() {
     }
     CHECK(read(&code::ParseEverything, "7zzl-O") == read(&code::ParseEverything, "7zz1-0"));
     CHECK(read(&code::ParseMultiplayer, "Iz") == read(&code::ParseMultiplayer, "1z"));
-    for (const char* wrong : {"", "-", "1-", "-1", "u", "1-u", "1-1-1", "zzz", "zzzzz1-0", "2-0", "zzzzzzzzzzzzzzzzzzzz"})
+    for (const char* wrong : {"", "-", "1-", "-1", "u", "1-u", "1-1-1", "zzz", "1zzzzz1-0", "2-0", "zzzzzzzzzzzzzzzzzzzz"})
         CHECK(!code::ParseEverything(wrong) && !code::ParseMultiplayer(wrong));
     CHECK(!code::ParseEverything("7zz1") && !code::ParseEverything("2")); // the start of one, or the other code
 
@@ -752,6 +797,41 @@ Effect Up { PixelShader = "PixelUp" })";
     CHECK(WithSmoothPictures(R"(MagFilter = "Linear" MinFilter = "Point" [[ tex2D( A, b ) ]])") ==
           R"(MagFilter = "Linear" MinFilter = "Linear" [[ tex2D( A, b ) ]])");
     CHECK(WithSmoothPictures(R"(MinFilter = "Linear")").empty());
+}
+
+static void TestAccessibilityRow() {
+    const auto text = [](const std::string& name, int y) {
+        return "instantTextBoxType = { name = \"" + name + "\" position = { x = -68 y = " + std::to_string(y) +
+               " } font = \"vic_18\" text = \"\" }\n";
+    };
+    const auto button = [](const std::string& name) {
+        return "guiButtonType = { name = \"" + name + "\" position = { x = 221 y = 118 } tooltipText =\"\" }\n";
+    };
+    std::string gui = "guiTypes = { windowType = { name = \"settings\" windowType = { name = \"menu_settings_ACCESSIBILITY\"\n"
+                      "iconType = { name = \"menu\" position = { x = -218 y = -68 } }\n";
+    gui += text("visual_alerts_label", 125) + text("large_fonts_label", 162) + text("text_to_speech_label", 199) +
+           text("speech_to_text_label", 239) + text("speech_to_text_shortcut_state_label", 276) +
+           text("speech_to_text_shortcut_label", 312) + text("visual_alerts_value", 125) + button("next_visual_alerts_value") +
+           button("prev_visual_alerts_value") + "} } }";
+    AccessibilityRow row{.name = "font", .label = "FONT", .fonts = {"a", "b"}, .makeRoom = false};
+    const std::string third = WithAccessibilityRow(gui, row);
+    CHECK(AccessibilityFont(gui) == "vic_18" && AccessibilityFont("guiTypes = { }").empty());
+    CHECK(third.contains(R"(name = "font_label" position = { x = -68 y = 199 } font = "vic_18" text = "FONT")"));
+    CHECK(third.contains(R"(name = "font_value_1" position = { x = -68 y = 199 } font = "b" text = "")"));
+    CHECK(third.contains(R"(name = "next_font" position = { x = 221 y = 192 } tooltipText ="")"));
+    CHECK(third.contains(R"(name = "text_to_speech_label" position = { x = -68 y = 199 })"));
+    row.makeRoom            = true;
+    const std::string seven = WithAccessibilityRow(gui, row);
+    CHECK(seven.contains(R"(name = "visual_alerts_label" position = { x = -68 y = 122 })"));
+    CHECK(seven.contains(R"(name = "next_visual_alerts_value" position = { x = 221 y = 115 })"));
+    CHECK(seven.contains(R"(name = "font_label" position = { x = -68 y = 186 })"));
+    CHECK(seven.contains(R"(name = "text_to_speech_label" position = { x = -68 y = 218 })"));
+    CHECK(seven.contains(R"(name = "speech_to_text_shortcut_label" position = { x = -68 y = 315 })"));
+    CHECK(seven.contains(R"(name = "menu" position = { x = -218 y = -68 })"));
+    CHECK(WithAccessibilityRow("guiTypes = { windowType = { name = \"menu_settings_ACCESSIBILITY\" } }", row).empty());
+    const std::string gfx = R"(bitmapfonts = { bitmapfont = { name = "vic_18" path = "gfx/fonts/vic_18" color = 1 } })";
+    CHECK(FontPath(gfx, "vic_18") == "gfx/fonts/vic_18" && FontPath(gfx, "vic_22").empty());
+    CHECK(RenamedFont(gfx, "vic_18", "mine", "p@q") == R"(bitmapfont = { name = "mine" path = "p@q" color = 1 })");
 }
 
 static void TestTallWindows() {
@@ -883,10 +963,12 @@ positionType = { }
 }
 
 int main() {
+    TestRedrawFont();
     TestNeededPatches();
     TestIcons();
     TestGuiScale();
     TestFontSheet();
+    TestAccessibilityRow();
     TestTallWindows();
     TestSharpPictures();
     TestSettingsCode();

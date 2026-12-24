@@ -55,7 +55,7 @@ Goal: works in MP when **all** players have the patch, with identical settings.
 - **Handshake (done):** with `multiplayer = 1`, `+eu4cp-<patch version>-<settings code>` is appended to the session's
   version (`CSession::SetVersion`). Only players with the same text can join; the rest are refused at the connect
   window. Decided at session start, never mid-game: a session keeps the switches it was made with.
-  - The **settings code** (`src/core/SettingsCode.h`) has one bit per switch, five to a character: `fgfzz1-2`, the part
+  - The **settings code** (`src/core/SettingsCode.h`) has one bit per switch, five to a character: `zgfzz1-2`, the part
     after the dash for the `multiplayer.*` switches. The settings window shows it and takes another player's.
   - The game that is refused has the host's version text, so the patch can tell the player why (`join_settings`) and
     take over the host's switches. `tools/test/join_test.sh` plays this through.

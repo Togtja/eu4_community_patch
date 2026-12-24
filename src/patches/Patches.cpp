@@ -126,6 +126,8 @@ constexpr GameFn kSharpTextNeeds[]   = {
     GameFn::CBitmapFont_RenderToTexture,
     GameFn::GfxCreateRenderTargetTexture,
     GameFn::GfxGetTextureDescription,
+    GameFn::CTextureHandler_RemoveTexture,
+    GameFn::CTextSprite_OnLostDevice,
     GameFn::CGraphicsSettings_InitPostRead,
     GameFn::MountGameVFS,
 #ifdef _WIN32
@@ -139,7 +141,12 @@ constexpr GameField kSharpTextFields[] = {
     GameField::CBitmapFont_AssetPath,
     GameField::CBitmapFont_ScaledAssetPath,
     GameField::CBitmapFont_CharacterScale,
+    GameField::CBitmapFont_CharacterSet,
+    GameField::CBitmapFont_LostDevice,
     GameField::CGraphics_GuiScale,
+    GameField::CGraphics_TextureHandler,
+    GameField::CGraphics_LostDeviceInterfaces,
+    GameField::CLostDeviceInterface_vOnLostDevice,
     GameField::CGraphicsSettings_GuiScale,
 };
 constexpr GameFn kMenuDialogNeeds[]   = {GameFn::CFrontEnd_Idle}; // and game::dialog::Needs(): Install checks
@@ -505,6 +512,16 @@ constexpr GameField kChooseScreenFields[] = {GameField::CSettingsScreen_Window,
                                              GameField::CSettingsItem_Type,
                                              GameField::CSettingsItem_TooltipHandler,
                                              GameField::TWindow_vTryGetInstantTextBox};
+constexpr GameFn kChooseFontNeeds[]       = {GameFn::MountGameVFS,
+                                             GameFn::CAccessibilitySettingsPane_Setup,
+                                             GameFn::CSettingsScreen_Apply,
+                                             GameFn::CInstantTextBox_ChangeString,
+                                             GameFn::CFixedWindow_GetButton,
+                                             EU4CP_GAME_FILES_NEEDS};
+constexpr GameField kChooseFontFields[]   = {GameField::TWindow_vTryGetInstantTextBox,
+                                             GameField::TButton_Observable,
+                                             GameField::CButtonObservable_vAttach,
+                                             GameField::CGuiObject_TooltipHandler};
 constexpr GameVar kMenuIntroVars[]        = {GameVar::NFrontend_TIME_FROZEN,
                                              GameVar::NFrontend_GUI_START_MOVE_TIME,
                                              GameVar::NFrontend_FADE_IN_DONE_TIME};
@@ -838,6 +855,20 @@ const PatchDef kPatches[] = {
         .needsFields = kSharpTextFields,
         .install     = sharp_text::Install,
         .report      = sharp_text::Report,
+    },
+    {
+        .key   = "choose_font",
+        .topic = "interface",
+        .description =
+            "A choice in the game's accessibility settings: the typeface of the interface's text, among some that are easier "
+            "to read than the game's own and as wide (Noto Serif at first); turns on sharp_text",
+        .cls            = PatchClass::Local,
+        .defaultOn      = true,
+        .needs          = kChooseFontNeeds,
+        .needsFields    = kChooseFontFields,
+        .needsPatch     = "sharp_text",
+        .declareOptions = choose_font::DeclareOptions,
+        .install        = choose_font::Install,
     },
     {
         .key   = "sharp_pictures",

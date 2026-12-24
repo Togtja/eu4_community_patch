@@ -16,6 +16,16 @@ libdeflate 1.27 - https://github.com/ebiggers/libdeflate
 nanosvg (commit 239e102) - https://github.com/memononen/nanosvg
   Copyright (c) 2013-14 Mikko Mononen. zlib licence. Linked statically.
 
+stb_truetype (commit 2186693) - https://github.com/nothings/stb
+  By Sean Barrett. Public domain or MIT. Linked statically.
+
+Fonts, two weights each with only the letters the game uses, built into the library. SIL Open Font License 1.1,
+https://openfontlicense.org:
+  Noto Serif and Noto Sans 2.015, condensed - https://github.com/notofonts
+    Copyright 2022 The Noto Project Authors.
+  Fira Sans Condensed 4.203 - https://github.com/mozilla/Fira
+    Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A.
+
 Projects this patch builds on (ideas and, where noted in the source, ported code):
 
 EU4Perf - https://github.com/neonbones52/eu4patch

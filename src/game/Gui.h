@@ -31,4 +31,25 @@ void* Attached(void* window, const std::string& name);
 bool BindMake(const GameBinding& game);
 void* Make(const std::string& type);
 
+// Calls a function when a button is clicked (a CButtonObserver; the game's class has no data members). The button keeps a
+// pointer to it, so it has to be a global. Needs BindClicks.
+extern void* const kClickObserverVtable[];
+struct ClickObserver {
+    constexpr explicit ClickObserver(void (*function)()) : clicked(function) {}
+    void* const* vtable = kClickObserverVtable;
+    void (*clicked)();
+};
+// A widget's tooltip, asked for when it is shown (a CTooltipHandler). A global too. Needs BindTooltips.
+extern void* const kTooltipVtable[];
+struct Tooltip {
+    constexpr explicit Tooltip(std::string (*function)()) : text(function) {}
+    void* const* vtable = kTooltipVtable;
+    std::string (*text)();
+};
+bool BindTooltips(const GameBinding& game);
+void SetTooltip(void* widget, Tooltip& tooltip);
+
+bool BindClicks(const GameBinding& game);
+void OnClick(void* button, ClickObserver& observer);
+
 } // namespace eu4cp::game::gui

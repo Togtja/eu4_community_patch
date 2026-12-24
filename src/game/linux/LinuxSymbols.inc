@@ -148,6 +148,7 @@ EU4CP_LINUX_FN(CAchievementsManager_SetValidated, "_ZN20CAchievementsManager12Se
 EU4CP_LINUX_FN(PdxLocalizeAndReplace, "_Z21PdxLocalizeAndReplacePKcPK24CPdxLocalizeKeyValuePairi")
 EU4CP_LINUX_FN(CSettingsScreen_SetupGamePane, "_ZN15CSettingsScreen13SetupGamePaneEv")
 EU4CP_LINUX_FN(CSettingsScreen_SetupVideoPane, "_ZN15CSettingsScreen14SetupVideoPaneEv")
+EU4CP_LINUX_FN(CAccessibilitySettingsPane_Setup, "_ZN26CAccessibilitySettingsPane5SetupEP7TWindow")
 EU4CP_LINUX_FN(CSettingsScreen_Apply, "_ZN15CSettingsScreen5ApplyEv")
 EU4CP_LINUX_FN(CSettingsItem_Ctor, "_ZN13CSettingsItemC1ENS_19ESETTINGSITEMS_TYPEERK6CArrayI7CStringEi")
 EU4CP_LINUX_FN(CSettingsItem_Store, "_ZN13CSettingsItem5StoreEv")
@@ -341,3 +342,5 @@ EU4CP_LINUX_FN(GfxCreateRenderTargetTexture, "GfxCreateRenderTargetTexture")
 EU4CP_LINUX_FN(GfxGetTextureDescription, "GfxGetTextureDescription")
 EU4CP_LINUX_NONE(GfxCreateRenderTargetTextureDX9)
 EU4CP_LINUX_NONE(GfxGetTextureDescriptionDX9)
+EU4CP_LINUX_FN(CTextureHandler_RemoveTexture, "_ZN15CTextureHandler13RemoveTextureERK7CString17ETextureRetention")
+EU4CP_LINUX_FN(CTextSprite_OnLostDevice, "_ZThn408_N11CTextSprite12OnLostDeviceEv") // the thunk its second vtable names

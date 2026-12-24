@@ -79,6 +79,25 @@ bool InTheMiddle(std::string_view gui, std::string_view window);
 std::string
 GrowWindow(std::string_view gui, const TallWindow& window, const WindowPlan& plan, const std::vector<std::string>& sprites);
 
+// A row more in the game's accessibility settings (the window menu_settings_ACCESSIBILITY, which some files have twice):
+// the third, made like the first, so that it fits what a mod has made of them. Its elements are <name>_label,
+// next_<name> (the left arrow, as the game calls it), prev_<name>, and a <name>_value_<i> for each of the fonts.
+struct AccessibilityRow {
+    std::string name;
+    std::string label;              // the localisation key of its text
+    std::vector<std::string> fonts; // of the values
+    // All six rows of the game are in use, so they move closer together; else only the first two are.
+    bool makeRoom = false;
+};
+// The file with the row; empty if it has no such window, or one laid out differently.
+std::string WithAccessibilityRow(std::string_view gui, const AccessibilityRow& row);
+// The font of that window's values; empty if the file has no such window.
+std::string AccessibilityFont(std::string_view gui);
+// The path (without extension) of a font in a .gfx file, and its definition under another name and path; empty if there
+// is none.
+std::string FontPath(std::string_view gfx, std::string_view name);
+std::string RenamedFont(std::string_view gfx, std::string_view name, std::string_view newName, std::string_view newPath);
+
 // The definition of a sprite in a .gfx file, and the picture file it names.
 struct Sprite {
     std::string definition; // "spriteType = { ... }"

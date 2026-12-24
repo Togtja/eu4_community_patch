@@ -15,17 +15,30 @@
 // At a scale between two whole numbers the larger letters are made a little smaller again on the screen. The game's
 // shader for text (gfx/FX/text.shader) then takes the nearest pixel and so leaves out whole columns of a letter. The
 // patch has it sample smoothly: a copy of that shader, the game's or a mod's, is mounted in front of it.
+//
+// With choose_font the letters are drawn in another typeface instead, also without a GUI scale: then _AssetPath itself
+// names the new font while the game loads it.
+//
+// Another typeface while the game runs (SwitchTypeface): everything holds on to the CBitmapFont objects, so each is loaded
+// again in place. Text boxes measure and draw from it every frame. Buttons are told that the graphics device lost their
+// textures (CLostDeviceInterface), as the game itself does when the resolution changes, and draw them again.
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #include "core/FontSheet.h"
 #include "core/Log.h"
@@ -34,6 +47,8 @@
 #include "game/GameFiles.h"
 #include "game/GameTypes.h"
 #include "patches/Patches.h"
+#include "patches/choose_font/ChooseFont.h"
+#include "patches/sharp_text/SharpText.h"
 
 namespace eu4cp::sharp_text {
 namespace {
@@ -44,13 +59,14 @@ constexpr float kScaledFrom = 1.1F; // the game's own limit for _ScaledAssetPath
 constexpr int kMostTimes    = 4;
 // Larger fonts than this have detail enough (the map's 100-pixel one); their pictures would get too large.
 constexpr int kLargestFont = 60;
-// Part of the file names: raise it when EnlargeFont draws differently.
-constexpr int kDrawing        = 1;
+// Part of the file names: raise it when EnlargeFont or RedrawFont draws differently.
+constexpr int kDrawing        = 2;
 constexpr const char* kFolder = "eu4cp_fonts"; // in the game's file system
 constexpr const char* kShader = "gfx/FX/text.shader";
 
 struct {
-    ptrdiff_t graphics, scaledPath, path, characterScale, guiScale, settingsGuiScale;
+    ptrdiff_t graphics, scaledPath, path, characterScale, guiScale, settingsGuiScale, characters, lostDevice, textures,
+        lostDevices, vLost;
 } f;
 
 using InitPostReadFn                = void (*)(void* font);
@@ -73,9 +89,13 @@ using RenderToTextureFn             = void* (*)(void* font,
 RenderToTextureFn g_renderToTexture = nullptr;
 using CreateTargetFn =
     void* (*)(void* master, uint32_t width, uint32_t height, int format, int depthFormat, int samples, const char* name);
-using DescribeFn              = void (*)(const void* texture, uint32_t* description); // width, height, ...
-CreateTargetFn g_createTarget = nullptr;
-DescribeFn g_describe         = nullptr;
+using DescribeFn                = void (*)(const void* texture, uint32_t* description); // width, height, ...
+CreateTargetFn g_createTarget   = nullptr;
+DescribeFn g_describe           = nullptr;
+using RemoveTextureFn           = void (*)(void* textureHandler, const game::GameName& name, int retention);
+using LostDeviceFn              = void (*)(void* lostDeviceInterface);
+RemoveTextureFn g_removeTexture = nullptr;
+void* g_textSpriteLost          = nullptr; // CTextSprite's, by which its objects are known
 #ifdef _WIN32
 CreateTargetFn g_createTargetDx9 = nullptr;
 DescribeFn g_describeDx9         = nullptr;
@@ -90,6 +110,7 @@ const char* g_settings                                           = nullptr; // t
 constinit std::string g_folder;
 constinit std::string g_shaderFolder;
 std::atomic<int> g_fonts{0};
+std::atomic<int> g_redrawn{0};
 std::atomic<int> g_times{1}; // how much larger the letters are; 1 before the first one
 
 template<class T>
@@ -104,9 +125,9 @@ std::string Fingerprint(const std::string& fnt, const std::string& picture) {
     return Sha256::Hex(sha.Final()).substr(0, 24);
 }
 
-// The path (without extension) of the larger copy of a font, written if it is not there yet. Empty if the font stays
-// as it is.
-std::string LargerFont(const std::string& path, int times) {
+// The path (without extension) of the copy of a font with letters `times` as large, written if it is not there yet. Empty
+// if the font stays as it is.
+std::string LargerFont(const std::string& path, int times, const Typeface* typeface) {
     const std::string fnt = files::Read(path + ".fnt");
     const int lineHeight  = FontLineHeight(fnt);
     if (lineHeight <= 0 || lineHeight > kLargestFont)
@@ -115,12 +136,24 @@ std::string LargerFont(const std::string& path, int times) {
     std::string picture = files::Read(path + ".dds");
     if (picture.empty())
         picture = files::Read(path + ".tga");
-    std::string name = std::format("{}/{}_{}_{}", kFolder, Fingerprint(fnt, picture), times, kDrawing);
-    const auto file  = std::filesystem::path(g_folder) / name;
+    std::string name =
+        std::format("{}/{}_{}_{}{}", kFolder, Fingerprint(fnt, picture), times, kDrawing, typeface ? typeface->key : "");
+    const auto file = std::filesystem::path(g_folder) / name;
     std::error_code ec;
     if (std::filesystem::exists(file.string() + ".fnt", ec) && std::filesystem::exists(file.string() + ".tga", ec))
         return name;
-    const auto larger = EnlargeFont(fnt, picture, times);
+    std::expected<FontFiles, std::string> larger = std::unexpected("");
+    if (typeface) {
+        larger = RedrawFont(fnt, picture, times, *typeface);
+        if (larger)
+            ++g_redrawn;
+        else
+            log::Info("choose_font: {} keeps its letters: {}", path, larger.error());
+    }
+    if (!larger && times == 1)
+        return {};
+    if (!larger)
+        larger = EnlargeFont(fnt, picture, times);
     if (!larger) {
         log::Warn("sharp_text: {} stays as it is: {}", path, larger.error());
         return {};
@@ -145,27 +178,91 @@ bool Mounted() {
     return s_mounted;
 }
 
+// The files to load for a font, without extension: a copy's, or its own.
+struct Files {
+    std::string path;
+    int times = 1;
+};
+Files FilesFor(const std::string& path, float scale) {
+    const bool scaled        = scale >= kScaledFrom;
+    const auto sample        = choose_font::SampleOf(path);
+    const Typeface* typeface = sample ? sample->typeface : choose_font::Chosen();
+    Files files{.path = sample ? sample->path : path};
+    if ((!scaled && !typeface) || !Mounted())
+        return files;
+    const int times    = scaled ? std::clamp(static_cast<int>(std::ceil(scale - 0.01F)), 2, kMostTimes) : 1;
+    std::string larger = LargerFont(files.path, times, typeface);
+    if (!larger.empty())
+        files = {.path = std::move(larger), .times = times};
+    return files;
+}
+
+void Load(void* font, const Files& files) {
+    auto& ownPath          = At<GameString>(font, f.path);
+    auto& scaledPath       = At<GameString>(font, f.scaledPath);
+    const std::string path = ownPath.Text();
+    // Fonts are looked up by _AssetPath: it gets its own back. The scaled one comes first if there is one.
+    ownPath.Assign(files.path);
+    scaledPath.Assign("");
+    g_initPostRead(font);
+    ownPath.Assign(path);
+    At<float>(font, f.characterScale) = 1.0F / static_cast<float>(files.times);
+}
+
+// The fonts the game has loaded, with the files each now has.
+struct Loaded {
+    void* font = nullptr;
+    std::string files;
+};
+constinit std::vector<Loaded> g_loaded;
+std::mutex& LoadedLock() {
+    static std::mutex s_lock;
+    return s_lock;
+}
+
+float ScaleOf(void* font) {
+    return At<float>(At<void*>(font, f.graphics), f.guiScale);
+}
+
 void InitPostReadDetour(void* font) {
-    const float scale = At<float>(At<void*>(font, f.graphics), f.guiScale);
-    auto& scaledPath  = At<GameString>(font, f.scaledPath);
     // A font with a scaled version of its own (none of the game's; a mod could name one) keeps it.
-    if (scale < kScaledFrom || scaledPath.size != 0 || !Mounted()) {
+    if (At<GameString>(font, f.scaledPath).size != 0) {
         g_initPostRead(font);
         return;
     }
-    const int times          = std::clamp(static_cast<int>(std::ceil(scale - 0.01F)), 2, kMostTimes);
-    const std::string path   = At<GameString>(font, f.path).Text();
-    const std::string larger = LargerFont(path, times);
-    if (!larger.empty())
-        scaledPath.Assign(larger);
-    g_initPostRead(font);
-    if (larger.empty())
-        return;
-    At<float>(font, f.characterScale) = 1.0F / static_cast<float>(times);
-    if (g_fonts.fetch_add(1) == 0) {
-        g_times = times;
-        log::Info("sharp_text: GUI scale {:.1f}, letters {} times as large", scale, times);
+    const float scale = ScaleOf(font);
+    const Files files = FilesFor(At<GameString>(font, f.path).Text(), scale);
+    Load(font, files);
+    if (files.times > 1 && g_fonts.fetch_add(1) == 0) {
+        g_times = files.times;
+        log::Info("sharp_text: GUI scale {:.1f}, letters {} times as large", scale, files.times);
     }
+    const std::scoped_lock lock(LoadedLock());
+    std::erase_if(g_loaded, [&](const Loaded& l) { return l.font == font; });
+    g_loaded.push_back({.font = font, .files = files.path});
+}
+
+// Loading a font adds to its letters and kernings: the old ones go first.
+void Forget(void* characterSet) {
+    constexpr size_t kLetters = 256, kLetterSize = 0x10;
+    void** letters = static_cast<void**>(characterSet);
+    for (size_t i = 0; i < kLetters; ++i)
+        if (void* letter = std::exchange(letters[i], nullptr))
+            game::Deallocate(letter, kLetterSize);
+    // The kernings, a std::unordered_map<int, SKerning>, stay with an amount of 0: a list that ends with its head
+    // (MSVC) or a null pointer.
+    char* map = reinterpret_cast<char*>(letters + kLetters);
+#ifdef _WIN32
+    constexpr ptrdiff_t kAmount = 0x16;
+    char* const end             = *reinterpret_cast<char**>(map + 8);
+    char* node                  = *reinterpret_cast<char**>(end);
+#else
+    constexpr ptrdiff_t kAmount = 0xe;
+    char* const end             = nullptr;
+    char* node                  = *reinterpret_cast<char**>(map + 0x10);
+#endif
+    for (; node != end; node = *reinterpret_cast<char**>(node))
+        *reinterpret_cast<int16_t*>(node + kAmount) = 0;
 }
 
 void SettingsReadDetour(void* settings) {
@@ -258,16 +355,81 @@ void DescribeDetour(const void* texture, uint32_t* description) {
     }
 }
 
+// The objects the game tells when the graphics device is lost: fonts, buttons' texts and others.
+std::vector<void*> LostDeviceObjects(void* graphics) {
+    void** const begin = At<void**>(graphics, f.lostDevices);
+    void** const end   = At<void**>(graphics, f.lostDevices + ptrdiff_t{sizeof(void*)});
+    return std::vector<void*>(begin, end); // braces would make a list of these two
+}
+void* LostDevice(void* font) {
+    return &At<char>(font, f.lostDevice);
+}
+constexpr ptrdiff_t kOnLost = 0, kOnReset = sizeof(void*);
+LostDeviceFn Method(void* object, ptrdiff_t which) {
+    return *reinterpret_cast<LostDeviceFn*>(*static_cast<char**>(object) + f.vLost + which);
+}
+
 } // namespace
 
+void SwitchTypeface() {
+    const std::scoped_lock lock(LoadedLock());
+    if (g_loaded.empty())
+        return;
+    const auto start = std::chrono::steady_clock::now();
+    void* graphics   = At<void*>(g_loaded.front().font, f.graphics);
+    auto objects     = LostDeviceObjects(graphics);
+    // A font the game has deleted is not among them any more.
+    std::erase_if(g_loaded, [&](const Loaded& l) { return !std::ranges::contains(objects, LostDevice(l.font)); });
+
+    struct Change {
+        Loaded* font = nullptr;
+        Files files;
+    };
+    std::vector<Change> changes;
+    std::vector<void*> told; // of the lost device
+    for (Loaded& l : g_loaded) {
+        Files files = FilesFor(At<GameString>(l.font, f.path).Text(), ScaleOf(l.font));
+        if (files.path == l.files)
+            continue; // a map font, a mod's own, or one of the settings row's
+        changes.push_back({.font = &l, .files = std::move(files)});
+        told.push_back(LostDevice(l.font));
+    }
+    std::ranges::copy_if(objects, std::back_inserter(told), [](void* object) {
+        return reinterpret_cast<void*>(Method(object, kOnLost)) == g_textSpriteLost;
+    });
+
+    for (void* object : told)
+        Method(object, kOnLost)(object);
+    for (const auto& [font, files] : changes) {
+        Forget(&At<char>(font->font, f.characters));
+        Load(font->font, files);
+        // The picture's name as the game gave it. Only now: fonts may share one.
+        g_removeTexture(At<void*>(graphics, f.textures), game::GameName(font->files + ".tga"), 0);
+        font->files = files.path;
+    }
+    for (void* object : told)
+        Method(object, kOnReset)(object);
+    log::Info("sharp_text: {} fonts loaded anew and {} buttons' texts drawn again in {} ms",
+              changes.size(),
+              told.size() - changes.size(),
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+}
+
 bool Install(PatchContext& ctx) {
-    const auto& g = ctx.game;
-    f             = {g.Offset(GameField::CBitmapFont_Graphics),
-                     g.Offset(GameField::CBitmapFont_ScaledAssetPath),
-                     g.Offset(GameField::CBitmapFont_AssetPath),
-                     g.Offset(GameField::CBitmapFont_CharacterScale),
-                     g.Offset(GameField::CGraphics_GuiScale),
-                     g.Offset(GameField::CGraphicsSettings_GuiScale)};
+    const auto& g    = ctx.game;
+    f                = {g.Offset(GameField::CBitmapFont_Graphics),
+                        g.Offset(GameField::CBitmapFont_ScaledAssetPath),
+                        g.Offset(GameField::CBitmapFont_AssetPath),
+                        g.Offset(GameField::CBitmapFont_CharacterScale),
+                        g.Offset(GameField::CGraphics_GuiScale),
+                        g.Offset(GameField::CGraphicsSettings_GuiScale),
+                        g.Offset(GameField::CBitmapFont_CharacterSet),
+                        g.Offset(GameField::CBitmapFont_LostDevice),
+                        g.Offset(GameField::CGraphics_TextureHandler),
+                        g.Offset(GameField::CGraphics_LostDeviceInterfaces),
+                        g.Offset(GameField::CLostDeviceInterface_vOnLostDevice)};
+    g_removeTexture  = reinterpret_cast<RemoveTextureFn>(g.Get(GameFn::CTextureHandler_RemoveTexture));
+    g_textSpriteLost = g.Get(GameFn::CTextSprite_OnLostDevice);
     if (!game::BindHeap(g))
         return false;
     g_folder       = (ctx.dataDir / "fonts").string();
@@ -304,7 +466,10 @@ bool Install(PatchContext& ctx) {
 
 void Report() {
     if (g_fonts > 0)
-        log::Info("sharp_text: {} fonts with letters {} times as large", g_fonts.load(), g_times.load());
+        log::Info("sharp_text: {} fonts with letters {} times as large, {} drawn anew in this run",
+                  g_fonts.load(),
+                  g_times.load(),
+                  g_redrawn.load());
     else
         log::Info("sharp_text: the GUI scale is below {:.1f}, nothing to do", kScaledFrom);
 }

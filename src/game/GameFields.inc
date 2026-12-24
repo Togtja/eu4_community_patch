@@ -293,3 +293,8 @@ EU4CP_GAME_FIELD(CBitmapFont_ScaledAssetPath, "CString CBitmapFont::_ScaledAsset
 EU4CP_GAME_FIELD(CBitmapFont_CharacterScale,
                  "float CBitmapFont::_CharacterSet._vScale: a factor on every size in the .fnt file but `base`")
 EU4CP_GAME_FIELD(CGraphics_GuiScale, "float CGraphics::_vGuiScale")
+EU4CP_GAME_FIELD(CBitmapFont_CharacterSet, "CBitmapCharacterSet CBitmapFont::_CharacterSet (256 CBitmapCharacter*, the kernings)")
+EU4CP_GAME_FIELD(CBitmapFont_LostDevice, "CBitmapFont's CLostDeviceInterface base")
+EU4CP_GAME_FIELD(CGraphics_TextureHandler, "CTextureHandler* CGraphics::_pTextureHandler")
+EU4CP_GAME_FIELD(CGraphics_LostDeviceInterfaces, "CArray<CLostDeviceInterface*> CGraphics::_LostDeviceInterfaces (begin, end)")
+EU4CP_GAME_FIELD(CLostDeviceInterface_vOnLostDevice, "vtable offset of CLostDeviceInterface::OnLostDevice; OnResetDevice is next")

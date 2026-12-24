@@ -361,10 +361,14 @@ EU4CP_WINDOWS_FN(GfxCreateRenderTargetTexture, "48 89 5C 24 08 48 89 6C 24 10 48
 EU4CP_WINDOWS_FN(GfxGetTextureDescription, "0F 10 41 28 0F 11 02 F2 0F 10 49 38")
 EU4CP_WINDOWS_FN(GfxCreateRenderTargetTextureDX9, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 50 4C 8B F1 41 8B F9 B9 28 00 00 00")
 EU4CP_WINDOWS_FN(GfxGetTextureDescriptionDX9, "48 85 C9 0F 84 ?? ?? ?? ?? 53 48 83 EC 40")
+EU4CP_WINDOWS_FN(CTextureHandler_RemoveTexture, "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 50 48 8B F2")
+EU4CP_WINDOWS_FN(CTextSprite_OnLostDevice, "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 33 FF 48 8B 89 D0 00 00 00")
 // clang-format on
 // --- choose_screen (names from eu4.pdb)
 EU4CP_WINDOWS_FN(CSettingsScreen_SetupVideoPane,
                  "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC E8 00 00 00 48 8B F1")
+EU4CP_WINDOWS_FN(CAccessibilitySettingsPane_Setup,
+                 "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC F0 00 00 00")
 EU4CP_WINDOWS_FN(CSettingsScreen_Apply, "48 89 4C 24 08 53 56 57 41 56 41 57 48 81 EC D0 00 00 00")
 EU4CP_WINDOWS_FN(
     CSettingsItem_Ctor,

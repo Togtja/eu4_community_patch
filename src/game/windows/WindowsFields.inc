@@ -301,3 +301,8 @@ EU4CP_WINDOWS_FIELD(CBitmapFont_AssetPath, 0xe0)
 EU4CP_WINDOWS_FIELD(CBitmapFont_ScaledAssetPath, 0x100)
 EU4CP_WINDOWS_FIELD(CBitmapFont_CharacterScale, 0x968) // _CharacterSet 0x120 + _vScale 0x848; _vFontScale (0x974) is never read
 EU4CP_WINDOWS_FIELD(CGraphics_GuiScale, 0x32600)
+EU4CP_WINDOWS_FIELD(CBitmapFont_CharacterSet, 0x120)
+EU4CP_WINDOWS_FIELD(CBitmapFont_LostDevice, 0x40)
+EU4CP_WINDOWS_FIELD(CGraphics_TextureHandler, 0x480)
+EU4CP_WINDOWS_FIELD(CGraphics_LostDeviceInterfaces, 0x518)
+EU4CP_WINDOWS_FIELD(CLostDeviceInterface_vOnLostDevice, 0x8)

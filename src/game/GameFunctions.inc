@@ -172,6 +172,7 @@ EU4CP_GAME_FN(CAchievementsManager_SetValidated,
 EU4CP_GAME_FN(PdxLocalizeAndReplace, "CString PdxLocalizeAndReplace(const char*, const CPdxLocalizeKeyValuePair*, int)")
 EU4CP_GAME_FN(CSettingsScreen_SetupGamePane, "void CSettingsScreen::SetupGamePane()")
 EU4CP_GAME_FN(CSettingsScreen_SetupVideoPane, "void CSettingsScreen::SetupVideoPane() - fills the list of the video settings")
+EU4CP_GAME_FN(CAccessibilitySettingsPane_Setup, "void CAccessibilitySettingsPane::Setup(TWindow*) - finds its widgets")
 EU4CP_GAME_FN(CSettingsScreen_Apply, "void CSettingsScreen::Apply() - stores every row and the rest, and saves")
 EU4CP_GAME_FN(CSettingsItem_Ctor, "CSettingsItem::CSettingsItem(int type, const CArray<CString>& values, int current) - a row")
 EU4CP_GAME_FN(CSettingsItem_Store, "void CSettingsItem::Store() - puts the row's value into the game's settings")
@@ -365,3 +366,7 @@ EU4CP_GAME_FN(
 EU4CP_GAME_FN(GfxGetTextureDescription, "void GfxGetTextureDescription(TextureGFX*, STextureDescription*) (Windows: OpenGL's)")
 EU4CP_GAME_FN(GfxCreateRenderTargetTextureDX9, "the same for DirectX 9")
 EU4CP_GAME_FN(GfxGetTextureDescriptionDX9, "the same for DirectX 9")
+EU4CP_GAME_FN(CTextureHandler_RemoveTexture,
+              "void CTextureHandler::RemoveTexture(const CString& name, ETextureRetention) - 0: unloaded some frames later")
+EU4CP_GAME_FN(CTextSprite_OnLostDevice,
+              "void CTextSprite::OnLostDevice() as in its CLostDeviceInterface vtable - drops a button's drawn text")

@@ -77,6 +77,18 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/nanosvg.c @ONLY CONTENT "#in
 add_library(nanosvg STATIC ${CMAKE_BINARY_DIR}/generated/nanosvg.c)
 target_include_directories(nanosvg SYSTEM PUBLIC ${nanosvg_SOURCE_DIR}/src)
 
+# stb_truetype (public domain or MIT): draws the letters of our own font. One header, no releases.
+FetchContent_Declare(stb
+  GIT_REPOSITORY https://github.com/nothings/stb.git
+  GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7 # 2026-12-11
+  SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(stb)
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/stb_truetype.c @ONLY CONTENT "#define STB_TRUETYPE_IMPLEMENTATION
+#include <stb_truetype.h>
+")
+add_library(stb_truetype STATIC ${CMAKE_BINARY_DIR}/generated/stb_truetype.c)
+target_include_directories(stb_truetype SYSTEM PUBLIC ${stb_SOURCE_DIR})
+
 # --- sources --------------------------------------------------------------------------------------------------
 # Shared code (core, game binding, patches): nothing in it may include src/platform/<os>/.
 set(EU4CP_SHARED_SOURCES
@@ -116,6 +128,7 @@ set(EU4CP_SHARED_SOURCES
   src/patches/settings_menu/MenuEntries.cpp
   src/patches/settings_menu/SettingsMenu.cpp
   src/patches/join_settings/JoinSettings.cpp
+  src/patches/choose_font/ChooseFont.cpp
   src/patches/sharp_text/SharpText.cpp
   src/patches/sharp_pictures/SharpPictures.cpp
   src/patches/tall_windows/TallWindows.cpp
@@ -149,20 +162,24 @@ elseif(WIN32)
     src/platform/windows/version.def)
 endif()
 
-# The main menu's icons, built into the library: gfx/<name>.svg as the bytes of a C++ array.
-foreach(name eu4cp_menu_icon eu4cp_update_icon)
-  set(EU4CP_ICON ${CMAKE_CURRENT_SOURCE_DIR}/gfx/${name}.svg)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EU4CP_ICON})
-  file(READ ${EU4CP_ICON} EU4CP_ICON_HEX HEX)
-  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," EU4CP_ICON_BYTES "${EU4CP_ICON_HEX}")
-  file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/${name}.inc CONTENT "@EU4CP_ICON_BYTES@\n" @ONLY)
+# The main menu's icons and the fonts to choose from, built into the library: each file as the bytes of a C++ array.
+foreach(file gfx/eu4cp_menu_icon.svg gfx/eu4cp_update_icon.svg
+             fonts/NotoSerifCondensed-Medium.ttf fonts/NotoSerifCondensed-Bold.ttf
+             fonts/NotoSansCondensed-Medium.ttf fonts/NotoSansCondensed-Bold.ttf
+             fonts/FiraSansCondensed-Medium.ttf fonts/FiraSansCondensed-Bold.ttf)
+  cmake_path(GET file STEM name)
+  set(EU4CP_FILE ${CMAKE_CURRENT_SOURCE_DIR}/${file})
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EU4CP_FILE})
+  file(READ ${EU4CP_FILE} EU4CP_HEX HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," EU4CP_BYTES "${EU4CP_HEX}")
+  file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/${name}.inc CONTENT "@EU4CP_BYTES@\n" @ONLY)
 endforeach()
 
 # Everything but the entry point, so the tests link the same code the game loads.
 add_library(eu4cp_lib STATIC ${EU4CP_SHARED_SOURCES} ${EU4CP_PLATFORM_SOURCES})
 target_include_directories(eu4cp_lib PUBLIC src PRIVATE ${CMAKE_BINARY_DIR}/generated)
 find_package(Threads REQUIRED) # its own library before glibc 2.34
-target_link_libraries(eu4cp_lib PUBLIC safetyhook::safetyhook libdeflate_static monocypher nanosvg Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(eu4cp_lib PUBLIC safetyhook::safetyhook libdeflate_static monocypher nanosvg stb_truetype Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
   target_link_libraries(eu4cp_lib PUBLIC psapi) # GetProcessMemoryInfo
 endif()

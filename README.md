@@ -23,6 +23,7 @@ Each patch lives in `src/patches/<name>/` with a short README on how it works.
 | `choose_screen` | on | Adds the screen the game opens on to the game's video settings; the unpatched game always opens on the main one |
 | `ui_scale` | on | The whole interface larger on a 2K or 4K screen, with any mod: the game's own GUI scale (video settings) set to suit the resolution, unless you chose one there |
 | `tall_windows` | on | Windows with lists use the height of a 2K or 4K screen, those of mods too: the peace window shows about 16 provinces instead of 5, the Holy Roman Empire's all princes |
+| `choose_font` | on | A row in the game's accessibility settings: the font of the interface's text, at first one that is easier to read, as wide as the game's own; also for mods that use the game's fonts |
 | `sharp_text` | on | Sharp text when the game's GUI scale (video settings) is above 1, for 2K and 4K screens: letters come from larger copies of the game's or a mod's fonts |
 | `sharp_pictures` | on | Clean icons, frames and flags when the game's GUI scale (video settings) is above 1, instead of jagged ones, those of mods too: changes how the interface's shaders sample pictures |
 | `menu_intro` | on | Skips the main menu's ~1.5 s intro animation (`menu_intro.scale`: 0 = none, 1 = as the game); memory only, `defines.lua` untouched |

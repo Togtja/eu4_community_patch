@@ -142,6 +142,7 @@ void Report();
 namespace join_settings {
 bool Install(PatchContext& ctx);
 } // namespace join_settings
+
 namespace sharp_text {
 bool Install(PatchContext& ctx);
 void Report();
@@ -158,6 +159,10 @@ bool Install(PatchContext& ctx);
 namespace update_notice {
 bool Install(PatchContext& ctx);
 } // namespace update_notice
+namespace choose_font {
+void DeclareOptions(Config& config);
+bool Install(PatchContext& ctx);
+} // namespace choose_font
 namespace choose_screen {
 void DeclareOptions(Config& config);
 bool Install(PatchContext& ctx);

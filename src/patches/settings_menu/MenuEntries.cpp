@@ -27,8 +27,7 @@ using LocalizeFn     = void (*)(game::GameString* out, const char* key, const vo
 struct Point { // CVector2<int>: passed in a register on both systems
     int32_t x, y;
 };
-using MoveToFn  = void (*)(void* button, Point to);
-using ObserveFn = void (*)(void* observable, void* observer);
+using MoveToFn = void (*)(void* button, Point to);
 
 const char* const kPanel      = "mainmenu_panel_bottom";
 const char* const kIcon       = "eu4cp_menu_icon";
@@ -50,7 +49,7 @@ ShowFn g_show                 = nullptr;
 AttachObjectFn g_attachObject = nullptr;
 LocalizeFn g_localize         = nullptr;
 void (*g_openSettings)()      = nullptr;
-int32_t g_tooltipHandler, g_observable, g_vAttachObserver, g_position, g_vMoveTo;
+int32_t g_position, g_vMoveTo;
 bool g_failed = false; // the main menu has no place for the entries
 
 template<class Fn>
@@ -61,116 +60,36 @@ char* At(void* object, int32_t offset) {
     return static_cast<char*>(object) + offset;
 }
 
-// ---- tooltip and clicks (a CTooltipHandler and a CButtonObserver, as in SettingsMenu.cpp) -----------------------------
+// ---- tooltip and clicks ------------------------------------------------------------------------------------------------
 
-bool GetTooltip(const void*, void*, void* tooltip) {
-    if (!tooltip)
-        return false;
-    std::string text;
+std::string TooltipText() {
     if (update_notice::Pending())
-        text = update_notice::Tooltip();
-    else {
-        game::GameString localised{};
-        g_localize(&localised, "EU4CP_MENU_ICON_TIP", nullptr, 0);
-        text = localised.Text();
-        localised.Free();
-        if (text == "EU4CP_MENU_ICON_TIP") // no translation for this language
-            text = "Community Patch {VERSION}";
-        if (const auto at = text.find("{VERSION}"); at != std::string::npos)
-            text.replace(at, std::strlen("{VERSION}"), EU4CP_VERSION);
-    }
-    game::GameString result{};
-    result.Assign(text);
-    static_cast<game::GameString*>(tooltip)->MoveFrom(result);
-    return true;
+        return update_notice::Tooltip();
+    game::GameString localised{};
+    g_localize(&localised, "EU4CP_MENU_ICON_TIP", nullptr, 0);
+    std::string text = localised.Text();
+    localised.Free();
+    if (text == "EU4CP_MENU_ICON_TIP") // no translation for this language
+        text = "Community Patch {VERSION}";
+    if (const auto at = text.find("{VERSION}"); at != std::string::npos)
+        text.replace(at, std::strlen("{VERSION}"), EU4CP_VERSION);
+    return text;
 }
-bool False(const void*) {
-    return false;
-}
-void* const kHandlerVtable[] = {
-    reinterpret_cast<void*>(&GetTooltip),
-    reinterpret_cast<void*>(&False),
-    reinterpret_cast<void*>(&False),
-    reinterpret_cast<void*>(&False),
-};
-struct TooltipHandler {
-    void* const* vtable;
-} g_handler{kHandlerVtable};
-
-// A CButtonObserver (the game's class has no data members) that calls a function when its button is clicked.
-struct ClickObserver {
-    void* const* vtable;
-    void (*clicked)();
-};
-void ObsClick(void* self) {
-    static_cast<ClickObserver*>(self)->clicked();
-}
-intptr_t ObsNothing(void*, void*, void*, void*) {
-    return 0;
-}
-void* ObsDestroy(void* self, unsigned) { // the observer is static: never deleted
-    return self;
-}
-
-#ifdef _WIN32
-// MSVC: one destructor slot, then each name's overloads together, in an order this does not depend on: every
-// OnClick calls the function (called again for the same click, it does nothing new).
-void* const kObserverVtable[] = {
-    reinterpret_cast<void*>(&ObsDestroy), // 0x00 scalar deleting destructor
-    reinterpret_cast<void*>(&ObsClick),   // 0x08 OnClick (the three overloads)
-    reinterpret_cast<void*>(&ObsClick),   // 0x10
-    reinterpret_cast<void*>(&ObsClick),   // 0x18
-    reinterpret_cast<void*>(&ObsNothing), // 0x20 OnDrag
-    reinterpret_cast<void*>(&ObsNothing), // 0x28 OnDown (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x38 OnUp (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x48 OnOver (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x58 OnDblClick (two)
-    reinterpret_cast<void*>(&ObsNothing),
-    reinterpret_cast<void*>(&ObsNothing), // 0x68 OnRightClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x70 OnLeave(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x78 OnWheel (two)
-    reinterpret_cast<void*>(&ObsNothing),
-};
-#else
-void* const kObserverVtable[] = {
-    reinterpret_cast<void*>(&ObsNothing), // 0x00 ~CButtonObserver
-    reinterpret_cast<void*>(&ObsDestroy), // 0x08 deleting destructor
-    reinterpret_cast<void*>(&ObsClick),   // 0x10 OnClick()
-    reinterpret_cast<void*>(&ObsNothing), // 0x18 OnDrag(CGuiObject*, const CPoint&, const CPoint&)
-    reinterpret_cast<void*>(&ObsNothing), // 0x20 OnDown()
-    reinterpret_cast<void*>(&ObsNothing), // 0x28 OnUp()
-    reinterpret_cast<void*>(&ObsNothing), // 0x30 OnOver()
-    reinterpret_cast<void*>(&ObsNothing), // 0x38 OnDblClick()
-    reinterpret_cast<void*>(&ObsNothing), // 0x40 OnClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x48 OnClick(SClickParameters&)
-    reinterpret_cast<void*>(&ObsNothing), // 0x50 OnRightClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x58 OnDblClick(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x60 OnDown(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x68 OnOver(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x70 OnUp(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x78 OnLeave(CGuiObject*)
-    reinterpret_cast<void*>(&ObsNothing), // 0x80 OnWheel(int)
-    reinterpret_cast<void*>(&ObsNothing), // 0x88 OnWheel(CGuiObject*, int)
-};
-#endif
+constinit game::gui::Tooltip g_tooltip{&TooltipText};
 void OpenSettings() {
     g_openSettings();
 }
 void AskAboutUpdate() {
     update_notice::Ask();
 }
-ClickObserver g_settingsClick{kObserverVtable, &OpenSettings}, g_updateClick{kObserverVtable, &AskAboutUpdate};
+constinit game::gui::ClickObserver g_settingsClick{&OpenSettings}, g_updateClick{&AskAboutUpdate};
 
 // A button of the patch's type `name`, attached to the window under that name; null if it could not be made.
-void* AddButton(void* window, const char* name, ClickObserver& click) {
+void* AddButton(void* window, const char* name, game::gui::ClickObserver& click) {
     void* button = game::gui::Make(name);
     if (!button)
         return nullptr;
-    void* observable = At(button, g_observable);
-    Virtual<ObserveFn>(observable, g_vAttachObserver)(observable, &click);
+    game::gui::OnClick(button, click);
     g_attachObject(window, game::GameName(std::string(name)), button);
     return button;
 }
@@ -188,7 +107,7 @@ void AddToMainMenu() {
         g_failed = true;
         return log::Warn("settings_menu: nothing added to the main menu ({} not found)", panel ? "the patch's types" : kPanel);
     }
-    *reinterpret_cast<void**>(At(icon, g_tooltipHandler)) = &g_handler;
+    game::gui::SetTooltip(icon, g_tooltip);
     log::Info("settings_menu: icon and button added to the main menu{}",
               update ? "; the icon says version " + companion::NewerVersion() + " is out" : std::string());
 }
@@ -290,16 +209,13 @@ bool WriteFiles(const std::filesystem::path& ui) {
 
 bool Install(PatchContext& ctx, void (*openSettings)()) {
     const GameBinding& g = ctx.game;
-    if (!game::gui::Bind(g) || !game::gui::BindMake(g))
+    if (!game::gui::Bind(g) || !game::gui::BindMake(g) || !game::gui::BindClicks(g) || !game::gui::BindTooltips(g))
         return false;
-    g_openSettings    = openSettings;
-    g_attachObject    = reinterpret_cast<AttachObjectFn>(g.Get(GameFn::CFixedWindow_AttachObject));
-    g_localize        = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
-    g_tooltipHandler  = g.Offset(GameField::CGuiObject_TooltipHandler);
-    g_observable      = g.Offset(GameField::TButton_Observable);
-    g_vAttachObserver = g.Offset(GameField::CButtonObservable_vAttach);
-    g_position        = g.Offset(GameField::CButtonStandard_Position);
-    g_vMoveTo         = g.Offset(GameField::CButtonStandard_vMoveTo);
+    g_openSettings = openSettings;
+    g_attachObject = reinterpret_cast<AttachObjectFn>(g.Get(GameFn::CFixedWindow_AttachObject));
+    g_localize     = reinterpret_cast<LocalizeFn>(g.Get(GameFn::PdxLocalizeAndReplace));
+    g_position     = g.Offset(GameField::CButtonStandard_Position);
+    g_vMoveTo      = g.Offset(GameField::CButtonStandard_vMoveTo);
     return ctx.hooks.Add(g.Get(GameFn::CFrontEndState_Show), &ShowDetour, &g_show, "CFrontEndState::Show");
 }
 

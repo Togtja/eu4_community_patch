@@ -273,3 +273,10 @@ EU4CP_LINUX_FIELD(CBitmapFont_AssetPath, 0xc0)
 EU4CP_LINUX_FIELD(CBitmapFont_ScaledAssetPath, 0xe0)
 EU4CP_LINUX_FIELD(CBitmapFont_CharacterScale, 0x940)
 EU4CP_LINUX_FIELD(CGraphics_GuiScale, 0x325f8)
+// CBitmapFont::CBitmapFont: AddLostDeviceInterface(this+0x38), _CharacterSet built at +0x100; its destructor:
+// RemoveTexture on *(graphics+0x458). CGraphics::AddLostDeviceInterface appends to the vector at +0x4f0.
+EU4CP_LINUX_FIELD(CBitmapFont_CharacterSet, 0x100)
+EU4CP_LINUX_FIELD(CBitmapFont_LostDevice, 0x38)
+EU4CP_LINUX_FIELD(CGraphics_TextureHandler, 0x458)
+EU4CP_LINUX_FIELD(CGraphics_LostDeviceInterfaces, 0x4f0)
+EU4CP_LINUX_FIELD(CLostDeviceInterface_vOnLostDevice, 0x10)

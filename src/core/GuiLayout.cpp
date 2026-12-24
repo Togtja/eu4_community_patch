@@ -1,10 +1,12 @@
 #include "core/GuiLayout.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <limits>
 #include <span>
 #include <tuple>
@@ -372,6 +374,92 @@ void ReplaceBackgrounds(Edits& edits,
     }
 }
 
+// ---- a row in the accessibility settings -------------------------------------------------------------------------------
+
+constexpr std::array<std::string_view, 6> kAccessibilityLabels = {"visual_alerts_label",
+                                                                  "large_fonts_label",
+                                                                  "text_to_speech_label",
+                                                                  "speech_to_text_label",
+                                                                  "speech_to_text_shortcut_state_label",
+                                                                  "speech_to_text_shortcut_label"};
+
+constexpr std::string_view kAccessibility = "menu_settings_ACCESSIBILITY";
+
+template<class Fn>
+void ForEachAccessibility(const std::vector<Node>& nodes, const Fn& fn) {
+    for (const Node& node : nodes) {
+        if (SameWord(node.key, "windowType") && Text(node, "name") == kAccessibility)
+            fn(node);
+        else
+            ForEachAccessibility(node.children, fn);
+    }
+}
+
+struct NewValue {
+    std::string_view key;
+    std::string value;
+};
+
+// An element's text with other values, and its y moved.
+std::string Copy(const Node& element, const std::vector<NewValue>& values, int moved) {
+    const auto copy = Parser(element.text).Block();
+    Edits edits(element.text);
+    for (const NewValue& v : values)
+        if (const Node* old = Child(copy.front(), v.key))
+            edits.Replace(old->value, v.value);
+    edits.Add(Y(copy.front(), "position"), moved);
+    return "\n" + edits.Result() + "\n";
+}
+
+bool AddAccessibilityRow(Edits& edits, const Node& window, const AccessibilityRow& row) {
+    std::array<int, kAccessibilityLabels.size()> at{};
+    for (size_t i = 0; i < at.size(); ++i) {
+        const Node* label = Named(window.children, kAccessibilityLabels[i]);
+        const auto y      = label ? Number(Y(*label, "position")) : std::nullopt;
+        if (!y || (i > 0 && *y <= at[i - 1]))
+            return false;
+        at[i] = *y;
+    }
+    const Node* label = Named(window.children, "visual_alerts_label");
+    const Node* value = Named(window.children, "visual_alerts_value");
+    const Node* left  = Named(window.children, "next_visual_alerts_value");
+    const Node* right = Named(window.children, "prev_visual_alerts_value");
+    if (!value || !left || !right)
+        return false;
+
+    int ours = at[2];
+    if (row.makeRoom) {
+        // Seven rows of equal height where the six were: the first one's middle comes a little higher.
+        const float height = static_cast<float>(at[5] - at[0]) / 5;
+        const float first  = static_cast<float>(at[0]) - height / 14;
+        const float step   = (static_cast<float>(at[5]) + height / 14 - first) / 6;
+        const auto place   = [&](size_t i) {
+            return static_cast<int>(std::lround(first + step * static_cast<float>(i)));
+        };
+        ours = place(2);
+        for (const Node& element : window.children) {
+            const Node* y     = Y(element, "position");
+            const auto number = Number(y);
+            if (!number)
+                continue;
+            const int old      = *number;
+            const auto nearest = std::ranges::min_element(at, {}, [&](int l) { return std::abs(l - old); });
+            if (static_cast<float>(std::abs(*nearest - old)) > height / 2)
+                continue; // the background
+            const auto i = static_cast<size_t>(nearest - at.begin());
+            edits.Add(y, place(i < 2 ? i : i + 1) - *nearest);
+        }
+    }
+    const int down   = ours - at[0];
+    std::string text = Copy(*label, {{"name", row.name + "_label"}, {"text", row.label}}, down);
+    for (size_t i = 0; i < row.fonts.size(); ++i)
+        text += Copy(*value, {{"name", row.name + "_value_" + std::to_string(i)}, {"font", row.fonts[i]}}, down);
+    text += Copy(*left, {{"name", "next_" + row.name}}, down);
+    text += Copy(*right, {{"name", "prev_" + row.name}}, down);
+    edits.Replace(right->text.substr(right->text.size()), std::move(text));
+    return true;
+}
+
 } // namespace
 
 std::vector<TallWindow> FindTallWindows(std::string_view gui) {
@@ -588,6 +676,47 @@ std::string WithSprite(std::string_view gui, std::string_view element, std::stri
             break;
         }
     return edits.Result();
+}
+
+std::string FontPath(std::string_view gfx, std::string_view name) {
+    std::string path;
+    for (const Node& types : Parser(gfx).Block())
+        if (const Node* font = SameWord(types.key, "bitmapfonts") ? Named(types.children, name) : nullptr)
+            path = Text(*font, "path");
+    return path;
+}
+
+std::string RenamedFont(std::string_view gfx, std::string_view name, std::string_view newName, std::string_view newPath) {
+    for (const Node& types : Parser(gfx).Block()) {
+        const Node* font = SameWord(types.key, "bitmapfonts") ? Named(types.children, name) : nullptr;
+        if (!font || Text(*font, "path").empty())
+            continue;
+        const auto copy = Parser(font->text).Block();
+        Edits edits(font->text);
+        edits.Replace(Text(copy.front(), "name"), std::string(newName));
+        edits.Replace(Text(copy.front(), "path"), std::string(newPath));
+        return edits.Result();
+    }
+    return {};
+}
+
+std::string AccessibilityFont(std::string_view gui) {
+    if (!gui.contains(kAccessibility)) // most files
+        return {};
+    std::string font;
+    ForEachAccessibility(Parser(gui).Block(), [&font](const Node& window) {
+        if (const Node* value = Named(window.children, "visual_alerts_value"))
+            font = Text(*value, "font");
+    });
+    return font;
+}
+
+std::string WithAccessibilityRow(std::string_view gui, const AccessibilityRow& row) {
+    const auto file = Parser(gui).Block();
+    Edits edits(gui);
+    bool added = false;
+    ForEachAccessibility(file, [&](const Node& window) { added = AddAccessibilityRow(edits, window, row) || added; });
+    return added ? edits.Result() : std::string{};
 }
 
 std::string TallerChart(std::string_view gfx, std::string_view name, std::string_view newName, int by) {
